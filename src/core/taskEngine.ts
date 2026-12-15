@@ -44,9 +44,27 @@ import {
   raiseLevel,
   getUpgradeCost,
   getMaxModuleLevel,
+  getModuleDefinition,
   type ObservatoryLevels,
   type ObservatoryModuleId,
 } from './observatoryEngine.ts';
+import {
+  recordChronicle,
+  serializeSave,
+  parseSaveEnvelope,
+  type ChronicleEntry,
+} from './chronicleEngine.ts';
+import {
+  SKY_SECTORS,
+  isSectorUnlocked,
+  getAtlasCards,
+  discoverInto,
+  getExpeditionMeter,
+  depositPendingCalculated,
+  type SkySectorId,
+  type AtlasCard,
+  type ExpeditionMeter,
+} from './expeditionEngine.ts';
 
 // ---------------------------------------------------------------------------
 // Typen
@@ -127,7 +145,21 @@ export interface TaskEngineState {
   lastReward: RewardEvent | null;
   // @req REQ-BEL-04 — Sternwarten-Ausbau (nur full sichtbar, immer persistiert).
   observatoryLevels: ObservatoryLevels;
+  // @req REQ-SOZ-02 — permanenter Sternenatlas + kooperative Expedition.
+  discoveredSectors: string[];
+  expeditionPending: number;
+  expeditionDeposited: number;
+  // @req REQ-ZIEL-01 (full-Erweiterung) — geparkte/archivierte Sternen-Routen + Positiv-Chronik.
+  parkedRoutes: ParkedRoute[];
+  chronicle: ChronicleEntry[];
   mode: EngineMode;
+}
+
+export interface ParkedRoute {
+  id: string;
+  name: string;
+  goal: MainGoal;
+  archived: boolean;
 }
 
 export interface StorageLike {
@@ -196,6 +228,13 @@ export function createInitialState(buildMode: BuildMode = 'thesis'): TaskEngineS
     lastReward: null,
     // @req REQ-BEL-04
     observatoryLevels: createObservatoryLevels(),
+    // @req REQ-SOZ-02
+    discoveredSectors: [],
+    expeditionPending: 0,
+    expeditionDeposited: 0,
+    // @req REQ-ZIEL-01 (full)
+    parkedRoutes: [],
+    chronicle: [],
     mode: 'idle',
   };
 }
@@ -260,6 +299,93 @@ export function setActiveMainGoal(
 
 export function getActiveMainGoal(state: TaskEngineState): MainGoal | null {
   return state.mainGoals.find((g) => g.id === state.activeMainGoalId) ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Sternen-Routen (REQ-ZIEL-01, full-Erweiterung) — immer GENAU EINE aktive Route
+// ---------------------------------------------------------------------------
+
+function parkActiveInternal(state: TaskEngineState): TaskEngineState {
+  const goal = getActiveMainGoal(state);
+  if (!goal) return state;
+  return {
+    ...state,
+    parkedRoutes: [
+      { id: goal.id, name: goal.title, goal, archived: false },
+      ...state.parkedRoutes,
+    ],
+    mainGoals: state.mainGoals.filter((g) => g.id !== goal.id),
+    activeMainGoalId: null,
+  };
+}
+
+/**
+ * @req REQ-ZIEL-01 — Neue Sternen-Route: bisherige Route wird INTAKT beiseitegelegt;
+ * die Buehne traegt fortan genau diese eine Route mit genau ihrem naechsten Schritt.
+ */
+export function createRoute(
+  state: TaskEngineState,
+  name: string,
+  steps: string[],
+): TaskEngineState {
+  const trimmed = name.trim();
+  if (trimmed.length === 0 || steps.length === 0) return state;
+  const vacated = parkActiveInternal(state);
+  const goal = buildGoal(trimmed, steps);
+  return {
+    ...vacated,
+    mainGoals: [...vacated.mainGoals, goal],
+    activeMainGoalId: goal.id,
+    mode: 'ready',
+  };
+}
+
+/** @req REQ-ZIEL-01 — Wechsel: aktuelle Route parken, Zielroute exakt restaurieren. */
+export function switchRoute(state: TaskEngineState, routeId: string): TaskEngineState {
+  const target = state.parkedRoutes.find((r) => r.id === routeId);
+  if (!target) return state;
+  const vacated = parkActiveInternal(state);
+  return {
+    ...vacated,
+    parkedRoutes: vacated.parkedRoutes.filter((r) => r.id !== routeId),
+    mainGoals: [...vacated.mainGoals, target.goal],
+    activeMainGoalId: target.goal.id,
+    mode: 'ready',
+  };
+}
+
+/** @req REQ-ZIEL-01 — Nur abgeschlossene Routen archivieren; Buehne wird ruhig leer. */
+export function archiveActiveRoute(state: TaskEngineState): TaskEngineState {
+  const goal = getActiveMainGoal(state);
+  if (!goal || !goal.completed) return state;
+  const archived: ParkedRoute = { id: goal.id, name: goal.title, goal, archived: true };
+  return {
+    ...state,
+    parkedRoutes: [archived, ...state.parkedRoutes.filter((r) => r.id !== goal.id)],
+    mainGoals: state.mainGoals.filter((g) => g.id !== goal.id),
+    activeMainGoalId: null,
+    mode: 'idle',
+  };
+}
+
+export interface RouteChip {
+  id: string;
+  name: string;
+  isActive: boolean;
+  archived: boolean;
+}
+
+/** @req REQ-ZIEL-01 — Umschalter-Daten: aktive Route + geparkte/archivierte. */
+export function getRouteOverview(state: TaskEngineState): RouteChip[] {
+  const active = getActiveMainGoal(state);
+  const chips: RouteChip[] = [];
+  if (active) {
+    chips.push({ id: active.id, name: active.title, isActive: true, archived: false });
+  }
+  for (const r of state.parkedRoutes) {
+    chips.push({ id: r.id, name: r.name, isActive: false, archived: r.archived });
+  }
+  return chips;
 }
 
 // ---------------------------------------------------------------------------
@@ -351,12 +477,18 @@ export function upgradeObservatoryModule(
 ): TaskEngineState {
   const check = checkUpgrade(state.observatoryLevels, moduleId, state.points);
   if (!check.ok) return state;
+  const raised = raiseLevel(state.observatoryLevels, moduleId as ObservatoryModuleId);
+  const def = getModuleDefinition(moduleId as ObservatoryModuleId);
+  // @req REQ-ERF-03 — Positiv-Chronik: Modul-Ausbau verzeichnen.
   return {
     ...state,
     points: state.points - check.cost,
-    observatoryLevels: raiseLevel(
-      state.observatoryLevels,
-      moduleId as ObservatoryModuleId,
+    observatoryLevels: raised,
+    chronicle: recordChronicle(
+      state.chronicle,
+      'module_upgraded',
+      `${def?.name ?? moduleId} Stufe ${(raised[moduleId as ObservatoryModuleId] ?? 0)}`,
+      Date.now(),
     ),
   };
 }
@@ -385,6 +517,59 @@ export function getObservatoryCards(state: TaskEngineState): ObservatoryCard[] {
       nextEffect: def.levelEffects[Math.min(level, def.levelEffects.length - 1)] ?? '',
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Sternenatlas & Expedition (REQ-SOZ-02) — permanent, straffrei, ohne Ranking
+// ---------------------------------------------------------------------------
+
+/**
+ * @req REQ-SOZ-02 — Kartierung: nur entsperrte, unbekannte Sektoren; sonst Identitaet.
+ * Entfernen ist strukturell unmoeglich (kein Pfad senkt discoveredSectors).
+ */
+export function discoverSkySector(state: TaskEngineState, sectorId: string): TaskEngineState {
+  const sid = sectorId as SkySectorId;
+  if (!SKY_SECTORS.some((s) => s.id === sid)) return state;
+  if (state.discoveredSectors.includes(sid)) return state;
+  if (!isSectorUnlocked(state.observatoryLevels, sid)) return state;
+  const def = SKY_SECTORS.find((s) => s.id === sid);
+  return {
+    ...state,
+    discoveredSectors: discoverInto(state.discoveredSectors, sid),
+    // @req REQ-ERF-03 — Positiv-Chronik: Sektor kartiert.
+    chronicle: recordChronicle(state.chronicle, 'sector_discovered', def?.name ?? sid, Date.now()),
+  };
+}
+
+/** @req REQ-SOZ-02 — Freiwillige Einzahlung des ganzen Potentials; 0 bleibt harmlos. */
+export function depositExpeditionContribution(state: TaskEngineState): TaskEngineState {
+  const moved = depositPendingCalculated(state.expeditionDeposited, state.expeditionPending);
+  if (moved.pending === state.expeditionPending && moved.deposited === state.expeditionDeposited) {
+    return state;
+  }
+  const amount = moved.deposited - state.expeditionDeposited;
+  return {
+    ...state,
+    expeditionDeposited: moved.deposited,
+    expeditionPending: moved.pending,
+    // @req REQ-ERF-03 — Positiv-Chronik: Beitrag eingebracht.
+    chronicle: recordChronicle(
+      state.chronicle,
+      'expedition_deposited',
+      `+${amount} Beitraege eingebracht`,
+      Date.now(),
+    ),
+  };
+}
+
+/** @req REQ-SOZ-02 — Atlas-Ansicht (Sperrgruende sichtbar). */
+export function getAtlasView(state: TaskEngineState): AtlasCard[] {
+  return getAtlasCards(state.observatoryLevels, state.discoveredSectors);
+}
+
+/** @req REQ-SOZ-02 — Expeditions-Meter ohne Individual-Ranking. */
+export function getExpeditionView(state: TaskEngineState): ExpeditionMeter {
+  return getExpeditionMeter(state.expeditionDeposited, state.expeditionPending);
 }
 
 function dateKeyOf(ms: number): string {
@@ -447,6 +632,7 @@ export function completeActiveStep(
   const goal = getActiveMainGoal(state);
   // Bewusst keine Wiederholungs-Belohnung ohne offenen Schritt (kein Farming, keine Strafe).
   if (!goal || !goal.activeStepId) return state;
+  const finishingStep = goal.steps.find((s) => s.id === goal.activeStepId) ?? null;
   const updatedSteps = goal.steps.map((s) =>
     s.id === goal.activeStepId ? { ...s, completed: true } : s,
   );
@@ -463,7 +649,19 @@ export function completeActiveStep(
     mainGoals: state.mainGoals.map((g) => (g.id === goal.id ? updatedGoal : g)),
     mode: 'ready',
   };
-  return applyStepReward(advanced, { isSmallTask: true, rng: opts.rng, now: opts.now });
+  const rewarded = applyStepReward(advanced, { isSmallTask: true, rng: opts.rng, now: opts.now });
+  // @req REQ-SOZ-02 — jeder Schritt erhoehrt das freiwillige Expeditions-Potential.
+  // @req REQ-ERF-03 — Positiv-Chronik: Schritt-Abschluss verzeichnen.
+  return {
+    ...rewarded,
+    expeditionPending: rewarded.expeditionPending + 1,
+    chronicle: recordChronicle(
+      rewarded.chronicle,
+      'step_completed',
+      finishingStep ? finishingStep.title : 'Schritt',
+      opts.now ?? Date.now(),
+    ),
+  };
 }
 
 /** @req REQ-BEL-02 — Antid-Dark-Pattern: Transparenz-Snapshot aus dem aktuellen Zustand. */
@@ -729,6 +927,16 @@ export interface TaskEngine {
   recordEvidence(note: string): void;
   // @req REQ-BEL-04
   upgradeModule(moduleId: string): void;
+  // @req REQ-SOZ-02
+  discoverSector(sectorId: string): void;
+  depositExpedition(): void;
+  // @req REQ-ZIEL-01 (full) — Kampagnen-Routing
+  createRoute(name: string, steps: string[]): void;
+  switchRoute(routeId: string): void;
+  archiveActiveRoute(): void;
+  // @req REQ-ERF-03 (full) — Spielstand-Sicherung
+  exportSave(): string;
+  importSave(raw: string): { ok: boolean; message: string };
   enterEmergencyMode(): void;
   completeEmergencyTask(): void;
   exitEmergencyMode(): void;
@@ -778,6 +986,26 @@ export function createTaskEngine(
     recordEvidence: (note) => commit(recordEvidenceOnActiveStep(state, note)),
     // @req REQ-BEL-04
     upgradeModule: (moduleId) => commit(upgradeObservatoryModule(state, moduleId)),
+    // @req REQ-SOZ-02
+    discoverSector: (sectorId) => commit(discoverSkySector(state, sectorId)),
+    depositExpedition: () => commit(depositExpeditionContribution(state)),
+    // @req REQ-ZIEL-01 (full)
+    createRoute: (name, steps) => commit(createRoute(state, name, steps)),
+    switchRoute: (routeId) => commit(switchRoute(state, routeId)),
+    archiveActiveRoute: () => commit(archiveActiveRoute(state)),
+    // @req REQ-ERF-03 (full)
+    exportSave: () => serializeSave(state),
+    importSave: (raw) => {
+      const parsed = parseSaveEnvelope(raw);
+      if (!parsed.ok) return { ok: false, message: parsed.reason };
+      const normalized = {
+        ...createInitialState(buildMode),
+        ...(parsed.state as Partial<TaskEngineState>),
+      } as TaskEngineState;
+      normalized.buildMode = buildMode;
+      commit(normalized);
+      return { ok: true, message: 'ok' };
+    },
     enterEmergencyMode: () => commit(enterEmergencyMode(state)),
     completeEmergencyTask: () => commit(completeEmergencyTask(state)),
     exitEmergencyMode: () => commit(exitEmergencyMode(state)),
@@ -792,4 +1020,7 @@ export type {
   TransparencySnapshot,
   FocusSessionState,
   SessionEvaluation,
+  AtlasCard,
+  ExpeditionMeter,
+  ChronicleEntry,
 };

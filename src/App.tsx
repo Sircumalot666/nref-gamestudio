@@ -12,6 +12,8 @@ import { TransparencyDrawer } from './components/TransparencyDrawer.tsx';
 import { OverdueStrip } from './components/OverdueStrip.tsx';
 import { ActivityStream } from './components/ActivityStream.tsx';
 import { ObservatoryDeck } from './components/ObservatoryDeck.tsx';
+import { RouteSwitcher } from './components/RouteSwitcher.tsx';
+import { ChronicleDrawer } from './components/ChronicleDrawer.tsx';
 
 // @req REQ-BEL-04 — full: Sternwarten-Deck; thesis: Aktivitaetsstrom (v1.0 unveraendert).
 function RightRail() {
@@ -72,9 +74,12 @@ export default function App() {
       <div className="flex min-h-screen flex-col">
         <TopBar />
         <main className="flex flex-1 items-start justify-center px-4 py-8">
-          <div className="flex w-full max-w-6xl items-start gap-6">
-            <FocusStage className="min-w-0 flex-1" />
-            <RightRail />
+          <div className="w-full max-w-6xl">
+            <RouteSwitcher />
+            <div className="flex items-start gap-6">
+              <FocusStage className="min-w-0 flex-1" />
+              <RightRail />
+            </div>
           </div>
         </main>
       </div>
@@ -83,6 +88,7 @@ export default function App() {
       <OverdueStrip />
       <EmergencyOverlay />
       <TransparencyDrawer />
+      <ChronicleDrawer />
     </div>
   );
 }

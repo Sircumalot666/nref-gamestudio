@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 // Eigener Config-Lauf fuer den `full`-Build (Port 4174, frischer Preview-Server).
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /sprint5-full\.spec\.ts$/,
+  testMatch: /sprint(5-full|6|7)\.spec\.ts$/,
   fullyParallel: false,
   reporter: 'list',
   use: {

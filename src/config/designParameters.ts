@@ -46,6 +46,9 @@ export interface DesignParametersSchema {
     observatoryMaxModuleLevel: NumericParameter;
     observatoryUpgradeCostBase: NumericParameter;
     observatoryUpgradeCostGrowth: NumericParameter;
+    // @req REQ-SOZ-02 — Gemeinschaftsexpedition (nur full).
+    expeditionCommunityTarget: NumericParameter;
+    expeditionSimulatedCommunityBase: NumericParameter;
   };
 }
 
@@ -104,3 +107,9 @@ export const OBSERVATORY_UPGRADE_COST_BASE =
   designParameters.parameters.observatoryUpgradeCostBase.default;
 export const OBSERVATORY_UPGRADE_COST_GROWTH =
   designParameters.parameters.observatoryUpgradeCostGrowth.default;
+
+// @req REQ-SOZ-02 — Expeditionsziel und simulierter Gemeinde-Basisanteil.
+export const EXPEDITION_COMMUNITY_TARGET =
+  designParameters.parameters.expeditionCommunityTarget.default;
+export const EXPEDITION_SIMULATED_COMMUNITY_BASE =
+  designParameters.parameters.expeditionSimulatedCommunityBase.default;

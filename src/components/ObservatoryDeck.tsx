@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Orbit, Zap, Layers } from 'lucide-react';
 import { useSensory } from '../context/SensoryContext.tsx';
 import { cn } from '../lib/utils.ts';
+import { StarAtlasPanel } from './StarAtlasPanel.tsx';
 import type { ObservatoryModuleId } from '../core/observatoryEngine.ts';
 
 function fmtEnergy(n: number): string {
@@ -248,6 +249,8 @@ export function ObservatoryDeck() {
             );
           })}
         </ul>
+
+        <StarAtlasPanel />
       </div>
     </aside>
   );

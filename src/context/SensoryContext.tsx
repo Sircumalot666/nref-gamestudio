@@ -20,9 +20,16 @@ import {
   getOverdueInboxItems,
   getActivityFeed,
   getObservatoryCards,
+  getAtlasView,
+  getExpeditionView,
+  getRouteOverview,
   ACTIVITY_DISCLAIMER,
   type ActivitySample,
+  type AtlasCard,
+  type ExpeditionMeter,
   type ObservatoryCard,
+  type RouteChip,
+  type ChronicleEntry,
   type BrainDumpEntry,
   type EmergencyTask,
   type FocusSessionState,
@@ -123,6 +130,24 @@ interface SensoryContextValue {
   // @req REQ-BEL-04 — Sternwarte (full).
   observatoryCards: ObservatoryCard[];
   upgradeObs: (moduleId: string) => void;
+  // @req REQ-SOZ-02 — Sternenatlas & Expedition (full).
+  atlasCards: AtlasCard[];
+  expedition: ExpeditionMeter;
+  discoverSectorAction: (sectorId: string) => void;
+  depositExpeditionAction: () => void;
+  // @req REQ-ZIEL-01 (full) — Sternen-Routen.
+  routeChips: RouteChip[];
+  activeGoalCompleted: boolean;
+  createRouteAction: (name: string, stepsCsv: string) => void;
+  switchRouteAction: (routeId: string) => void;
+  archiveRouteAction: () => void;
+  // @req REQ-ERF-03 (full) — Chronik & Backup.
+  chronicleEntries: ChronicleEntry[];
+  chronicleOpen: boolean;
+  openChronicle: () => void;
+  closeChronicle: () => void;
+  exportSaveAction: () => string;
+  importSaveAction: (raw: string) => { ok: boolean; message: string };
   setSensoryMode: (mode: SensoryMode) => void;
   setMainGoal: (title: string, steps: string[]) => void;
   enterFocusMode: () => void;
@@ -160,6 +185,7 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
   // @req REQ-REI-01 — synthetische Beispieldaten in thesis (kein leerer Zustand).
   const [, forceRender] = useReducer((n: number) => n + 1, 0);
   const [transparencyOpen, setTransparencyOpen] = useState(false);
+  const [chronicleOpen, setChronicleOpen] = useState(false);
 
   useEffect(() => {
     if (engine.getState().mainGoals.length === 0) {
@@ -222,6 +248,43 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
     upgradeObs: (moduleId) => {
       engine.upgradeModule(moduleId);
       forceRender();
+    },
+    // @req REQ-SOZ-02
+    atlasCards: getAtlasView(state),
+    expedition: getExpeditionView(state),
+    discoverSectorAction: (sectorId) => {
+      engine.discoverSector(sectorId);
+      forceRender();
+    },
+    depositExpeditionAction: () => {
+      engine.depositExpedition();
+      forceRender();
+    },
+    // @req REQ-ZIEL-01 (full)
+    routeChips: getRouteOverview(state),
+    activeGoalCompleted: getActiveMainGoal(state)?.completed ?? false,
+    createRouteAction: (name, stepsCsv) => {
+      engine.createRoute(name, stepsCsv.split(',').map((s) => s.trim()).filter(Boolean));
+      forceRender();
+    },
+    switchRouteAction: (routeId) => {
+      engine.switchRoute(routeId);
+      forceRender();
+    },
+    archiveRouteAction: () => {
+      engine.archiveActiveRoute();
+      forceRender();
+    },
+    // @req REQ-ERF-03 (full)
+    chronicleEntries: state.chronicle,
+    chronicleOpen,
+    openChronicle: () => setChronicleOpen(true),
+    closeChronicle: () => setChronicleOpen(false),
+    exportSaveAction: () => engine.exportSave(),
+    importSaveAction: (raw) => {
+      const result = engine.importSave(raw);
+      if (result.ok) forceRender();
+      return result;
     },
     setSensoryMode: (mode) => {
       engine.setSensoryMode(mode);
