@@ -1,0 +1,76 @@
+// @req REQ-REI-01
+// @req REQ-ZIEL-01
+// @req REQ-FOK-01
+// @req REQ-ERF-01
+// @req REQ-NOT-01
+//
+// Typisierte Projektion von specs/design-parameters.json.
+// Alle Schwellenwerte (Zeitfenster, Multiplikatoren, Degressionskurven) liegen
+// ausschließlich hier, nie im Kern-Code (AGENTS.md §2).
+
+import raw from '../../specs/design-parameters.json';
+
+export type BuildMode = 'thesis' | 'full';
+export type SensoryMode = 'calm' | 'balanced' | 'vivid';
+export type ConfigurableBy = 'user' | 'operator';
+
+export interface NumericParameter {
+  default: number;
+  min: number;
+  max: number;
+  configurableBy: ConfigurableBy;
+}
+
+export interface SensoryProfileParameter {
+  default: SensoryMode;
+  options: SensoryMode[];
+  configurableBy: ConfigurableBy;
+}
+
+export interface DesignParametersSchema {
+  version: string;
+  parameters: {
+    maxActiveMainGoals: NumericParameter;
+    degressiveRewardStartCount: NumericParameter;
+    degressiveFloorMultiplier: NumericParameter;
+    focusSessionDefaultMinutes: NumericParameter;
+    defaultSensoryProfile: SensoryProfileParameter;
+  };
+}
+
+// Runtime-Wert aus dem JSON, typisiert. Cast, da JS-JSON kein Literal-Typ kennt.
+export const designParameters = raw as unknown as DesignParametersSchema;
+
+// --- Typisierte Zugängsbildefner (Default-Werte + Grenzen) ---
+
+export const MAX_ACTIVE_MAIN_GOALS = designParameters.parameters.maxActiveMainGoals;
+export const DEGRESSIVE_REWARD_START_COUNT = designParameters.parameters.degressiveRewardStartCount;
+export const DEGRESSIVE_FLOOR_MULTIPLIER = designParameters.parameters.degressiveFloorMultiplier;
+export const FOCUS_SESSION_DEFAULT_MINUTES = designParameters.parameters.focusSessionDefaultMinutes;
+export const DEFAULT_SENSORY_PROFILE = designParameters.parameters.defaultSensoryProfile;
+
+// --- Hilfsoperationen (reine Funktionen, ohne Zustandsänderung) ---
+
+export function clampNumeric(
+  value: number,
+  param: NumericParameter,
+): number {
+  return Math.min(param.max, Math.max(param.min, value));
+}
+
+export function isValidSensoryMode(mode: SensoryMode): boolean {
+  return DEFAULT_SENSORY_PROFILE.options.includes(mode);
+}
+
+// @req REQ-NOT-01 — fixe Dauer der trivialen Notfall-Aufgabe.
+export const EMERGENCY_TASK_MINUTES = 2;
+
+// @req REQ-FOK-01 — Standarddauer einer Fokussitzung.
+export const FOCUS_SESSION_MINUTES = FOCUS_SESSION_DEFAULT_MINUTES.default;
+
+// @req REQ-ZIEL-01 — Standard-Obergrenze aktiver Hauptziele.
+export const DEFAULT_MAX_ACTIVE_MAIN_GOALS = MAX_ACTIVE_MAIN_GOALS.default;
+
+// @req REQ-BEL-03 — Degressions-Start- und Floor-Werte (Abflachung statt Nullstellung).
+export const REWARD_DEGRESSIVE_START = DEGRESSIVE_REWARD_START_COUNT.default;
+export const REWARD_DEGRESSIVE_FLOOR = DEGRESSIVE_FLOOR_MULTIPLIER.default;

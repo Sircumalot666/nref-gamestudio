@@ -1,7 +1,73 @@
-﻿export default function App() {
+﻿// @req REQ-REI-01
+// @req REQ-ZIEL-01
+// @req REQ-FOK-01
+// @req REQ-ERF-01
+// @req REQ-NOT-01
+import { motion } from 'framer-motion';
+import { TopBar } from './components/TopBar.tsx';
+import { FocusStage } from './components/FocusStage.tsx';
+import { BrainDumpInbox } from './components/BrainDumpInbox.tsx';
+import { EmergencyOverlay } from './components/EmergencyOverlay.tsx';
+import { useSensory } from './context/SensoryContext.tsx';
+
+function BackgroundLayer() {
+  const { profile } = useSensory();
+
   return (
-    <div className="min-h-screen bg-[#0B0F17] text-[#F1F5F9] flex items-center justify-center">
-      <p className="text-sm text-[#94A3B8]">NREF Studio bereit.</p>
+    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(56,189,248,0.10),transparent_60%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_120%,rgba(167,139,250,0.08),transparent_55%)]" />
+
+      {profile.backgroundAnimation && (
+        <motion.div
+          className="absolute inset-0"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.6 }}
+        >
+          {Array.from({ length: 18 }).map((_, i) => (
+            <motion.span
+              key={i}
+              className="absolute rounded-full bg-[#38BDF8]"
+              style={{
+                width: 2,
+                height: 2,
+                left: `${(i * 37) % 100}%`,
+                top: `${(i * 53) % 100}%`,
+                opacity: 0.18,
+              }}
+              animate={{
+                y: [0, -16, 0],
+                opacity: [0.06, 0.22, 0.06],
+              }}
+              transition={{
+                duration: 6 + (i % 5),
+                repeat: Infinity,
+                ease: 'easeInOut',
+                delay: (i % 7) * 0.4,
+              }}
+            />
+          ))}
+        </motion.div>
+      )}
     </div>
-  )
+  );
+}
+
+export default function App() {
+  return (
+    <div className="relative min-h-screen bg-[#0B0F17] text-[#F1F5F9]">
+      <BackgroundLayer />
+
+      <div className="flex min-h-screen flex-col">
+        <TopBar />
+        <main className="flex flex-1 items-center justify-center px-4 py-8">
+          <FocusStage />
+        </main>
+      </div>
+
+      <BrainDumpInbox />
+      <EmergencyOverlay />
+    </div>
+  );
 }
