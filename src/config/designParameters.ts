@@ -35,6 +35,10 @@ export interface DesignParametersSchema {
     degressiveFloorMultiplier: NumericParameter;
     focusSessionDefaultMinutes: NumericParameter;
     defaultSensoryProfile: SensoryProfileParameter;
+    // @req REQ-BEL-01 / REQ-BEL-03 — Belohnungs-ökonomische Parameter.
+    baseRewardPoints: NumericParameter;
+    variableBonusProbability: NumericParameter;
+    variableBonusMultiplier: NumericParameter;
   };
 }
 
@@ -74,3 +78,8 @@ export const DEFAULT_MAX_ACTIVE_MAIN_GOALS = MAX_ACTIVE_MAIN_GOALS.default;
 // @req REQ-BEL-03 — Degressions-Start- und Floor-Werte (Abflachung statt Nullstellung).
 export const REWARD_DEGRESSIVE_START = DEGRESSIVE_REWARD_START_COUNT.default;
 export const REWARD_DEGRESSIVE_FLOOR = DEGRESSIVE_FLOOR_MULTIPLIER.default;
+
+// @req REQ-BEL-01 — Basis-Ertrag und variable Verstärkung (Ferster & Skinner).
+export const BASE_REWARD_POINTS = designParameters.parameters.baseRewardPoints.default;
+export const VARIABLE_BONUS_PROBABILITY = designParameters.parameters.variableBonusProbability.default;
+export const VARIABLE_BONUS_MULTIPLIER = designParameters.parameters.variableBonusMultiplier.default;

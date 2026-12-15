@@ -12,15 +12,23 @@
 import {
   DEFAULT_SENSORY_PROFILE,
   DEFAULT_MAX_ACTIVE_MAIN_GOALS,
-  REWARD_DEGRESSIVE_START,
   REWARD_DEGRESSIVE_FLOOR,
   EMERGENCY_TASK_MINUTES,
   FOCUS_SESSION_MINUTES,
+  BASE_REWARD_POINTS,
+  VARIABLE_BONUS_PROBABILITY,
+  VARIABLE_BONUS_MULTIPLIER,
   clampNumeric,
   isValidSensoryMode,
   type BuildMode,
   type SensoryMode,
 } from '../config/designParameters.ts';
+import {
+  computeReward,
+  computeDegressiveMultiplier,
+  getTransparencySnapshot,
+  type TransparencySnapshot,
+} from './rewardEngine.ts';
 
 // ---------------------------------------------------------------------------
 // Typen
@@ -55,6 +63,19 @@ export interface EmergencyTask {
   completed: boolean;
 }
 
+export interface RewardEvent {
+  id: string;
+  at: number;
+  base: number;
+  multiplier: number;
+  core: number;
+  bonus: number;
+  total: number;
+  bonusGranted: boolean;
+  probability: number;
+  repeatedCount: number;
+}
+
 /** Sichtbare Zustände des Kern-Automaten. */
 export type EngineMode = 'idle' | 'ready' | 'focussing' | 'emergency';
 
@@ -72,8 +93,12 @@ export interface TaskEngineState {
   // @req REQ-NOT-01
   emergencyMode: boolean;
   emergencyTask: EmergencyTask | null;
-  // @req REQ-BEL-03
+  // @req REQ-BEL-01 / REQ-BEL-02 / REQ-BEL-03
+  points: number;
   repeatedSmallTaskCount: number;
+  dailySmallTaskCount: number;
+  activeDayKey: string;
+  lastReward: RewardEvent | null;
   mode: EngineMode;
 }
 
@@ -132,8 +157,12 @@ export function createInitialState(buildMode: BuildMode = 'thesis'): TaskEngineS
     // @req REQ-NOT-01
     emergencyMode: false,
     emergencyTask: null,
-    // @req REQ-BEL-03
+    // @req REQ-BEL-01 / REQ-BEL-02 / REQ-BEL-03
+    points: 0,
     repeatedSmallTaskCount: 0,
+    dailySmallTaskCount: 0,
+    activeDayKey: '',
+    lastReward: null,
     mode: 'idle',
   };
 }
@@ -231,13 +260,66 @@ export function exitFocusMode(state: TaskEngineState): TaskEngineState {
   return { ...state, focusMode: false, mode: 'ready' };
 }
 
+function dateKeyOf(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+// @req REQ-BEL-01 / REQ-BEL-02 / REQ-BEL-03 — Belohnung eines abgeschlossenen Schritts.
+function applyStepReward(
+  state: TaskEngineState,
+  opts: { isSmallTask: boolean; rng?: () => number; now?: number },
+): TaskEngineState {
+  const now = opts.now ?? Date.now();
+  const dayKey = dateKeyOf(now);
+  const nextRepeated = state.repeatedSmallTaskCount + (opts.isSmallTask ? 1 : 0);
+  const result = computeReward({
+    baseReward: BASE_REWARD_POINTS,
+    isSmallTask: opts.isSmallTask,
+    repeatedCount: nextRepeated,
+    bonusProbability: VARIABLE_BONUS_PROBABILITY,
+    bonusMagnitude: VARIABLE_BONUS_MULTIPLIER,
+    rng: opts.rng,
+  });
+  const sameDay = state.activeDayKey === dayKey;
+  const daily = opts.isSmallTask
+    ? sameDay
+      ? state.dailySmallTaskCount + 1
+      : 1
+    : state.dailySmallTaskCount;
+  const event: RewardEvent = {
+    id: nextId('reward'),
+    at: now,
+    base: result.base,
+    multiplier: result.multiplier,
+    core: result.core,
+    bonus: result.bonus,
+    total: result.total,
+    bonusGranted: result.bonusGranted,
+    probability: result.probability,
+    repeatedCount: nextRepeated,
+  };
+  return {
+    ...state,
+    points: state.points + result.total,
+    repeatedSmallTaskCount: nextRepeated,
+    dailySmallTaskCount: daily,
+    activeDayKey: opts.isSmallTask ? dayKey : state.activeDayKey,
+    lastReward: event,
+  };
+}
+
 /**
- * @req REQ-FOK-01 — Markiert den aktiven Schritt als abgeschlossen
- * und rückt zur nächsten offenen Position vor (Automaten-Übergang focussing -> ready).
+ * @req REQ-BEL-01 / REQ-BEL-03 — Markiert den aktiven Schritt als abgeschlossen,
+ * rückt vor und belohnt (additiv, nie bestrafend). Ohne injizierten `rng` deterministisch
+ * (keine variabler Bonus) -> reproduzierbare Unit-Tests.
  */
-export function completeActiveStep(state: TaskEngineState): TaskEngineState {
+export function completeActiveStep(
+  state: TaskEngineState,
+  opts: { rng?: () => number; now?: number } = {},
+): TaskEngineState {
   const goal = getActiveMainGoal(state);
-  if (!goal) return state;
+  // Bewusst keine Wiederholungs-Belohnung ohne offenen Schritt (kein Farming, keine Strafe).
+  if (!goal || !goal.activeStepId) return state;
   const updatedSteps = goal.steps.map((s) =>
     s.id === goal.activeStepId ? { ...s, completed: true } : s,
   );
@@ -249,11 +331,17 @@ export function completeActiveStep(state: TaskEngineState): TaskEngineState {
     activeStepId: nextOpen ? nextOpen.id : null,
     completed: allDone,
   };
-  return {
+  const advanced: TaskEngineState = {
     ...state,
     mainGoals: state.mainGoals.map((g) => (g.id === goal.id ? updatedGoal : g)),
     mode: 'ready',
   };
+  return applyStepReward(advanced, { isSmallTask: true, rng: opts.rng, now: opts.now });
+}
+
+/** @req REQ-BEL-02 — Antid-Dark-Pattern: Transparenz-Snapshot aus dem aktuellen Zustand. */
+export function getRewardTransparency(state: TaskEngineState): TransparencySnapshot {
+  return getTransparencySnapshot(state.repeatedSmallTaskCount);
 }
 
 // ---------------------------------------------------------------------------
@@ -344,21 +432,15 @@ export function exitEmergencyMode(state: TaskEngineState): TaskEngineState {
 
 /**
  * @req REQ-BEL-03 — Degressiver Ertrag bei wiederholten Kleinaufgaben.
- * Abflachung statt Nullstellung: das Ergebnis geht niemals unter
- * base * degressiveFloorMultiplier und niemals auf 0.
+ * Abflachung statt Nullstellung: Multiplikator aus rewardEngine (nie < Floor, nie 0);
+ * zusätzlich epsilon-Schranke, damit auch base=0 niemals 0 liefert.
  */
 export function computeDegressiveReward(
   base: number,
   repeatedCount: number,
 ): number {
-  const start = REWARD_DEGRESSIVE_START;
-  const floor = REWARD_DEGRESSIVE_FLOOR;
-  const beyond = Math.max(0, repeatedCount - start);
-  // Geometrische Abflachung nach dem Start-Kontingent.
-  const decay = Math.pow(0.85, beyond);
-  const multiplier = Math.max(decay, floor); // niemals unter dem Floor
-  // Niemals Nullstellung: untere Schranke epsilon > 0.
-  const value = Math.max(multiplier * base, Math.max(0.0001, floor * base));
+  const multiplier = computeDegressiveMultiplier(repeatedCount);
+  const value = Math.max(multiplier * base, Math.max(0.0001, REWARD_DEGRESSIVE_FLOOR * base));
   return Number.isFinite(value) ? value : base;
 }
 
@@ -408,14 +490,25 @@ export interface TaskEngine {
   exitEmergencyMode(): void;
 }
 
+export interface TaskEngineFactoryOptions {
+  storage?: StorageLike;
+  /** @req REQ-BEL-01 — injizierbarer rng für reproduzierbare variable Verstärkung. */
+  rng?: () => number;
+  now?: () => number;
+}
+
 /**
- * @req REQ-ZIEL-01 / REQ-FOK-01 / REQ-ERF-01 / REQ-NOT-01 —
+ * @req REQ-ZIEL-01 / REQ-FOK-01 / REQ-ERF-01 / REQ-NOT-01 / REQ-BEL-01 —
  * Verdrahtung der reinen Übergänge mit lokaler Persistenz (localStorage).
+ * Ohne opt.rng gilt Math.random (echte variable Verstärkung zur Laufzeit).
  */
 export function createTaskEngine(
   buildMode: BuildMode = 'thesis',
-  storage?: StorageLike,
+  opts: TaskEngineFactoryOptions = {},
 ): TaskEngine {
+  const storage = opts.storage;
+  const rng = opts.rng ?? Math.random;
+  const now = opts.now ?? (() => Date.now());
   let state = loadState(buildMode, storage);
   const commit = (next: TaskEngineState) => {
     state = next;
@@ -427,7 +520,7 @@ export function createTaskEngine(
     setActiveMainGoal: (title, rawSteps) => commit(setActiveMainGoal(state, title, rawSteps)),
     enterFocusMode: () => commit(enterFocusMode(state)),
     exitFocusMode: () => commit(exitFocusMode(state)),
-    completeActiveStep: () => commit(completeActiveStep(state)),
+    completeActiveStep: () => commit(completeActiveStep(state, { rng, now: now() })),
     captureBrainDump: (text) => commit(captureBrainDump(state, text)),
     triageBrainDump: (id) => commit(triageBrainDump(state, id)),
     enterEmergencyMode: () => commit(enterEmergencyMode(state)),
@@ -438,4 +531,4 @@ export function createTaskEngine(
 
 // Validitätshelfer für UI / Tests
 export { clampNumeric };
-export type { SensoryMode, BuildMode };
+export type { SensoryMode, BuildMode, TransparencySnapshot };

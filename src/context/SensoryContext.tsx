@@ -9,19 +9,23 @@ import {
   useEffect,
   useReducer,
   useRef,
+  useState,
   type ReactNode,
 } from 'react';
 import {
   createTaskEngine,
   getActiveMainGoal,
   getVisibleStep,
+  getRewardTransparency,
   type BrainDumpEntry,
   type EmergencyTask,
   type MainGoal,
+  type RewardEvent,
   type SensoryMode,
   type Step,
   type TaskEngine,
   type TaskEngineState,
+  type TransparencySnapshot,
 } from '../core/taskEngine.ts';
 import type { BuildMode } from '../config/designParameters.ts';
 
@@ -87,6 +91,13 @@ interface SensoryContextValue {
   focusMode: boolean;
   emergencyMode: boolean;
   emergencyTask: EmergencyTask | null;
+  // @req REQ-BEL-01 / REQ-BEL-02
+  points: number;
+  lastReward: RewardEvent | null;
+  rewardTransparency: TransparencySnapshot;
+  transparencyOpen: boolean;
+  openTransparency: () => void;
+  closeTransparency: () => void;
   setSensoryMode: (mode: SensoryMode) => void;
   setMainGoal: (title: string, steps: string[]) => void;
   enterFocusMode: () => void;
@@ -123,6 +134,7 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
 
   // @req REQ-REI-01 — synthetische Beispieldaten in thesis (kein leerer Zustand).
   const [, forceRender] = useReducer((n: number) => n + 1, 0);
+  const [transparencyOpen, setTransparencyOpen] = useState(false);
 
   useEffect(() => {
     if (engine.getState().mainGoals.length === 0) {
@@ -144,6 +156,13 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
     focusMode: state.focusMode,
     emergencyMode: state.emergencyMode,
     emergencyTask: state.emergencyTask,
+    // @req REQ-BEL-01 / REQ-BEL-02
+    points: state.points,
+    lastReward: state.lastReward,
+    rewardTransparency: getRewardTransparency(state),
+    transparencyOpen,
+    openTransparency: () => setTransparencyOpen(true),
+    closeTransparency: () => setTransparencyOpen(false),
     setSensoryMode: (mode) => {
       engine.setSensoryMode(mode);
       forceRender();

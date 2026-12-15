@@ -8,6 +8,7 @@ import { TopBar } from './components/TopBar.tsx';
 import { FocusStage } from './components/FocusStage.tsx';
 import { BrainDumpInbox } from './components/BrainDumpInbox.tsx';
 import { EmergencyOverlay } from './components/EmergencyOverlay.tsx';
+import { TransparencyDrawer } from './components/TransparencyDrawer.tsx';
 import { useSensory } from './context/SensoryContext.tsx';
 
 function BackgroundLayer() {
@@ -68,6 +69,7 @@ export default function App() {
 
       <BrainDumpInbox />
       <EmergencyOverlay />
+      <TransparencyDrawer />
     </div>
   );
 }

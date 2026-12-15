@@ -4,6 +4,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { CircleCheck, Play, CircleStop, Target } from 'lucide-react';
 import { OrbitalProgress } from './OrbitalProgress.tsx';
+import { RewardFeedback } from './RewardFeedback.tsx';
 import { useSensory } from '../context/SensoryContext.tsx';
 import { cn } from '../lib/utils.ts';
 
@@ -126,6 +127,8 @@ export function FocusStage({ className }: { className?: string }) {
                 {done}/{total} Schritte
               </span>
             </div>
+
+            <RewardFeedback />
           </div>
         </div>
       </div>

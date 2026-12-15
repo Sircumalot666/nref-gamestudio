@@ -16,8 +16,14 @@ import {
   createTaskEngine,
   loadState,
   persistState,
+  getRewardTransparency,
   type TaskEngineState,
 } from './taskEngine';
+import {
+  REWARD_DEGRESSIVE_START,
+  REWARD_DEGRESSIVE_FLOOR,
+  BASE_REWARD_POINTS,
+} from '../config/designParameters.ts';
 
 class MemoryStorage {
   private map = new Map<string, string>();
@@ -203,12 +209,12 @@ describe('createTaskEngine + persist', () => {
   });
 
   it('persistiert Änderungen und lädt sie neu', () => {
-    const engine = createTaskEngine('thesis', storage);
+    const engine = createTaskEngine('thesis', { storage });
     engine.setSensoryMode('vivid');
     engine.setActiveMainGoal('Ziel', ['A', 'B']);
     engine.captureBrainDump('notiz');
 
-    const reloaded = createTaskEngine('thesis', storage);
+    const reloaded = createTaskEngine('thesis', { storage });
     const s = reloaded.getState();
     expect(s.sensoryMode).toBe('vivid');
     expect(s.mainGoals.length).toBe(1);
@@ -216,11 +222,89 @@ describe('createTaskEngine + persist', () => {
   });
 
   it('round-trips über persistState/loadState', () => {
-    const engine = createTaskEngine('thesis', storage);
+    const engine = createTaskEngine('thesis', { storage });
     engine.enterEmergencyMode();
     const persisted = JSON.parse(
       storage.getItem('nref.task-engine.v1') ?? '{}',
     ) as { emergencyMode: boolean };
     expect(persisted.emergencyMode).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// REQ-BEL-01 / REQ-BEL-02 / REQ-BEL-03 — Integration (Belohnung im Automaten)
+// ---------------------------------------------------------------------------
+describe('REQ-BEL integration in taskEngine', () => {
+  const DAY_MS = 86400000;
+  const T_SAME_DAY = Date.UTC(2026, 0, 1, 12, 0, 0);
+  const T_NEXT_DAYS = T_SAME_DAY + 2 * DAY_MS;
+
+  function sixStepGoal(state: TaskEngineState): TaskEngineState {
+    return setActiveMainGoal(
+      state,
+      'Langlauf-Ziel',
+      Array.from({ length: 6 }, (_, i) => `Schritt ${i + 1}`),
+    );
+  }
+
+  it('belohnt jeden Schritt additiv und nie bestrafend', () => {
+    let state = sixStepGoal(createInitialState());
+    let previous = state.points;
+    for (let i = 0; i < 6; i += 1) {
+      state = completeActiveStep(state);
+      expect(state.lastReward).not.toBeNull();
+      expect(state.points).toBeGreaterThan(previous);
+      previous = state.points;
+    }
+    expect(state.repeatedSmallTaskCount).toBe(6);
+  });
+
+  it('variiert den Bonus über den injizierten rng', () => {
+    let state = sixStepGoal(createInitialState());
+    state = completeActiveStep(state, { rng: () => 0.1 });
+    expect(state.lastReward!.bonusGranted).toBe(true);
+    expect(state.lastReward!.bonus).toBe(BASE_REWARD_POINTS);
+    expect(state.points).toBe(2 * BASE_REWARD_POINTS);
+
+    let plain = sixStepGoal(createInitialState());
+    plain = completeActiveStep(plain, { rng: () => 0.9 });
+    expect(plain.lastReward!.bonusGranted).toBe(false);
+    expect(plain.points).toBe(BASE_REWARD_POINTS);
+  });
+
+  it('flacht nach degressiveRewardStartCount degressiv ab (nie unter Floor)', () => {
+    let state = sixStepGoal(createInitialState());
+    const seen: number[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      state = completeActiveStep(state);
+      seen.push(state.lastReward!.multiplier);
+    }
+    for (let i = 0; i < REWARD_DEGRESSIVE_START; i += 1) {
+      expect(seen[i]).toBe(1);
+    }
+    expect(seen[REWARD_DEGRESSIVE_START]).toBeLessThan(1);
+    for (const m of seen) {
+      expect(m).toBeGreaterThanOrEqual(REWARD_DEGRESSIVE_FLOOR);
+      expect(m).toBeGreaterThan(0);
+    }
+  });
+
+  it('resetet den Tages-Zähler an einem neuen Tag', () => {
+    let state = sixStepGoal(createInitialState());
+    state = completeActiveStep(state, { now: T_SAME_DAY });
+    state = completeActiveStep(state, { now: T_SAME_DAY });
+    expect(state.dailySmallTaskCount).toBe(2);
+    state = completeActiveStep(state, { now: T_NEXT_DAYS });
+    expect(state.dailySmallTaskCount).toBe(1);
+  });
+
+  it('spiegelt die Degressionsstufe in der Transparenz', () => {
+    let state = sixStepGoal(createInitialState());
+    state = completeActiveStep(state);
+    state = completeActiveStep(state);
+    const snap = getRewardTransparency(state);
+    expect(snap.degressionStage).toBe(2);
+    expect(snap.currentMultiplier).toBe(1);
+    expect(snap.expectedCore).toBe(BASE_REWARD_POINTS);
   });
 });
