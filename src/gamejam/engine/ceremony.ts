@@ -56,8 +56,8 @@ export function buildTaskCeremony(input: TaskCeremonyInput): BuiltCeremony {
   events.push({ atMs: 500, kind: 'flag', flag: 'overdrive' });
   if (!calm) events.push({ atMs: 500, kind: 'kick' });
 
-  const plusParts: string[] = [`+1 Stern`];
-  if (input.sparksEarned > 0) plusParts.push(`+${input.sparksEarned} ${input.sparksEarned === 1 ? 'Funke' : 'Funken'}`);
+  const plusParts: string[] = [`+1 eingesammelt`];
+  if (input.sparksEarned > 0) plusParts.push(`+${input.sparksEarned} Bauteile`);
   events.push({
     atMs: 500,
     kind: 'float',

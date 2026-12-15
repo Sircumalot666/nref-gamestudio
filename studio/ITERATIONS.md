@@ -543,3 +543,138 @@ Wo es noch trocken ist (ehrlich):
 **Protokollschluss Iteration 1:** Technik-Gate komplett grün, Thesis 15/15 bewiesen, Spielgefühl
 durch zwei Polish-Wellen spürbar gehoben. Nächster Zyklus startet bei Schritt 1 (Forschungs-
 update) mit der Prioritätenliste E.
+
+---
+
+# Iteration 2 — SOUL-HARVEST & HUMAN-FIRST REBOOT (Bauauftrag)
+
+- **Autor:** `@spec-architect` (vertreten durch den General-Agent — Architekt-Ausfall, vermerkt in `studio/HANDOFF.md`)
+- **Datum:** 2026-12-15 · **Branch:** `exp/agent-gamejam`
+- **Quellen:** `studio/DEBATE.md` (Iteration-2-Entwurf `@game-director` + Gutachten `@adhs-advocate`),
+  `specs/nref-constitution.md`, `DESIGN_SYSTEM.md`, `AGENTS.md`, bestehende Architektur `src/gamejam/`
+- **STATUS: FREIGEGEBEN FÜR UMSETZUNG** (Schritt 4: `@engine-dev` → `@ui-artist`)
+- **Codename:** AUSSENPOSTEN — Altbau-Ernte aus `SpaceDebris`, `BadBrainDay`, `BountyPanel`, `structures`, `VentureQIDLE`
+- **Umsetzungsreihenfolge:** A1 → A10 (Migration A10 zuletzt, aber vor Feature-Freeze); B und C danach bzw. parallel, sobald die A-Verträge stehen.
+
+## 1. Ziel & Wirk-Mapping
+
+Baue auf dem bewährten α-Motor eine zweite, wärmere Welt: Die Station selbst wird das Savegame —
+ein kleiner Orbital-Aussenposten mit Crew, in dem jeder echte Gedanke als Schrottbrocken im Orbit
+treibt, jeder echte Abschluss ihn per Traktorstrahl in Bauteile zerlegt und jedes Hauptziel als
+sichtbare Baustelle wächst, deren fertiges Modul physisch andockt. Alle 8 Advocate-Auflagen sind
+eingelöst; Ethik, Sprache und Reizkontrolle gelten unverändert.
+
+| ADHS-Mechanismus | Spielmechanik (Iter. 2) | Aufgaben-Kopplung |
+| --- | --- | --- |
+| Gedankenstau / Arbeitsgedächtnis-Overflow | Schrottorbit als sichtbares Gewissen; Vergessen-Glow lädt ein, nie Vorwurf | Composer-Gedanke schleudert Brocken in den Orbit |
+| Initiierungslähmung bei Micro-Taten | Blitz-Aufträge ≤ 2 min, Tap → sofortiger Loop-1-Juice | Abhaken = Port-Callback „echte Tat erledigt" |
+| Verzögerte Großziele wirkungslos | Hauptziel-Baustelle: jede echte Aufgabe setzt ein sichtbares Bauteil | Fortschritt NUR aus selbst benannten Zwischenschritten |
+| Entfernte Belohnung / Delay-Aversion | Traktor → Splitter → Strom → Puls → Zahl in < 1 s, feste Choreographie | Auslöser ausschließlich echte Completion-Callbacks |
+| Autonomieverlust killt Drive | Eigene Real-Life-Belohnungen in der Schmiede; „Leichter Tag" ohne Etikett | Gutscheine aus echten Aufwandsgrößen definiert |
+| Hypermus-Kaperung / Passiv-Überfluss | Bauteile-Hierarchie: Idle + Expedition ≤ 25 % eines Fokus-Abschlusses/h; Session-Dämpfer + Rückkehr-Wink | Echte Aufgaben bleiben einzige exponentielle Kraft |
+| Reizüberflutung | Hartes `SensoryContext`-Gate auf jedem neuen Layer/Panel/Effekt | Logik identisch, nur Darstellung gedrosselt |
+
+**Scope-Zäune (was Iteration 2 ausdrücklich NICHT enthält):** kein Body-Doubling-Release (nur der
+reservierte anonyme Zähler), keine Mehrspieler-Synchronisation, keine Telemetrie/Exporte, keine
+neuen Währungen jenseits von Bauteilen, keine narrative Stimme. Der Berg-α-Kosmos bleibt als
+migrationfähige Historie im Savegame erhalten — er wird nicht entfernt, nur überlagert.
+
+## 2. Die acht Advocate-Auflagen (verbindlich, abgearbeitet in Paket A)
+
+- [ ] (1) Einsammeln-Kopplung: EINE degressive Kurve mit positivem Boden für ALLE manuellen Abschlüsse (Paket A)
+- [ ] (2) Session-Dämpfer + stiller Rückkehr-Wink aus α-Beschluss 6 übernehmen (Paket A)
+- [ ] (3) Bauteile-Hierarchie: Idle-Tropfeln + Expeditions-Ausbeute ≤ 25 % eines Fokus-Abschlusses pro Stunde (Paket A, Anzeige C)
+- [ ] (4) Leichter-Tag-Semantik: halbiert NUR offene Kosten/Dauern; Abschaltung stellt Originale still wieder her (Paket A, Schalter C)
+- [ ] (5) Schrott-Feld-Dichte: sichtbare Brockenzahl gedeckelt; Glow wächst nie mit Menge (Paket A, Rendering B)
+- [ ] (6) Hauptziel-Mapping: Baustelle verbaut ausschließlich selbst benannte, jederzeit umordenbare Zwischenschritte (Paket A, Editor C)
+- [ ] (7) Schmiede-Preisanker: Tier-Kosten an echte Aufwandsgrößen gekoppelt, vor dem Schmieden sichtbar, 3 Standardtexte (Paket A, Panel C)
+- [ ] (8) Expeditions-Ruhe: kein Push/Popup außerhalb der Szene; Chance dauerhaft sichtbar während Flug UND in der Vitrine (Paket A, Flugpfad B, Anzeige C)
+
+## 3. PAKET A — Engine & Savegame (`@engine-dev`)
+
+Alle Schwellenwerte landen ausschließlich in `config/jamParameters.ts`; jedes System erhält
+sein `// @req REQ-GJ-nn`. Req-Band 20–29 ist neu reserviert — falls belegt, fortlaufend ab dem
+höchsten vorhandenen Wert vergeben, nie dublettieren. Testdateien unter `__tests__/`.
+
+- **A1 · Schrott-Inventar aus echten Tasks (inkl. Dichte-Deckel):** Composer-Gedanke → Orbit-Brocken; vergessene glimmen wärmer; Kappe für sichtbare Brocken, Überlauf ruht als stille Silhouetten-Zone.
+  Dateien: `engine/systems/debrisField.ts` (neu), `JamEngine.ts`, `useJamSnapshot.ts` · Parameter: `debris.maxVisibleChunks`, `debris.nearGlowAfterMin`, `debris.silentZoneShare` · Req: `REQ-GJ-20` · Tests: „thought spawns orbit chunk", „overflow stays counted but silent", „glow independent of pile size"
+- **A2 · Blitz-Aufträge ≤ 2 min:** Mikro-Taten, beliebig wiederholbar; Ertrag 5 → 3 → 1 → bleibt 1 (positiver Boden, nie Null), Kurve offen angezeigt.
+  Dateien: `engine/systems/blitzOrders.ts` (neu), Wiederverwendung `tapCurve.ts`, `econLedger.ts` · Parameter: `blitz.windowSecMax = 120`, `blitz.yieldCurve = [5, 3, 1]`, `blitz.floorYield = 1` · Req: `REQ-GJ-21` · Tests: „curve floors at 1, never zero", „shares ONE degression bucket with manual completions (Auflage 1)"
+- **A3 · Hauptziel-Baustelle:** EIN selbst benanntes Großziel; Fortschritt ausschließlich über selbst benannte, umordenbare Zwischenschritte; investierte Teile bleiben bei Umplanung erhalten; 100 % → Andock-Zeremonie + Crew-Ankunft + 1 Gratis-Gutschein.
+  Dateien: `engine/systems/mainQuest.ts` (neu), `simTypes.ts` · Parameter: `mainQuest.stepSlotsMax`, `mainQuest.preserveInvestedOnRemap = true` · Req: `REQ-GJ-22` · Tests: „progress accrues only from named steps", „remap preserves invested parts", „completion fires dock ceremony exactly once"
+- **A4 · Stationsmodule + Kosten:** 4 Module (Andockring, Wohnmodul, Gewächshaus-Kuppel, Vitrine) mit Kauf → sichtbarer Bauphase → permanenter Andock; kein Abriss, kein Reset.
+  Dateien: `engine/systems/stationModules.ts` (neu), `pricing.ts` (erweitern) · Parameter: `modules.catalog`, `modules.buildPhaseTicks` · Req: `REQ-GJ-23` · Tests: „purchase starts build phase before docking", „docked modules are permanent"
+- **A5 · Crew/Drohnen sichtbar arbeitend:** Drohnen sammeln/frachten, Crew schlendert/werkelt — reine Atmosphäre ohne Bedürfnisdruck; `droneBrain.ts` bedient beide.
+  Dateien: `engine/systems/droneBrain.ts` (reskin), `engine/systems/crewLife.ts` (neu) · Parameter: `crew.rosterSize`, `crew.wanderCadenceSec` · Req: `REQ-GJ-24` · Tests: „crew follows drone path logic", „crew emits no demand state ever"
+- **A6 · Expeditionen mit dauerhaft sichtbarer Chance:** Erfolgswahrscheinlichkeit steht VOR Start, bleibt während des ganzen Flugs UND in der Vitrine eingeblendet; null Popups/Push außerhalb der Szene; Belohnung wartet ewig.
+  Dateien: `engine/systems/expedition.ts` (neu) · Parameter: `expedition.durationRangeMin`, `expedition.relicChanceBase`, `expedition.rewardHoldForever = true` · Req: `REQ-GJ-25` · Tests: „chance immutable during flight and in gallery", „no notification events emitted", „reward waits indefinitely"
+- **A7 · Coupon-Schmiede-Datenmodell:** Nutzerwünsche in 3 Größen (schlicht/glänzend/golden), Kosten an echte Aufwandsgröße gekoppelt (wenige Blitze / ein Fokus / Hauptziel-Beitrag), 3 Standardtextvorschläge; Gutscheine verfallen nie.
+  Dateien: `engine/systems/forgeCoupons.ts` (neu) · Parameter: `forge.tierCostAnchors`, `forge.standardTemplates = 3` · Req: `REQ-GJ-26` · Tests: „tier costs track effort anchors (Auflage 7)", „vouchers carry no expiry"
+- **A8 · „Leichter Tag":** Ein Tap halbiert sofort NUR offene Kosten/Dauern (Modulkosten, Expeditionsdauer, Fokus-Ziele); Zeremonien, Crew-Ankunft, Hauptziel-Fortschritt ungeschmälert; Zustand persistiert ohne Rückfrage, Abschaltung stellt Originale still wieder her.
+  Dateien: `engine/systems/lightDay.ts` (neu), Persistenz via `saveAdapter.ts` · Parameter: `lightDay.halfFactor = 0.5`, `lightDay.scopeWhitelist` · Req: `REQ-GJ-27` · Tests: „halves open costs only", „earned assets untouched", „disable restores original values silently"
+- **A9 · Session-Dämpfer + stiller Rückkehr-Wink:** Passive Ausschüttungen dämpfen automatisch; nach längerem reinem Zuschauen fällt die Welt in einen stillen Zustand und winkt ruhig zurück zur Aufgabe oder Pause.
+  Dateien: `engine/systems/sessionGuard.ts` (neu), Hook in `JamEngine.ts` · Parameter: `session.passiveDampingHalfLifeMin`, `session.watchThresholdMin`, `session.returnWaveDelaySec` · Req: `REQ-GJ-28` · Tests: „long watching quiets world and waves once", „damped trickle respects yield hierarchy (Auflage 3: `yieldHierarchy.idlePlusExpeditionMaxOfFocus = 0.25`)"
+- **A10 · Savegame-Migration ohne Datenverlust:** Version bump; Funken + Photonen → Bauteile 1 : 1; gezuendete Sterne → „Gründungs-Sterne"-Plakette in der Vitrine; leichter-Tag-Flag ergänzt; älteste Saves laden weiter.
+  Dateien: `persistence/saveAdapter.ts` (Migration), `simTypes.ts` · Parameter: `SAVE_VERSION_ITER2` · Req: `REQ-GJ-29` · Tests: „spark+photon merge lossless 1:1", „stars become founding plaque, nothing dropped", „legacy saves roundtrip unchanged"
+
+## 4. PAKET B — Canvas-Welt & Juice (`@ui-artist`)
+
+Layer-Tausch und neue Wirkungen in `engine/render/layers/`; jede Wirkung liegt hinter dem
+`SensoryContext`-Gate; `ParticlePool.ts` bleibt die einzige Partikelquelle.
+
+- **Weiterverwendete Primitive (bindend):** `SceneRenderer.ts` als Kompositionsroot, `ceremony.ts`
+  für jede Sequenz-Choreographie, `TransportLayer` für alle Materialströme, `droneBrain.ts` für
+  Drohnen- UND Crew-Pfade, `rng.ts` für deterministische Placement-Replays.
+
+- **B1 · StationLayer** ersetzt `MountainLayer`/`DomeLayer`/`CoreLayer`: Hülle mit Fenstern (wärmen NUR durch echte Abschlüsse), sanft blinkende Antenne, rotierende Positionslichter.
+- **B2 · DockModulesLayer:** 2–4 Andockringe; Module docken sichtbar an, Drohnen parken und starten mit sanftem Schub.
+- **B3 · Schrottorbit-Layer:** langsam drehende Brocken (`starPlacement.ts` als Platzierer wiederverwendet), Vergessen-Glow-Wärme rampe, stille Silhouetten-Zone für den gedeckelten Überlauf (Auflage 5).
+- **B4 · Traktorstrahl-Zerlege-Sequenz:** feste Choreographie Traktor → Splitter → Bauteile-Sturm (via `TransportLayer`-Streams) → Stationspuls → Floating-Zahl, Gesamtlänge < 1 s, `ceremony.ts`-Framework wiederverwendet.
+- **B5 · Baustellen-Wachstumsrenderer:** Gerüst/Kranlicht wachsen mit jedem gesetzten Teil; Endzustand mündet in die Andock-Großzeremonie.
+- **B6 · Expeditions-Bogenanimation:** sichtbarer Flugbogen zum Bildrand-Ziel, leuchtende Countdown-Spur, Rückkehr-Andockmanöver; Relikt-Glimmen in warmen Stufen (Schlicht/Schimmer/Gold — Gold-Schimmer nur `vivid`, dezent).
+- **B7 · Vitrinen-Layer + Schmiede-Glut:** erleuchteter Schaukasten (unentdeckte Plätze als Umriss-Silhouetten); Werkstatt startet kalt/dunkel, erste Hauptziel-Definition entzündet Glut; Hammer-Stampf-Zeremonie (~2–3 s) mit Funkensprung.
+- **B8 · SensoryContext-Matrix (bindend für jede Wirkung):** `calm` = statisch, keine Partikelbewegung, kein Ton, Werte erscheinen ruhig; `balanced` = sanfte Übergänge `duration: 0.25`, dezente Streams, leiser Cue (Hammer, Splitter, Drohnenschub, Stempel via `audio/JamAudio.ts`); `vivid` = voller Burst mit Staub/Nachglimmen, Button-Bounce, Gold-Schimmer.
+- **Performance-Budget:** Pool-Caps pro Modus in `jamParameters.ts` (`particles.capByMode`); Ziel ≥ 55 FPS Mid-Tier Laptop bei 200 Brocken + 3 Drohnen + 2 Crew in `vivid`; keine allocations pro Frame; alte Layer werden build-seitig eliminiert.
+
+## 5. PAKET C — Intuitive HUD-Panels & Sprach-Reboot (`@ui-artist`)
+
+Sechs Panels als halbtransparente HUD-Flächen, die die Szene rahmen (Diorama-First) — keine
+Panel-in-Panel-Kästen, keine Erklärumtiere, keine ungestylten Buttons, 0 Unicode-Emojis
+(nur `lucide-react`-Icons), komplette Übernahme der DEBATE-Sprachtabelle.
+
+- **C1 · Blitz-Aufträge-Panel:** Mikro-Tat-Chips ≤ 2 min mit Kurve-Vorschau („5 → 3 → 1 → bleibt 1"); baut auf `TaskChips.tsx`.
+- **C2 · Hauptziel-Panel:** eigenes Zielwort, Zwischenschritte anlegen/umbenennen/umordnen/löschen, Fortschrittsanzeige = gesetzte Bauteile (niemals generische Aufgabenflut).
+- **C3 · Ausbau-Panel:** Modulkatalog mit Preisen + offenen Formeln im Tooltip-Muster; Kauf startet sichtbare Bauphase; baut auf `UpgradeNodes.tsx`.
+- **C4 · Expedition/Vitrine-Panel:** Startknopf mit permanent nebenstehender Chance-% ; Sammlung mit Glimmstufen; kein Abhol-Druck, keine Verfalssprache.
+- **C5 · Schmiede-Zeremonie-Panel:** eigene Belohnungen in 3 Größen definieren, 3 Standardtextvorschläge, Kostenanker vor dem Schmieden sichtbar; gestempelter Gutschein segelt ins Taschen-Icon.
+- **C6 · Leichter-Tag-Schalter:** ein Toggle, weiches Bernsteinlicht als Szene-Rückmeldung, persistiert still, Abschaltung kommentarlos; integriert „Nur dieses eine Ding"-Mini-Zeile.
+- **C7 · Sprach-Sweep (global, prüfbar):** Funken/Photonen → Bauteile; Stern zünden/gezündet → Einsammeln/Andocken; Ignitionsstufe → Modul bauen; Overdrive-Kick → Schub; Onboarding-Beat → Ankommen; Kern-Laune → Stimmung; Herzkern → Deine Station; SenseBadge → Ruhe-Level (Ruhig/Normal/Lebhaft); Titel → AUSSENPOSTEN. Interne Codenamen (`econLedger`, `cargo`, `BadBrainDay`) tauchen nie im UI auf.
+
+## 6. Abnahme (prüfbare Kriterien) & Gesamt-DoD
+
+**Paket A:** (1) Unit-Suiten A1–A10 grün, insbesondere Boden-≥-1-, Kopplungs- und Migrations-Tests. (2) `debris.count ≤ debris.maxVisibleChunks` invariant auch nach 500 dumps. (3) Nach Migration alter α-Saves: Summe(Bauteile) == Summe(Funken)+Summe(Photonen) und alle Sterne als Plakette auffindbar. (4) Leichter Tag ändert ausschließlich Whitelist-Größen (Diff-Assert gegen Snapshot). (5) Kein Event-Typ „popup/notification" existiert im Expeditions-Codepfad.
+
+**Paket B:** (1) Alle sieben Layer/Effekte hinter `SensoryContext`-Gate; `calm`-Screenshot zeigt null Bewegung. (2) Zerlege-Sequenz < 1 s Wanduhr in `vivid` (Timer-Assertion im Test). (3) Ausschließlich `ParticlePool` als Quelle (kein zweites Pool-Objekt im Bundle). (4) Frame-Budget-Profilauszug im PR-Kommentar belegt ≥ 55 FPS Budget-Szenario. (5) Build-Analyse: `MountainLayer`/`DomeLayer`/`CoreLayer` nicht mehr erreichbar.
+
+**Paket C:** (1) `node scripts/emoji-scan.cjs` Exit 0; kein ungestylter `<button>` (Lint/Review-Liste). (2) Jede Wahrscheinlichkeit/Formel in ≤ 1 Hover erreichbar (Audit-Checkliste im PR). (3) Grep-Audit: verbotene α-Begriffe tauchen in UI-Strings nicht mehr auf. (4) Leichter-Tag-Toggle halbiert angezeigte offene Kosten sofort, verdiente Assets unverändert (Skript-Durchlauf). (5) Panels bei 320 px Viewport ohne Verdeckung der Szene lesbar (Playwright-Shot).
+
+**Gesamt-DoD (alles grün vor Abnahme):**
+
+```
+npx tsc --noEmit
+npm run test              # alle Suiten inkl. neuer A-Suiten
+npm run build             # thesis + full fehlerfrei
+node scripts/emoji-scan.cjs
+npx playwright test       # 15/15 thesis-Suite, thesis byteidentisch unberührt
+Screenshots: iter2-start.png / iter2-active.png / iter2-forge.png — je in calm/balanced/vivid begutachtet
+```
+
+## 7. Hartregel-Block (unverhandelbar)
+
+- `thesis`-Build bleibt byteidentisch unberührt (Mode-Gate + Lazy Chunk; Playwright-Suite beweist es).
+- Alles Neue lebt isoliert in `src/gamejam/`; außerhalb davon wird nichts angerührt.
+- ALLE Schwellenwerte — jede einzelne oben genannte Zahl — ausschließlich in `config/jamParameters.ts`.
+- Jedes neue/geänderte System trägt seine `// @req REQ-GJ-nn`-Annotation.
+- NREF-Verbote: keine Bestrafung, kein Verfall (Schrott/Pflanzen/Gutscheine/Expeditionsbeuten rosten nie), keine Streaks, kein Leaderboard, kein Prestige-Reset, keine intransparenten Quoten; degressive Erträge stets mit positivem Boden; Fristen rein violett-informativ; keine kommerziellen Drittanbieter in der Belohnungsschleife.
+- Body-Doubling bleibt reservierter, anonymer Zähler — Freigabe erst nach Advocate-Review.
+- Diese Sektion ist append-only; Nachträume erfolgen als neue Unterabschnitte, nie retrospektiv.

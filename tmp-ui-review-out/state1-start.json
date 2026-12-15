@@ -1,0 +1,802 @@
+{
+ "title": "NREF Studio",
+ "canvas": {
+  "x": 0,
+  "y": 0,
+  "w": 1440,
+  "h": 900
+ },
+ "elements": [
+  {
+   "k": "cv",
+   "tag": "canvas",
+   "sel": "#root>div.gw-root>canvas.absolute",
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "bg": "#0B0F17~0",
+   "fg": "#F1F5F9",
+   "cr": 17.51,
+   "t": "",
+   "len": 0
+  },
+  {
+   "k": "pn",
+   "tag": "section",
+   "sel": "#root>div.gw-root>div.pointer-events-none>section.rounded-2xl",
+   "x": 16,
+   "y": 68,
+   "w": 300,
+   "h": 178,
+   "bg": "#020203~0.85",
+   "fg": "#F1F5F9",
+   "cr": 18.93,
+   "t": "Blitz-Auftrag",
+   "len": 13
+  },
+  {
+   "k": "hd",
+   "tag": "h2",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mb-2>h2.truncate",
+   "x": 29,
+   "y": 84.8,
+   "w": 87.8,
+   "h": 16.5,
+   "bg": "#0B0F17~0",
+   "fg": "#94A3B8",
+   "cr": 7.48,
+   "t": "Blitz-Auftrag",
+   "len": 13
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mt-3>button.inline-flex",
+   "dis": false,
+   "x": 29,
+   "y": 189,
+   "w": 274,
+   "h": 44,
+   "bg": "#010102~0.9",
+   "fg": "#F1F5F9",
+   "cr": 19.05,
+   "t": "Jetzt machen",
+   "len": 12
+  },
+  {
+   "k": "pn",
+   "tag": "section",
+   "sel": "#root>div.gw-root>div.pointer-events-none>section.rounded-2xl",
+   "x": 16,
+   "y": 254,
+   "w": 300,
+   "h": 206,
+   "bg": "#020203~0.85",
+   "fg": "#F1F5F9",
+   "cr": 18.93,
+   "t": "Hauptziel",
+   "len": 9
+  },
+  {
+   "k": "hd",
+   "tag": "h2",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mb-2>h2.truncate",
+   "x": 29,
+   "y": 270.8,
+   "w": 61.2,
+   "h": 16.5,
+   "bg": "#0B0F17~0",
+   "fg": "#94A3B8",
+   "cr": 7.48,
+   "t": "Hauptziel",
+   "len": 9
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "section.rounded-2xl>div.space-y-2>div.flex>button.min-h-[44px]",
+   "dis": false,
+   "x": 29,
+   "y": 351,
+   "w": 87.3,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#94A3B8",
+   "cr": 7.53,
+   "t": "12 Steine",
+   "len": 9
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "section.rounded-2xl>div.space-y-2>div.flex>button.min-h-[44px]",
+   "dis": false,
+   "x": 122.3,
+   "y": 351,
+   "w": 87.3,
+   "h": 44,
+   "bg": "#010102~0.9",
+   "fg": "#F1F5F9",
+   "cr": 19.05,
+   "t": "24 Steine",
+   "len": 9
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "section.rounded-2xl>div.space-y-2>div.flex>button.min-h-[44px]",
+   "dis": false,
+   "x": 215.7,
+   "y": 351,
+   "w": 87.3,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#94A3B8",
+   "cr": 7.53,
+   "t": "48 Steine",
+   "len": 9
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.space-y-2>button.inline-flex",
+   "dis": true,
+   "x": 29,
+   "y": 403,
+   "w": 274,
+   "h": 44,
+   "bg": "#010102~0.9",
+   "fg": "#F1F5F9",
+   "cr": 19.05,
+   "t": "Baustelle errichten",
+   "len": 19
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.gw-root>div.pointer-events-none>div.pointer-events-auto>button.group",
+   "dis": false,
+   "x": 1202.2,
+   "y": 77,
+   "w": 208.8,
+   "h": 44,
+   "bg": "#0B0F17~0",
+   "fg": "#F1F5F9",
+   "cr": 17.51,
+   "t": "Leichter TagHeute schwer? Ein Tipp genügt.",
+   "len": 42
+  },
+  {
+   "k": "pn",
+   "tag": "section",
+   "sel": "#root>div.gw-root>div.pointer-events-none>section.rounded-2xl",
+   "x": 1104,
+   "y": 138,
+   "w": 320,
+   "h": 383.9,
+   "bg": "#020203~0.85",
+   "fg": "#F1F5F9",
+   "cr": 18.93,
+   "t": "Ausbau",
+   "len": 6
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.gw-root>div.pointer-events-none>section.rounded-2xl>button.-mx-1",
+   "dis": false,
+   "x": 1113,
+   "y": 147,
+   "w": 302,
+   "h": 44,
+   "bg": "#0B0F17~0",
+   "fg": "#F1F5F9",
+   "cr": 17.51,
+   "t": "Ausbau0 Bauteile",
+   "len": 16
+  },
+  {
+   "k": "ls",
+   "tag": "ul",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mt-2>ul.divide-y",
+   "x": 1117,
+   "y": 195,
+   "w": 294,
+   "h": 288,
+   "bg": "#0B0F17~0",
+   "fg": "#F1F5F9",
+   "cr": 17.51,
+   "t": "",
+   "len": 0
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>ul.divide-y>li.flex>button.inline-flex",
+   "dis": true,
+   "x": 1355.1,
+   "y": 195,
+   "w": 55.9,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#CBD5E1",
+   "cr": 13.01,
+   "t": "Werkstatt bauen — kostet 80 Bauteile",
+   "len": 36
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>ul.divide-y>li.flex>button.inline-flex",
+   "dis": true,
+   "x": 1355.1,
+   "y": 256,
+   "w": 55.9,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#CBD5E1",
+   "cr": 13.01,
+   "t": "Gewächshaus-Kuppel bauen — kostet 65 Bauteile",
+   "len": 45
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>ul.divide-y>li.flex>button.inline-flex",
+   "dis": true,
+   "x": 1355.1,
+   "y": 317,
+   "w": 55.9,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#CBD5E1",
+   "cr": 13.01,
+   "t": "Empfangsantenne bauen — kostet 50 Bauteile",
+   "len": 42
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>ul.divide-y>li.flex>button.inline-flex",
+   "dis": true,
+   "x": 1355.1,
+   "y": 378,
+   "w": 55.9,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#CBD5E1",
+   "cr": 13.01,
+   "t": "Wohnmodul bauen — kostet 95 Bauteile",
+   "len": 36
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>ul.divide-y>li.flex>button.inline-flex",
+   "dis": true,
+   "x": 1355.1,
+   "y": 439,
+   "w": 55.9,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#CBD5E1",
+   "cr": 13.01,
+   "t": "Labor bauen — kostet 120 Bauteile",
+   "len": 33
+  },
+  {
+   "k": "tx",
+   "tag": "p",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mt-2>p.mt-2",
+   "x": 1117,
+   "y": 491,
+   "w": 294,
+   "h": 17.9,
+   "bg": "#0B0F17~0",
+   "fg": "#94A3B8",
+   "cr": 7.48,
+   "t": "Jedes Modul bleibt. Je öfter gebaut, desto billiger.",
+   "len": 52
+  },
+  {
+   "k": "pn",
+   "tag": "section",
+   "sel": "#root>div.gw-root>div.pointer-events-none>section.rounded-2xl",
+   "x": 1104,
+   "y": 529.9,
+   "w": 320,
+   "h": 210.3,
+   "bg": "#020203~0.85",
+   "fg": "#F1F5F9",
+   "cr": 18.93,
+   "t": "Expedition",
+   "len": 10
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.gw-root>div.pointer-events-none>section.rounded-2xl>button.-mx-1",
+   "dis": false,
+   "x": 1113,
+   "y": 538.9,
+   "w": 302,
+   "h": 44,
+   "bg": "#0B0F17~0",
+   "fg": "#F1F5F9",
+   "cr": 17.51,
+   "t": "Expedition0 in der Vitrine",
+   "len": 26
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "section.rounded-2xl>div.mt-2>div.space-y-2>button.inline-flex",
+   "dis": true,
+   "x": 1117,
+   "y": 614.9,
+   "w": 294,
+   "h": 44,
+   "bg": "#010102~0.9",
+   "fg": "#F1F5F9",
+   "cr": 19.05,
+   "t": "Losfliegen",
+   "len": 10
+  },
+  {
+   "k": "tx",
+   "tag": "p",
+   "sel": "section.rounded-2xl>div.mt-2>div.space-y-2>p.text-[11px]",
+   "x": 1117,
+   "y": 666.9,
+   "w": 294,
+   "h": 35.8,
+   "bg": "#0B0F17~0",
+   "fg": "#94A3B8",
+   "cr": 7.48,
+   "t": "Etwa jeder dritte Flug fuehrt zu einem Relikt (35 %) · Fund wartet, egal wie lange du weg bist.",
+   "len": 95
+  },
+  {
+   "k": "tx",
+   "tag": "p",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mt-2>p.mt-2",
+   "x": 1117,
+   "y": 710.6,
+   "w": 294,
+   "h": 16.5,
+   "bg": "#0B0F17~0",
+   "fg": "#94A3B8",
+   "cr": 7.48,
+   "t": "Vitrine: 0 Relikte aus 0 Flügen",
+   "len": 31
+  },
+  {
+   "k": "pn",
+   "tag": "section",
+   "sel": "#root>div.gw-root>div.pointer-events-none>section.rounded-2xl",
+   "x": 1104,
+   "y": 748.1,
+   "w": 320,
+   "h": 243.9,
+   "bg": "#020203~0.85",
+   "fg": "#F1F5F9",
+   "cr": 18.93,
+   "t": "Schmiede",
+   "len": 8
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.gw-root>div.pointer-events-none>section.rounded-2xl>button.-mx-1",
+   "dis": false,
+   "x": 1113,
+   "y": 757.1,
+   "w": 302,
+   "h": 44,
+   "bg": "#0B0F17~0",
+   "fg": "#F1F5F9",
+   "cr": 17.51,
+   "t": "Schmiede0",
+   "len": 9
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>div.space-y-2>div.flex>button.min-h-[44px]",
+   "dis": false,
+   "x": 1117,
+   "y": 857.1,
+   "w": 94,
+   "h": 44,
+   "bg": "#010202~0.9",
+   "fg": "#F59E0B",
+   "cr": 9.67,
+   "t": "schlicht4",
+   "len": 9
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>div.space-y-2>div.flex>button.min-h-[44px]",
+   "dis": false,
+   "x": 1217,
+   "y": 857.1,
+   "w": 94,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#94A3B8",
+   "cr": 7.53,
+   "t": "glänzend12",
+   "len": 10
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>div.space-y-2>div.flex>button.min-h-[44px]",
+   "dis": false,
+   "x": 1317,
+   "y": 857.1,
+   "w": 94,
+   "h": 44,
+   "bg": "#0A0E16~0.05",
+   "fg": "#94A3B8",
+   "cr": 7.53,
+   "t": "golden40",
+   "len": 8
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.mt-2>div.space-y-2>div.flex>button.inline-flex",
+   "dis": true,
+   "x": 1117,
+   "y": 909.1,
+   "w": 294,
+   "h": 44,
+   "bg": "#010202~0.9",
+   "fg": "#F59E0B",
+   "cr": 9.67,
+   "t": "Schmieden",
+   "len": 9
+  },
+  {
+   "k": "tx",
+   "tag": "p",
+   "sel": "section.rounded-2xl>div.mt-2>div.space-y-2>p.text-[11px]",
+   "x": 1117,
+   "y": 961.1,
+   "w": 294,
+   "h": 17.9,
+   "bg": "#0B0F17~0",
+   "fg": "#94A3B8",
+   "cr": 7.48,
+   "t": "≈ zwei Blitz-Taten · gilt für immer, sobald geschmiedet.",
+   "len": 56
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.absolute>div.pointer-events-auto>div.flex>button.h-3",
+   "dis": false,
+   "x": 1330,
+   "y": 862,
+   "w": 12,
+   "h": 12,
+   "bg": "#94A3B8",
+   "fg": "#F1F5F9",
+   "cr": 2.34,
+   "t": "Ruhe-Level Ruhig",
+   "len": 16
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.absolute>div.pointer-events-auto>div.flex>button.h-3",
+   "dis": false,
+   "x": 1347.4,
+   "y": 861.4,
+   "w": 13.2,
+   "h": 13.2,
+   "bg": "#38BDF8",
+   "fg": "#F1F5F9",
+   "cr": 1.96,
+   "t": "Ruhe-Level Normal",
+   "len": 17
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.absolute>div.pointer-events-auto>div.flex>button.h-3",
+   "dis": false,
+   "x": 1366,
+   "y": 862,
+   "w": 12,
+   "h": 12,
+   "bg": "#F59E0B",
+   "fg": "#F1F5F9",
+   "cr": 1.96,
+   "t": "Ruhe-Level Lebhaft",
+   "len": 18
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "div.gw-root>div.absolute>div.pointer-events-auto>button.rounded",
+   "dis": false,
+   "x": 1395,
+   "y": 859,
+   "w": 18,
+   "h": 18,
+   "bg": "#0B0F17~0",
+   "fg": "#94A3B8",
+   "cr": 7.48,
+   "t": "Ton ausschalten",
+   "len": 15
+  },
+  {
+   "k": "btn",
+   "tag": "button",
+   "sel": "#root>div.gw-root>div.pointer-events-none>button.pointer-events-auto",
+   "dis": false,
+   "x": 641.8,
+   "y": 838,
+   "w": 156.4,
+   "h": 38,
+   "bg": "#020305~0.8",
+   "fg": "#F1F5F9",
+   "cr": 18.83,
+   "t": "Neue Aufgabe…",
+   "len": 13
+  }
+ ],
+ "overlaps": [
+  {
+   "a": "canvas:canvas.absolute|",
+   "b": "section:section.rounded-2xl|Schmiede",
+   "ax": [
+    0,
+    0,
+    1440,
+    900
+   ],
+   "bx": [
+    1104,
+    748.1,
+    320,
+    243.9
+   ],
+   "px": 48608
+  },
+  {
+   "a": "canvas:canvas.absolute|",
+   "b": "button:button.min-h-[44px]|schlicht4",
+   "ax": [
+    0,
+    0,
+    1440,
+    900
+   ],
+   "bx": [
+    1117,
+    857.1,
+    94,
+    44
+   ],
+   "px": 4033
+  },
+  {
+   "a": "canvas:canvas.absolute|",
+   "b": "button:button.min-h-[44px]|glänzend12",
+   "ax": [
+    0,
+    0,
+    1440,
+    900
+   ],
+   "bx": [
+    1217,
+    857.1,
+    94,
+    44
+   ],
+   "px": 4033
+  },
+  {
+   "a": "canvas:canvas.absolute|",
+   "b": "button:button.min-h-[44px]|golden40",
+   "ax": [
+    0,
+    0,
+    1440,
+    900
+   ],
+   "bx": [
+    1317,
+    857.1,
+    94,
+    44
+   ],
+   "px": 4033
+  },
+  {
+   "a": "button:button.min-h-[44px]|golden40",
+   "b": "button:button.rounded|Ton ausschalten",
+   "ax": [
+    1317,
+    857.1,
+    94,
+    44
+   ],
+   "bx": [
+    1395,
+    859,
+    18,
+    18
+   ],
+   "px": 288
+  }
+ ],
+ "tight": [
+  {
+   "p": [
+    "button|12 Steine",
+    "button|24 Steine"
+   ],
+   "gapX": 6
+  },
+  {
+   "p": [
+    "button|24 Steine",
+    "button|48 Steine"
+   ],
+   "gapX": 6.1
+  },
+  {
+   "p": [
+    "button|Ausbau0 Bauteile",
+    "ul|"
+   ],
+   "gapY": 4
+  },
+  {
+   "p": [
+    "button|Ausbau0 Bauteile",
+    "button|Werkstatt bauen — ko"
+   ],
+   "gapY": 4
+  },
+  {
+   "p": [
+    "section|Expedition",
+    "section|Schmiede"
+   ],
+   "gapY": 7.9
+  },
+  {
+   "p": [
+    "p|Etwa jeder dritte Fl",
+    "p|Vitrine: 0 Relikte a"
+   ],
+   "gapY": 7.9
+  },
+  {
+   "p": [
+    "button|schlicht4",
+    "button|glänzend12"
+   ],
+   "gapX": 6
+  },
+  {
+   "p": [
+    "button|glänzend12",
+    "button|golden40"
+   ],
+   "gapX": 6
+  },
+  {
+   "p": [
+    "button|Ruhe-Level Ruhig",
+    "button|Ruhe-Level Normal"
+   ],
+   "gapX": 5.4
+  },
+  {
+   "p": [
+    "button|Ruhe-Level Normal",
+    "button|Ruhe-Level Lebhaft"
+   ],
+   "gapX": 5.4
+  }
+ ],
+ "jargonSamples": {},
+ "jargonCount": 0,
+ "bareNums": [
+  {
+   "num": "0",
+   "sel": "div.gw-root>div.pointer-events-auto>div.leading-tight>div.text-sm"
+  },
+  {
+   "num": "0",
+   "sel": "div.gw-root>div.pointer-events-auto>div.leading-tight>div.text-[10px]"
+  },
+  {
+   "num": "0",
+   "sel": "div.absolute>div.pointer-events-auto>div.leading-tight>div.text-[10px]"
+  },
+  {
+   "num": "116",
+   "sel": "section.rounded-2xl>div.flex>svg[Noch 1:00 Sekunden]>text"
+  },
+  {
+   "num": "12",
+   "sel": "section.rounded-2xl>div.space-y-2>div.flex>button.min-h-[44px]"
+  },
+  {
+   "num": "24",
+   "sel": "section.rounded-2xl>div.space-y-2>div.flex>button.min-h-[44px]"
+  },
+  {
+   "num": "48",
+   "sel": "section.rounded-2xl>div.space-y-2>div.flex>button.min-h-[44px]"
+  },
+  {
+   "num": "0",
+   "sel": "section.rounded-2xl>button.-mx-1>span.flex>span.ml-auto"
+  },
+  {
+   "num": "80",
+   "sel": "li.flex>div.min-w-0>div.mt-0.5>span.tabular-nums"
+  },
+  {
+   "num": "65",
+   "sel": "li.flex>div.min-w-0>div.mt-0.5>span.tabular-nums"
+  },
+  {
+   "num": "50",
+   "sel": "li.flex>div.min-w-0>div.mt-0.5>span.tabular-nums"
+  },
+  {
+   "num": "95",
+   "sel": "li.flex>div.min-w-0>div.mt-0.5>span.tabular-nums"
+  },
+  {
+   "num": "120",
+   "sel": "li.flex>div.min-w-0>div.mt-0.5>span.tabular-nums"
+  },
+  {
+   "num": "6",
+   "sel": "div.mt-2>div.space-y-2>div.flex>span.text-xs"
+  },
+  {
+   "num": "0",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mt-2>p.mt-2"
+  },
+  {
+   "num": "0",
+   "sel": "div.pointer-events-none>section.rounded-2xl>div.mt-2>p.mt-2"
+  },
+  {
+   "num": "0",
+   "sel": "section.rounded-2xl>button.-mx-1>span.flex>span.ml-auto"
+  },
+  {
+   "num": "4",
+   "sel": "div.space-y-2>div.flex>button.min-h-[44px]>span.block"
+  },
+  {
+   "num": "12",
+   "sel": "div.space-y-2>div.flex>button.min-h-[44px]>span.block"
+  },
+  {
+   "num": "40",
+   "sel": "div.space-y-2>div.flex>button.min-h-[44px]>span.block"
+  }
+ ],
+ "aria": [
+  {
+   "pol": "polite",
+   "txt": ""
+  }
+ ]
+}

@@ -1,18 +1,28 @@
-// SceneRenderer — Layer-Orchestrierung, Letterbox 1600x900, DPR-Cap 2,
-// Screenshake und Clip auf die virtuelle Buehne.
+// SceneRenderer — Layer-Orchestrierung des AUSSENPOSTEN-Dioramas, Letterbox
+// 1600x900, DPR-Cap 2, Screenshake und Clip auf die virtuelle Buehne.
+// Alt-Layer (Mountain/Dome/Core) sind build-seitig eliminiert; die Szene
+// komponiert Station + Orbit + Juice hinter dem zentralen senseGate.
 
 import { VIEW_H, VIEW_W, GW_COLORS } from '../../config/jamParameters.ts';
 import type { RenderState, SimView } from '../simTypes.ts';
-import { MountainLayer } from './layers/MountainLayer.ts';
-import { DomeLayer } from './layers/DomeLayer.ts';
-import { CoreLayer } from './layers/CoreLayer.ts';
+import { StationLayer } from './layers/StationLayer.ts';
+import { DebrisOrbitLayer } from './layers/DebrisOrbitLayer.ts';
+import { TractorBeamLayer } from './layers/TractorBeamLayer.ts';
+import { GrowSiteLayer } from './layers/GrowSiteLayer.ts';
+import { ExpeditionArcLayer } from './layers/ExpeditionArcLayer.ts';
+import { DisplayCaseLayer } from './layers/DisplayCaseLayer.ts';
+import { ForgeGlowLayer } from './layers/ForgeGlowLayer.ts';
 import { TransportLayer } from './layers/TransportLayer.ts';
 import { AnchorUiLayer } from './layers/AnchorUiLayer.ts';
 
 export class SceneRenderer {
-  private mountains = new MountainLayer();
-  private dome = new DomeLayer();
-  private core = new CoreLayer();
+  private station = new StationLayer();
+  private debris = new DebrisOrbitLayer();
+  private tractor = new TractorBeamLayer();
+  private growSite = new GrowSiteLayer();
+  private expArc = new ExpeditionArcLayer();
+  private displayCase = new DisplayCaseLayer();
+  private forgeGlow = new ForgeGlowLayer();
   private transport = new TransportLayer();
   private anchors = new AnchorUiLayer();
   private view: SimView = { scale: 1, ox: 0, oy: 0, w: VIEW_W, h: VIEW_H };
@@ -26,7 +36,7 @@ export class SceneRenderer {
   render(ctx: CanvasRenderingContext2D, rs: RenderState): void {
     const { view, dpr } = this;
 
-    // Balken/Grundflaeche im Geraetraum.
+    // Balken/Grundflaeche im Geraetetraum.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = GW_COLORS.bgVoid;
     ctx.fillRect(0, 0, Math.ceil(view.w * dpr), Math.ceil(view.h * dpr));
@@ -50,9 +60,14 @@ export class SceneRenderer {
     ctx.rect(shx > 0 ? -shx : 0, 0, VIEW_W, VIEW_H);
     ctx.clip();
 
-    this.dome.draw(ctx, rs);
-    this.mountains.draw(ctx, rs);
-    this.core.draw(ctx, rs);
+    this.debris.drawBehind(ctx, rs);
+    this.station.draw(ctx, rs);
+    this.growSite.draw(ctx, rs);
+    this.forgeGlow.draw(ctx, rs);
+    this.expArc.draw(ctx, rs);
+    this.debris.drawFront(ctx, rs);
+    this.tractor.draw(ctx, rs);
+    this.displayCase.draw(ctx, rs);
     this.transport.draw(ctx, rs);
     rs.pool.draw(ctx, rs.nowMs, {
       accent: GW_COLORS.accent,
@@ -70,7 +85,7 @@ export class SceneRenderer {
       ctx.textAlign = 'left';
       const lines = [
         `fps ${rs.fps}`,
-        `sterne ${rs.stars.length} · drohnen ${rs.drones.length} · rotten ${rs.motes.length}`,
+        `sterne ${rs.stars.length} · brocken ${rs.chunks.length} · drohnen ${rs.drones.length}`,
         `stufe ${rs.ignitionStage} · kombostufe ${rs.comboStep}`,
       ];
       lines.forEach((line, i) => ctx.fillText(line, 12 * dpr, (18 + i * 16) * dpr));

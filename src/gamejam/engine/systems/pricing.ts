@@ -14,8 +14,9 @@ import {
   TETHER_SPEED_FACTOR,
   TETHER_SPEED_FLOOR,
   MIRROR_VALUE_STEP,
+  modules,
 } from '../../config/jamParameters.ts';
-import type { UpgradeKind } from '../simTypes.ts';
+import type { ModuleId, UpgradeKind } from '../simTypes.ts';
 
 export interface PriceQuote {
   level: number;
@@ -59,4 +60,29 @@ export function travelTimeFactor(tetherLevel: number): number {
 
 export function mirrorMultiplier(mirrorLevel: number): number {
   return 1 + MIRROR_VALUE_STEP * mirrorLevel;
+}
+
+// --- Stationsmodule (REQ-GJ-23) --------------------------------------------------
+
+/**
+ * Kontinuierlich degressiver Preis: jede weitere Kopie faktorisieren, CEIL
+ * rundet fein koernig — keine Rabatt-Stufenklaenge (keine Cliffs). Boden:
+ * maximal 1 und der Katalog-Bodensatz, niemals Nullpreis.
+ */
+export function degressiveFloorPrice(
+  basePrice: number,
+  degressionFactor: number,
+  builtCount: number,
+  floorPrice: number,
+): number {
+  const n = Math.max(0, Math.floor(builtCount));
+  const factor = Math.min(1, Math.max(0.05, degressionFactor)); // Sanity-Band
+  const raw = basePrice * Math.pow(factor, n);
+  return Math.max(1, Math.max(floorPrice, Math.ceil(raw)));
+}
+
+/** Preis des naechsten Exemplars eines Katalogmoduls (Basis = gedockte Stückzahl). */
+export function modulePrice(moduleId: ModuleId, dockedCount: number): number {
+  const entry = modules.catalog[moduleId];
+  return degressiveFloorPrice(entry.basePrice, entry.degressionFactor, dockedCount, entry.floorPrice);
 }

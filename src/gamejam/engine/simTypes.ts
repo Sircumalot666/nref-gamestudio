@@ -159,6 +159,21 @@ export interface CeremonyRT {
   startMs: number;
 }
 
+/**
+ * Flatten-Signal einer echten Einsammlung (chunkCollected) fuer den Renderer:
+ * Orbitgeometrie wird IM MOMENT DES ENTFERNS eingefroren, damit die Zerlege-
+ * Sequenz vom richtigen Punkt ausgeht. `seq` monotone Folgenummer.
+ */
+export interface CollectFxSignal {
+  seq: number;
+  atMs: number;
+  chunkId: string;
+  taskId: string;
+  amount: number;
+  angleDeg: number; // EFFEKTVINKEL (inkl. Drift) beim Zeitpunkt des Entfernens
+  radius01: number;
+}
+
 export interface SimView {
   scale: number;
   ox: number;
@@ -203,6 +218,34 @@ export interface JamSnapshot {
   fps: number;
   view: SimView;
   notice: string | null;
+  // --- Iteration 2, Teil 3/3 (semantisch, ohne Darstellungsinfos) ---
+  parts: number;
+  chunks: OrbitChunk[];
+  debrisStats: DebrisFieldStats;
+  currentOrder: BlitzOrder | null;
+  quest: {
+    goalTitle: string | null;
+    totalParts: number;
+    contributedTotal: number;
+    completedAtMs: number | null;
+    steps: QuestStep[];
+  };
+  modulesInstalled: StationModule[];
+  modulePrices: Record<ModuleId, number>;
+  crew: CrewMember[];
+  expedition: {
+    active: ExpeditionFlight | null;
+    gallery: GalleryEntry[];
+    canLaunch: boolean;
+    effectiveLaunchCost: number;
+  };
+  coupons: Coupon[];
+  lightDayActive: boolean;
+  session: {
+    watchMs: number;
+    dampFactor: number;
+    intensityLevel: number;
+  };
 }
 
 export const STAGE_NAMES = ['Glimmen', 'Flackern', 'Flamme', 'Fernecho'] as const;
@@ -236,4 +279,447 @@ export interface RenderState {
   debugVisible: boolean;
   fps: number;
   view: SimView;
+  // --- Iteration 2 „AUSSENPOSTEN“: semantische Render-Sicht (Paket B) ---------
+  // Lebende Referenzen (keine Frames-Kopien): Layer lesen nur.
+  chunks: OrbitChunk[];
+  debrisStats: DebrisFieldStats;
+  modulesInstalled: StationModule[];
+  quest: Pick<
+    MainQuestState,
+    'goalTitle' | 'totalParts' | 'contributedTotal' | 'completedAtMs' | 'steps'
+  >;
+  expedition: { active: ExpeditionFlight | null; gallery: GalleryEntry[] };
+  coupons: Coupon[];
+  plaques: FoundingPlaque[];
+  lightDayActive: boolean;
+  sessionLevel: number;
+  tasksDoneCount: number;
+  selectedChunkId: string | null;
+  collectFx: CollectFxSignal | null;
 }
+
+// --- Iteration 2 „AUSSENPOSTEN“ — semantische Grundobjekte (Paket A, Teil 1/3) -
+// Streng datengetrieben: KEINE Renderinformationen (Farben, Pixel, Effektflags).
+// Das Rendering (Paket B) interpretiert diese Objekte eigenstaendig.
+
+/** Zone im Schrottorbit: sichtbar oder stille Silhouetten-Reserve (Auflage 5). */
+export type DebrisZone = 'visible' | 'silent';
+
+/** Orbitalposition polar gehalten — Rotation/Projektion entscheidet allein die Szene. */
+export interface OrbitalPos {
+  angleDeg: number;
+  radius01: number; // 0 = Stationszentrum, 1 = Orbitrand
+  spinDir: 1 | -1;
+}
+
+/**
+ * Ein Schrottbrocken, geboren aus einem ECHTEN Task (Composer-Gedanke).
+ * `ageMinutes` pflegt der Feld-Tick (Lazy-Refresh vor dem Lesen).
+ */
+export interface OrbitChunk {
+  id: string;
+  taskId: string; // Rueckbezug zur urspruenglichen echten Aufgabe
+  pos: OrbitalPos;
+  spawnedAtMs: number;
+  ageMinutes: number;
+  zone: DebrisZone;
+}
+
+/** Mikro-Tat mit kurzem Aktionsfenster (<= 2 min) und angezeigter Ertragskurve. */
+export interface BlitzOrder {
+  id: string;
+  label: string;
+  windowSec: number; // bereits geklemmt auf blitz.windowSecMax
+  opensAtMs: number;
+  expiresAtMs: number;
+  yields: number[]; // Vorschau-Kurve inkl. Boden (UI zeigt „5 -> 3 -> 1 -> bleibt 1“)
+}
+
+// --- Ereignis-Unions (rein semantisch: Betraege + Ursprung, null Darstellung) --
+
+export interface ChunkCollectedEvent {
+  kind: 'chunkCollected';
+  chunkId: string;
+  taskId: string; // welche echte Aufgabe steckt dahinter
+  amount: number; // Bauteile
+  origin: 'orbitDebris';
+  atMs: number;
+}
+
+export interface BlitzCompletedEvent {
+  kind: 'blitzCompleted';
+  orderId: string;
+  label: string;
+  amount: number;
+  origin: 'microCommitment';
+  stepIndex: number; // Position in der gemeinsamen Degressionsfolge (Auflage 1)
+  atMs: number;
+}
+
+// --- Iteration 2 „AUSSENPOSTEN“ — Paket A, Teil 2/3 (Progression) -------------
+
+/** Feste Modulkennungen des Katalogs (Details/Tuning: jamParameters.modules). */
+export type ModuleId = 'werkstatt' | 'greenhouse' | 'antenna' | 'habitat' | 'labor';
+
+/**
+ * Selbst benannter Zwischenschritt der Hauptziel-Baustelle (REQ-GJ-22).
+ * Titel UND Umfang bestimmt die Person selbst — die Engine misst nur.
+ */
+export interface QuestStep {
+  id: string;
+  title: string;
+  targetParts: number; // selbstgesetzter Umfang in Bauteilen (> 0)
+  investedParts: number; // bereits investierte Bauteile dieses Schritts
+  namedAtMs: number;
+  done: boolean;
+  doneAtMs: number | null;
+}
+
+/** EIN großes, selbst gewähltes Ziel als Baustelle (nie mehrere gleichzeitig). */
+export interface MainQuestState {
+  goalTitle: string | null; // null = noch nichts benannt
+  totalParts: number; // selbstgesetzter Gesamtumfang in Bauteilen
+  steps: QuestStep[];
+  contributedTotal: number; // globale Investitionsbilanz — überlebt JEDES Umbenennen
+  completedAtMs: number | null; // gesetzt genau einmal (Dock-Zeremonie-Schwelle)
+  seq: number;
+}
+
+/** Lebenszyklus eines Stationsmoduls: Kauf → Bauphase → Andockhandshake → fest. */
+export type StationModuleStatus = 'docking' | 'building' | 'docked';
+
+/** Gedocktes Modul ist PERMANENT — es existiert bewusst kein Abbau/Abriss-API. */
+export interface StationModule {
+  id: string;
+  moduleId: ModuleId;
+  state: StationModuleStatus;
+  buildRemainingTicks: number;
+  purchasedAtMs: number;
+}
+
+/**
+ * Crew-Mitglied folgt derselben Phasenmaschine wie Drohnen (Reskin, kein
+ * Duplikat). Rein atmosphaerisch: Es existiert strukturell KEIN Feld fuer
+ * Beduerfnisse/Forderzustand — nur Terminisierung.
+ */
+export type CrewPhase = 'emerge' | 'outbound' | 'working' | 'return' | 'linger';
+
+export interface CrewMember {
+  id: number;
+  name: string;
+  phase: CrewPhase;
+  phaseSince: number;
+  phaseUntil: number;
+  lastWanderAtMs: number; // Anker der Wander-Cadence
+}
+
+export interface QuestStepNamedEvent {
+  kind: 'questStepNamed';
+  stepId: string;
+  title: string;
+  slotIndex: number; // 0-basierter Slot unter mainQuest.stepSlotsMax
+  isRemap: boolean; //true = Umbenennung/Umoardnung mit erhaltener Investition
+  atMs: number;
+}
+
+export interface QuestStepDoneEvent {
+  kind: 'questStepDone';
+  stepId: string;
+  title: string;
+  investedParts: number;
+  targetParts: number;
+  atMs: number;
+}
+
+/** Dock-Zeremonie-Signal — rein semantisch, Darstellung rendert es (Paket B). */
+export interface QuestCompletedEvent {
+  kind: 'questCompleted';
+  goalTitle: string;
+  contributedTotal: number;
+  atMs: number;
+}
+
+export interface ModulePurchaseStartedEvent {
+  kind: 'modulePurchaseStarted';
+  moduleId: ModuleId;
+  recordId: string;
+  buildPhaseTicks: number;
+  paidPrice: number;
+  atMs: number;
+}
+
+export interface ModuleDockedEvent {
+  kind: 'moduleDocked';
+  moduleId: ModuleId;
+  recordId: string;
+  atMs: number;
+}
+
+export interface CrewArrivedEvent {
+  kind: 'crewArrived';
+  memberId: number;
+  name: string;
+  atMs: number;
+}
+
+export type JamSimEvent =
+  | ChunkCollectedEvent
+  | BlitzCompletedEvent
+  | QuestStepNamedEvent
+  | QuestStepDoneEvent
+  | QuestCompletedEvent
+  | ModulePurchaseStartedEvent
+  | ModuleDockedEvent
+  | CrewArrivedEvent
+  | ExpeditionLaunchedEvent
+  | ExpeditionReturnedEvent
+  | ExpeditionRewardClaimedEvent
+  | CouponForgedEvent
+  | CouponRedeemedEvent
+  | LightDayToggledEvent
+  | SessionReturnWaveEvent;
+
+// --- Iteration 2 „AUSSENPOSTEN“ — Paket A, Teil 3/3 (Meta-Loops) ----------------
+// Streng datengetrieben: KEINE Renderinformationen. Ereignisse rein semantisch.
+
+/** Ergebnis eines Drohnenflugs — einmal gewürfelt, danach unveränderlich. */
+export type ExpeditionOutcome = 'find' | 'empty';
+
+/** Relikt-Rang fuer die Galerie-Glimmstufen (Darstellung entscheidet Paket B). */
+export type RelicRank = 1 | 2 | 3;
+
+/** Laufender Flug. `chanceAtLaunch`/`outcome` werden nach dem Start NIE geschrieben. */
+export interface ExpeditionFlight {
+  id: string;
+  launchedAtMs: number;
+  baseDurationMs: number; // ungekürzter Sollwert aus dem Würfelbereich
+  plannedReturnMs: number; // kann via Leichtetag verkürzt worden sein
+  launchCostPaid: number;
+  chanceAtLaunch: number; // UNVERÄNDERLICH bis Rückkehr (Auflage 8)
+  outcome: ExpeditionOutcome; // einmal gewürfelt, nie neu gewürfelt
+  relicRank: RelicRank | null; // nur bei 'find' belegt
+}
+
+/** Dauerhafter Galerie-Eintrag — Fund UND Leerlauf gleichrangig sichtbar. */
+export interface GalleryEntry {
+  id: string;
+  flightId: string;
+  launchedAtMs: number;
+  returnedAtMs: number;
+  outcome: ExpeditionOutcome;
+  chanceAtLaunch: number; // dauerhaft eingeblendete Chance JEDES Eintrags
+  relicRank: RelicRank | null;
+  rewardParts: number; // 0 bei Leerlauf
+  claimed: boolean;
+  claimedAtMs: number | null;
+}
+
+export interface ExpeditionState {
+  seq: number;
+  active: ExpeditionFlight | null;
+  gallery: GalleryEntry[]; // chronologisch, nie gefiltert nach Outcome
+}
+
+/** Drei Gutschein-Größen: schlicht / glänzend / golden. */
+export type CouponTier = 'schlicht' | 'glaenzend' | 'golden';
+
+/**
+ * Gutschein ohne JEGLICHE Verfallsdimension — es existiert kein Ablauffeld.
+ * Einlösung setzt lediglich redeemedAtMs; der Historieneintrag bleibt bestehen.
+ */
+export interface Coupon {
+  id: string;
+  tier: CouponTier;
+  title: string;
+  forgedAtMs: number;
+  grantedFree: boolean; // z. B. Gratis-Gutschein der Dock-Zeremonie
+  redeemedAtMs: number | null;
+}
+
+export interface CouponForgeState {
+  seq: number;
+  coupons: Coupon[];
+}
+
+/** Scopes, die der Leichte Tag halbieren DARF (alles andere bleibt unberührt). */
+export type LightDayScope = 'moduleBuild' | 'expeditionLaunch' | 'blitzCommit';
+
+/**
+ * Einzelführung der Wiederherstellung: Originalwert eines offenen Postens,
+ * erfasst im Moment der Aktivierung. Deaktivierung schreibt exakt zurück.
+ */
+export interface LightDayAdjustment {
+  kind: 'moduleTicks' | 'flightReturn' | 'blitzWindow';
+  refId: string;
+  originalValue: number;
+}
+
+export interface LightDayState {
+  active: boolean;
+  ledger: LightDayAdjustment[];
+}
+
+/** Stiller Rückkehr-Wink: genau EIN Wink je Zuschauer-Episode. */
+export interface SessionGuardState {
+  watchMs: number; // akkumulierte reine Zuschauerzeit (Interaktion nullt)
+  waveArmed: boolean;
+  waveFireAtMs: number | null;
+  waveFiredInEpisode: boolean;
+  episodes: number;
+  lastWaveAtMs: number | null;
+}
+
+export interface ExpeditionLaunchedEvent {
+  kind: 'expeditionLaunched';
+  flightId: string;
+  baseDurationMs: number;
+  plannedReturnMs: number;
+  chanceAtLaunch: number;
+  outcomeLocked: ExpeditionOutcome;
+  launchCostPaid: number;
+  atMs: number;
+}
+
+export interface ExpeditionReturnedEvent {
+  kind: 'expeditionReturned';
+  galleryId: string;
+  flightId: string;
+  outcome: ExpeditionOutcome;
+  chanceAtLaunch: number;
+  atMs: number;
+}
+
+export interface ExpeditionRewardClaimedEvent {
+  kind: 'expeditionRewardClaimed';
+  galleryId: string;
+  rewardParts: number;
+  waitedMs: number;
+  atMs: number;
+}
+
+export interface CouponForgedEvent {
+  kind: 'couponForged';
+  couponId: string;
+  tier: CouponTier;
+  title: string;
+  costPaid: number;
+  grantedFree: boolean;
+  atMs: number;
+}
+
+export interface CouponRedeemedEvent {
+  kind: 'couponRedeemed';
+  couponId: string;
+  tier: CouponTier;
+  heldMs: number;
+  atMs: number;
+}
+
+export interface LightDayToggledEvent {
+  kind: 'lightDayToggled';
+  active: boolean;
+  adjustedScopes: LightDayScope[];
+  atMs: number;
+}
+
+export interface SessionReturnWaveEvent {
+  kind: 'sessionReturnWave';
+  watchMs: number;
+  atMs: number;
+}
+
+/** Gründungs-Plakette: migrierte gezündete Sterne, nichts verworfen. */
+export interface FoundingPlaque {
+  stars: number;
+  labels: string[];
+  createdAtMs: number;
+}
+
+/** Bilanz des Schrottfelds (SSOT hier, debrisField re-exportiert). */
+export interface DebrisFieldStats {
+  totalSpawned: number;
+  visibleCount: number;
+  silentSurplus: number;
+  collectedCount: number;
+}
+
+/** Serialisierbare Iter-2-Container (Maps sind als Paarlisten abgelegt). */
+export interface JamSaveIter2 {
+  debris: { seq: number; chunks: OrbitChunk[]; stats: DebrisFieldStats };
+  quest: MainQuestState;
+  stations: { seq: number; installed: StationModule[]; dockedCounts: Array<[ModuleId, number]> };
+  crew: { seq: number; members: CrewMember[] };
+  expeditions: { seq: number; active: ExpeditionFlight | null; gallery: GalleryEntry[] };
+  forge: { seq: number; coupons: Coupon[] };
+  lightDay: { active: boolean; ledger: LightDayAdjustment[] };
+  rng: { seed: number; draws: number };
+}
+
+/**
+ * Savegame-Layout ab Iteration 2 (SAVE_VERSION_ITER2): die v1-Identikaet bleibt
+ * vollstaendig erhalten (aelteste Pfade laden weiter), dazu das konsolidierte
+ * Bauteile-Konto, die Gruendungs-Plakette und alle Meta-Loop-Zustaende.
+ * Unbekannte Felder werden beim Laden bewusst ignoriert (Vorwaertskompatibel).
+ */
+export interface JamSaveV2 {
+  v: 2;
+  createdAt: number;
+  lastSeenAt: number;
+  photons: number;
+  sparks: number;
+  lifetimePhotons: number;
+  tasksDoneCount: number;
+  tasks: JamTask[];
+  stars: SavedStar[];
+  upgrades: { eggs: number; tether: number; mirror: number };
+  ignitionStage: number;
+  focus: { taskId: string; startedAtEpoch: number } | null;
+  onboardingBeat: number;
+  settings: { sense?: Sense; muted?: boolean };
+  reserved: { otherGuardiansOnline: number };
+  parts: number;
+  lifetimeParts: number;
+  founding: { plaques: FoundingPlaque[] };
+  iter2: JamSaveIter2;
+}
+
+export function createFreshSaveV2(now: number): JamSaveV2 {
+  return {
+    v: 2,
+    createdAt: now,
+    lastSeenAt: now,
+    photons: 0,
+    sparks: 0,
+    lifetimePhotons: 0,
+    tasksDoneCount: 0,
+    tasks: [],
+    stars: [],
+    upgrades: { eggs: 0, tether: 0, mirror: 0 },
+    ignitionStage: 0,
+    focus: null,
+    onboardingBeat: 1,
+    settings: {},
+    reserved: { otherGuardiansOnline: 0 },
+    parts: 0,
+    lifetimeParts: 0,
+    founding: { plaques: [] },
+    iter2: {
+      debris: { seq: 0, chunks: [], stats: { totalSpawned: 0, visibleCount: 0, silentSurplus: 0, collectedCount: 0 } },
+      quest: {
+        goalTitle: null,
+        totalParts: 0,
+        steps: [],
+        contributedTotal: 0,
+        completedAtMs: null,
+        seq: 0,
+      },
+      stations: { seq: 0, installed: [], dockedCounts: [] },
+      crew: { seq: 0, members: [] },
+      expeditions: { seq: 0, active: null, gallery: [] },
+      forge: { seq: 0, coupons: [] },
+      lightDay: { active: false, ledger: [] },
+      rng: { seed: 1, draws: 0 },
+    },
+  };
+}
+

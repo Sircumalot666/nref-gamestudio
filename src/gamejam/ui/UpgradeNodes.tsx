@@ -29,7 +29,7 @@ const NODES: NodeMeta[] = [
     icon: Egg,
     x: ANCHOR_HATCH.x,
     y: ANCHOR_HATCH.y + 14,
-    formula: 'Kosten: ceil(25 · 1.6^Stufe) Photonen',
+    formula: 'Kosten: 25 · 1,6^Stufe',
     effect: (s) => `Nächste Drohne schlüpft sofort (${s.drones}/6 aktiv). Ehrliches Limit: 6.`,
   },
   {
@@ -38,7 +38,7 @@ const NODES: NodeMeta[] = [
     icon: Link2,
     x: ANCHOR_LANTERN.x,
     y: ANCHOR_LANTERN.y + 40,
-    formula: 'Kosten: ceil(40 · 1.8^Stufe) Photonen',
+    formula: 'Kosten: 40 · 1,8^Stufe',
     effect: (s) => `Flugtempo ×0.85 je Stufe (Boden ×0.35, aktuell ${s.speedFactor.toFixed(2)}) · Kapazität ${s.capacityNext} Ladungen.`,
   },
   {
@@ -47,7 +47,7 @@ const NODES: NodeMeta[] = [
     icon: Aperture,
     x: ANCHOR_MIRROR.x,
     y: ANCHOR_MIRROR.y + 30,
-    formula: 'Kosten: ceil(60 · 1.9^Stufe) Photonen',
+    formula: 'Kosten: 60 · 1,9^Stufe',
     effect: (s) => `Ladungswert ×1.25 je Stufe (aktuell ×${s.mirrorMult.toFixed(2)}).`,
   },
 ];
@@ -192,7 +192,7 @@ function IgnitionNode({
         <button
           type="button"
           disabled={!ig.affordable || exhausted}
-          aria-label="Ignitionsstufe entzuenden"
+          aria-label="Nächste Stufe erreichen"
           onClick={onIgnite}
           className={cn(
             'flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs backdrop-blur-sm transition-colors duration-200',
@@ -205,7 +205,7 @@ function IgnitionNode({
           )}
         >
           <Flame size={14} className={ig.affordable ? 'text-[#F59E0B]' : 'text-[#94A3B8]'} aria-hidden />
-          <span className="whitespace-nowrap font-medium">{exhausted ? 'Fundament vollendet' : `Zünde ${nextName}`}</span>
+          <span className="whitespace-nowrap font-medium">{exhausted ? 'Fundament vollendet' : `Stufe: ${nextName}`}</span>
           {!exhausted && (
             <span className={cn('tabular-nums', ig.affordable ? 'text-[#F59E0B]' : 'text-[#94A3B8]')}>
               {ig.cost} · {ig.have}/{ig.cost}
@@ -216,10 +216,10 @@ function IgnitionNode({
           role="tooltip"
           className="pointer-events-none invisible absolute bottom-full left-1/2 z-20 mb-2 w-64 -translate-x-1/2 rounded-lg border border-white/10 bg-[#1A2234] p-2.5 text-[11px] leading-relaxed text-[#94A3B8] opacity-0 shadow-xl transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
         >
-          <div className="font-semibold text-[#F1F5F9]">Ignitionsstufen — nur Funken, nur echte Aufgaben</div>
-          <div className="mt-1">Kosten: 5 / 15 / 40 Funken. Jede Stufe: Sternrate ×1.5 plus permanente Weltverwandlung (Aurora, Zweistring, Fernrohr).</div>
+          <div className="font-semibold text-[#F1F5F9]">Stufen — nur echte Abschlüsse füllen sie</div>
+          <div className="mt-1">Kosten: 5 / 15 / 40. Jede Stufe: Sternrate ×1,5 plus bleibende Weltverwandlung (Aurora, Zweistring, Fernrohr).</div>
           <div className="mt-1 text-[#CBD5E1]">
-            {exhausted ? 'Das α-Fundament ist vollendet — die Höhe wartet auf die nächste Iteration.' : `Aktuell ${ig.have}/${ig.cost ?? 0} Funken.`}
+            {exhausted ? 'Das Fundament ist vollendet — die Höhe wartet auf die nächste Iteration.' : `Aktuell ${ig.have}/${ig.cost ?? 0}.`}
           </div>
         </div>
       </div>

@@ -1,0 +1,111 @@
+// C4 · Expedition/Vitrine: Losfliegen mit DAUERHAFT sichtbarer Chance im
+// Klartext, Rueckkehr-Status, Fund wartet ewig; Mini-Vitrinenticker integriert.
+// Details/Glimmen zeigt die Canvas-Vitrine. // @req REQ-GJ-25
+
+import { Timer } from 'lucide-react';
+import type { ExpeditionFlight, GalleryEntry } from '../../engine/simTypes.ts';
+import type { SenseGate } from '../../engine/render/senseGate.ts';
+import { expedition } from '../../config/jamParameters.ts';
+import { Btn, Fold, oddsPhrase } from './shell.tsx';
+import { cn } from '../cn.ts';
+
+const RELIKT_NAME: Record<'0' | '1' | '2' | '3', string> = {
+  '0': 'Leerlauf',
+  '1': 'Relikt',
+  '2': 'Schimmer-Relikt',
+  '3': 'Golden-Relikt',
+};
+
+function minutesLeft(untilMs: number, now: number): number {
+  return Math.max(1, Math.ceil((untilMs - now) / 60000));
+}
+
+export function ExpeditionPanel({
+  active,
+  gallery,
+  canLaunch,
+  cost,
+  gate,
+  open,
+  onToggle,
+  onLaunch,
+  onClaim,
+  nowMs,
+}: {
+  active: ExpeditionFlight | null;
+  gallery: GalleryEntry[];
+  canLaunch: boolean;
+  cost: number;
+  gate: SenseGate;
+  open: boolean;
+  onToggle: () => void;
+  onLaunch: () => void;
+  onClaim: (galleryId: string) => void;
+  nowMs: number;
+}) {
+  const odds = oddsPhrase(expedition.relicChanceBase);
+  const finds = gallery.filter((g) => !g.claimed && g.rewardParts > 0);
+  const relics = gallery.filter((g) => g.outcome === 'find').length;
+  const waiting = finds.length;
+
+  return (
+    <Fold
+      title="Expedition"
+      open={open}
+      onToggle={onToggle}
+      badge={
+        <span className="ml-auto text-[11px] tabular-nums text-[#94A3B8]">
+          {waiting > 0 ? `${waiting} Fund${waiting === 1 ? '' : 'e'} warten` : `${relics} in der Vitrine`}
+        </span>
+      }
+    >
+      {active ? (
+        <div className="flex items-center gap-2.5">
+          <Timer size={16} aria-hidden className={cn('shrink-0 text-[#38BDF8]', gate.motion && 'gw-breath')} />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm text-[#F1F5F9]">
+              Unterwegs — Rückkehr in ca. {minutesLeft(active.plannedReturnMs, nowMs)} min
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#94A3B8]">
+              Chance stand fest beim Start: {odds.exact}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-sm text-[#F1F5F9]">Drohne startklar.</span>
+            <span className="text-xs tabular-nums text-[#94A3B8]">Einsatz: {cost} Bauteile</span>
+          </div>
+          <Btn variant="primary" className="w-full" disabled={!canLaunch} onClick={onLaunch}>
+            Losfliegen
+          </Btn>
+          <p className="text-[11px] leading-relaxed text-[#94A3B8]">
+            {odds.main} <span className="tabular-nums">({odds.exact})</span> · Fund wartet, egal wie lange du weg bist.
+          </p>
+        </div>
+      )}
+
+      {waiting > 0 && (
+        <ul className="mt-2 space-y-1 border-t border-[rgba(148,163,184,0.12)] pt-2">
+          {finds.slice(0, 2).map((g) => (
+            <li key={g.id} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs text-[#F1F5F9]">
+                {RELIKT_NAME[String(g.relicRank ?? 0) as '0' | '1' | '2' | '3']} · +{g.rewardParts} Bauteile
+              </span>
+              <Btn size="sm" variant="warm" onClick={() => onClaim(g.id)} aria-label="Fund abholen">
+                Abholen
+              </Btn>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p
+        className="mt-2 text-[11px] text-[#94A3B8]"
+        title="Die Vitrine in der Szene zeigt jedes Relikt mit seiner Chance — Fund und Leerlauf gleichwertig."
+      >
+        Vitrine: {relics} Relikte aus {gallery.length} Flügen
+      </p>
+    </Fold>
+  );
+}

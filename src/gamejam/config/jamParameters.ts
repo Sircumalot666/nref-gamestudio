@@ -3,7 +3,7 @@
 // Isolation schlaegt Zentralitaet — der thesis-Build bleibt byteidentisch unberuehrt.
 // Jede Konstante traegt ihre Bezugs-ID.
 
-import type { Sense } from '../engine/simTypes.ts';
+import type { Sense, ModuleId } from '../engine/simTypes.ts';
 
 // --- Buehne -----------------------------------------------------------------
 export const VIEW_W = 1600;
@@ -149,3 +149,215 @@ export const GW_COLORS = {
   softHint: '#A78BFA',
   hairline: 'rgba(148, 163, 184, 0.12)',
 } as const;
+
+// --- Iteration 2 „AUSSENPOSTEN“ — Paket-A-Fundamente (Teil 1/3) ---------------
+// Neue Req-Bande 20–29 (studio/ITERATIONS.md §3). Nur Schwellenwerte, keine Logik.
+
+// @req REQ-GJ-20 — Schrottfeld: Sichtbarkeits-Deckel, Forget-Glow, stille Zone.
+export const debris = {
+  maxVisibleChunks: 24, // harte Obergrenze gleichzeitig sichtbarer Orbitbrocken (Auflage 5)
+  nearGlowAfterMin: 45, // Nah-Gluehen beginnt ERST nach dieser Stille (einladen, nie vorwerfen)
+  silentZoneShare: 0.35, // Anteil der Orbitbahn, der als stille Silhouetten-Zone reserviert bleibt
+} as const;
+
+// @req REQ-GJ-21 — Blitz-Auftraege: Mikro-Tat, degressiv, positiver Boden.
+export const blitz = {
+  windowSecMax: 120, // hartes Fenster-Maximum (<= 2 min) — Groessereres wird geklemmt
+  yieldCurve: [5, 3, 1] as const, // Ertrag je Wiederholung: 5 -> 3 -> 1 -> bleibt 1
+  floorYield: 1, // Garantie-Boden — niemals Nullstellung (NREF-Konstitution)
+} as const;
+
+// Auflage 3 — passive Quellen spiegeln einen Fokus-Abschluss hoechstens rudimentaer.
+// @req REQ-GJ-28 (Session-Daempfer nutzt denselben Hierarchie-Anker)
+export const yieldHierarchy = {
+  idlePlusExpeditionMaxOfFocus: 0.25, // (Idle-Tropfeln + Expeditions-Ausbeute) <= 25 % eines Fokus-Abschlusses pro Stunde
+  windowMs: 90000, // gleitendes Fenster der GETEILTEN Degressionsquelle (Auflage 1: Blitz + Direktabschluesse)
+} as const;
+
+// --- Iteration 2 „AUSSENPOSTEN“ — Paket-A-Fundamente (Teil 2/3: Progression) ----
+
+// @req REQ-GJ-22 — Hauptziel-Baustelle: selbst benannte Schritte, begrenzte Slots.
+export const mainQuest = {
+  stepSlotsMax: 5, // maximale Zahl gleichzeitig benannter Zwischenschritte
+  preserveInvestedOnRemap: true, // Umbenennen/Umoerdnen erhaelt investierte Bauteile
+} as const;
+
+export interface ModuleCatalogEntry {
+  readonly label: string;
+  readonly basePrice: number; // Preis der ERSTEN Kopie
+  readonly degressionFactor: number; // 0<f<=1: jede weitere Kopie kontinuierlich guenstiger (keine Rabatt-Cliffs)
+  readonly floorPrice: number; // absoluter Preis-Boden, immer >= 1 (nie Nullpreis)
+}
+
+// @req REQ-GJ-23 — Stationsmodule: Kauf → sichtbare Bauphase → permanentes Andocken.
+export const modules = {
+  buildPhaseTicks: 3, // sichtbare Bauphasen zwischen Kauf und Andockhandshake (>= 1)
+  catalog: {
+    werkstatt: { label: 'Werkstatt', basePrice: 80, degressionFactor: 0.9, floorPrice: 20 },
+    greenhouse: { label: 'Gewächshaus-Kuppel', basePrice: 65, degressionFactor: 0.88, floorPrice: 16 },
+    antenna: { label: 'Empfangsantenne', basePrice: 50, degressionFactor: 0.9, floorPrice: 12 },
+    habitat: { label: 'Wohnmodul', basePrice: 95, degressionFactor: 0.92, floorPrice: 24 },
+    labor: { label: 'Labor', basePrice: 120, degressionFactor: 0.93, floorPrice: 30 },
+  } as const satisfies Record<ModuleId, ModuleCatalogEntry>,
+} as const;
+
+// @req REQ-GJ-24 — Crew: reine Atmosphaere ohne jeden Beduerfnisdruck.
+export const crew = {
+  rosterSize: 3, // Anfangsbesatz; Erweiterung (z. B. nach Dock-Zeremonie) via admitCrewMember
+  wanderCadenceSec: 45, // Mindestabstand zwischen zwei Schlenderrunden je Mitglied
+} as const;
+
+// --- Iteration 2 „AUSSENPOSTEN“ — Paket-A-Fundamente (Teil 3/3: Meta-Loops) -------
+
+/** Savegame-Version ab Iteration 2 (Bauteile-Konto, Plakette, Meta-Loops). */
+export const SAVE_VERSION_ITER2 = 2 as const;
+
+// @req REQ-GJ-25 — Expedition: Chance VOR Start fix gewürfelt, ruht flug- und
+// galerie-lang; Fund wartet unbegrenzt; KEIN Popup/Push im gesamten Pfad.
+export const expedition = {
+  durationRangeMin: [20, 45] as const, // gewürfelter Dauerbereich in GANZEN Minuten [min, max]
+  relicChanceBase: 0.35, // Fundchance — einmal gewürfelt, danach unveränderlich
+  rewardHoldForever: true, // Fund wartet ewig (strukturell: keine Verfallsroutine)
+  launchCostParts: 6, // Einsatzkosten je Start (Leichter-Tag-fähig: Scope 'expeditionLaunch')
+  relicValues: [8, 20, 60] as const, // Bauteile-Wert je Relikt-Rang (Schlicht/Schimmer/Gold)
+} as const;
+
+// @req REQ-GJ-26 — Coupon-Schmiede: Kostenanker an ECHTE Aufwandsgrößen gekoppelt
+// (Auflage 7): schlicht ≈ zwei Blitz-Fenster, glänzend ≈ ein Fokus-Abschluss,
+// golden ≈ ein ganzer Hauptziel-Schritt. Gutscheine tragen strukturbedingt
+// KEIN Ablaufdatum.
+export const forge = {
+  tierCostAnchors: { schlicht: 4, glaenzend: 12, golden: 40 } as const,
+  standardTemplates: 3, // Anzahl mitgelieferter Standardtextvorschläge
+} as const;
+
+// @req REQ-GJ-27 — Leichter Tag: halbiert SOFORT nur offene Kosten/Dauern der
+// Whitelist; Verdientes (Bauteile, gedockte Module, Relikte, Gutscheine) bleibt
+// unberührt; Abschaltung stellt die erfassten Originale still wieder her.
+export const lightDay = {
+  halfFactor: 0.5,
+  scopeWhitelist: ['moduleBuild', 'expeditionLaunch', 'blitzCommit'] as const,
+} as const;
+
+// @req REQ-GJ-28 — Session-Dämpfer: lange reine Zuschaucherzeit senkt den
+// Welttempel sanft (Halbwertszeit) und winkt EINMAL still zurück.
+export const session = {
+  passiveDampingHalfLifeMin: 4, // Halbwertszeit des Tempels beim reinen Zuschauen
+  watchThresholdMin: 12, // ab dieser reinen Zuschauerzeit wird der Wink scharfgestellt
+  returnWaveDelaySec: 20, // sanfte Verzögerung zwischen Schwelle und Wink
+} as const;
+
+// --- Iteration 2 „AUSSENPOSTEN“ — Paket B: Buehnen-Geometrie & Juice ----------
+// Alle Darstellungs-Schwellenwerte des Dioramas leben HIER (Hartregel: keine
+// Magic Numbers in Layern). Farben ausschliesslich via GW_COLORS-Tokenfamilie.
+
+/** @req REQ-GJ-23 — Stationskorpus, Fenster, Antenne, Positionslichter, Dockpads. */
+export const station = {
+  cx: 800,
+  cy: 556,
+  hullRx: 252, // Halbbreite des Rumpfes
+  hullTopY: 470,
+  hullBottomY: 642,
+  windowCols: 7,
+  windowRows: 2,
+  windowGapX: 56,
+  windowYOff: [-38, 26] as const, // relativ zu cy
+  windowR: 7,
+  antennaTipDX: -168, // relativ zu cx/cy
+  antennaTipDY: -196,
+  beaconPeriodMs: 2600,
+  beaconR: 4,
+  posLightCount: 3,
+  posLightPeriodMs: 14000,
+  maxDrawableModules: 8,
+  padAnglesDeg: [-152, -28, 152, 28] as const, // Dockpads um den Korpus
+  padDist: 318,
+  padRingRX: 34,
+  padRingRY: 13,
+  depotMouth: { x: 800, y: 676 } as const, // Laderaum-Muendung (Traktorziel)
+} as const;
+
+/** @req REQ-GJ-20 — Orbitbahn, Drift, Hitbox-Polster, Silhouetten-Zone. */
+export const orbit = {
+  cx: 800,
+  cy: 520,
+  rx: 660,
+  ry: 236,
+  driftPerRotDeg: 1.35, // effektiver Winkel += spinDir * rotDeg * Faktor
+  chunkR: 5.2,
+  depthNear: 1.18,
+  depthFar: 0.78,
+  hitPaddingPx: 44, // effektive Mindest-Hitbox in CSS-Pixeln (Auflage Interaktion)
+  hitCoreRadius: 11,
+  silentAlpha: 0.16,
+  glowMaxAlpha: 0.85,
+  glowRadiusMul: 4.6,
+} as const;
+
+/**
+ * @req REQ-GJ-20/@req REQ-GJ-21 — Traktor-Zerlege-Choreographie.
+ * vivid/balanced: Strahl → Splitter → Flug zum Lager → Puls, GesAMT < 1 s.
+ * calm: nur Linienwechsel + statischer Wertmarker (keine Partikel).
+ */
+export const tractor = {
+  beamMs: 200,
+  splitMs: 160,
+  flightMs: 420,
+  settleMs: 180,
+  shardsMin: 6,
+  shardsMax: 10,
+  beamWidth: 2.6,
+  shardSpeed: 240,
+  calmMarkerMs: 700,
+} as const;
+/** Summe vivid: 200+160+420+180 = 960 ms — hart unter der 1-s-Marke (Abnahme B2). */
+export const TRACTOR_SEQUENCE_VIVID_MS =
+  tractor.beamMs + tractor.splitMs + tractor.flightMs + tractor.settleMs;
+
+/** @req REQ-GJ-22 — Baustellen-Anker und Wachstumsraster. */
+export const growSite = {
+  x: 470,
+  y: 700,
+  w: 240,
+  h: 150,
+  poleCount: 6,
+  poleGapX: 34,
+  craneSwingMs: 900,
+  stakeAlpha: 0.35,
+} as const;
+
+/** @req REQ-GJ-25 — Expeditionsbogen: Pad, Rand-Tor, Scheitel, Taktstriche. */
+export const expeditionPath = {
+  padX: 812,
+  padY: 452,
+  gateX: 1540,
+  gateY: 150,
+  apexLift: 170,
+  dashEveryPx: 30,
+  shipR: 4.6,
+  settleMs: 520,
+  minuteTicksMax: 12,
+} as const;
+
+/** @req REQ-GJ-25 — Vitrine: Rahmen, Raster, Glimmstufen, Prozent-Einblendung. */
+export const displayCase = {
+  x: 1180,
+  y: 690,
+  w: 340,
+  h: 168,
+  cols: 4,
+  rows: 2,
+  plaqueCells: 2, // linke Zellen fuer Gruendungs-Plaketten (Migration A10)
+} as const;
+
+/** @req REQ-GJ-26 — Schmiedeplatte: Glutbett, Banklampen, Amboss-Anker (Paket C). */
+export const forgeSlab = {
+  x: 150,
+  y: 700,
+  w: 250,
+  h: 140,
+  emberCount: 5,
+  breathPeriodMs: 3600,
+  sparkCarryPerSec: 2.5,
+} as const;
+

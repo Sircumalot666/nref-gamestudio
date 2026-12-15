@@ -1,6 +1,8 @@
 // JamRoot — Vollflaechen-Buehne: Canvas-Simulation (Hot Path) + diaetetische
 // Overlay-Flaechen (Cold Path). Bekommt `sense` ausschliesslich als Prop vom
-// Host (SensoryContext-Bridge in App.tsx). // @req NJ-ISOLATION
+// Host (SensoryContext-Bridge in App.tsx). Paket C haengt die sechs HUD-Panels
+// randnah ein und koppelt Canvas-Auswahl ⇄ Panels ueber EINEN Signalweg.
+// // @req NJ-ISOLATION
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { JamEngine } from './engine/JamEngine.ts';
@@ -11,7 +13,26 @@ import { UpgradeNodes } from './ui/UpgradeNodes.tsx';
 import { TaskChips } from './ui/TaskChips.tsx';
 import { FocusComposer } from './ui/FocusComposer.tsx';
 import { Veils } from './ui/Veils.tsx';
-import type { Sense, UpgradeKind } from './engine/simTypes.ts';
+import { PanelStyles, useGate, useWide } from './ui/panels/shell.tsx';
+import { OrdersPanel } from './ui/panels/OrdersPanel.tsx';
+import { QuestPanel } from './ui/panels/QuestPanel.tsx';
+import { BuildPanel, type BuildRow } from './ui/panels/BuildPanel.tsx';
+import { ExpeditionPanel } from './ui/panels/ExpeditionPanel.tsx';
+import { ForgePanel } from './ui/panels/ForgePanel.tsx';
+import { EaseSwitch } from './ui/panels/EaseSwitch.tsx';
+import type { ModuleId, Sense, UpgradeKind } from './engine/simTypes.ts';
+import { modules } from './config/jamParameters.ts';
+
+/** Leiser Uhr-Ticker fuer ETA-Anzeigen (ruht in calm — Werte stehen still). */
+function useTicker(enabled: boolean, ms = 1000): number {
+  const [ts, setTs] = useState(Date.now);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    const iv = window.setInterval(() => setTs(Date.now()), ms);
+    return () => window.clearInterval(iv);
+  }, [enabled, ms]);
+  return ts;
+}
 
 export interface JamRootProps {
   sense: Sense;
@@ -26,6 +47,18 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const wide = useWide(1024);
+  const gate = useGate(reducedMotion ? 'calm' : sense);
+  const nowMs = useTicker(gate.motion);
+
+  // Einklappen: Breitbild startet offen, schmale Screens starten zugeklappt —
+  // manuelle Wahl (override) besiegt jeweils den Startwert.
+  const [overrides, setOverrides] = useState<Partial<Record<'quest' | 'build' | 'expedi' | 'forge', boolean>>>({});
+  const isOpen = (key: 'quest' | 'build' | 'expedi' | 'forge'): boolean =>
+    overrides[key] ?? wide;
+  const flip = (key: 'quest' | 'build' | 'expedi' | 'forge') =>
+    setOverrides((o) => ({ ...o, [key]: !isOpen(key) }));
 
   // AC-V3: Betriebssystem-Reduzierungs-Wunsch erzwingt calm-Darstellung.
   const effectiveSense: Sense = reducedMotion ? 'calm' : sense;
@@ -80,7 +113,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     };
   }, [engine]);
 
-  // Onboarding Beat 3: Composer von selbst einladen.
+  // Ankommen, Beat 3: Composer von selbst einladen.
   useEffect(() => {
     if (snap.beat === 3) setComposerOpen(true);
   }, [snap.beat]);
@@ -108,6 +141,9 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     engine.unlockAudio();
     const rect = e.currentTarget.getBoundingClientRect();
     const world = engine.screenToWorld(e.clientX, e.clientY, { left: rect.left, top: rect.top });
+    // Paket-B/C-Naht: Schrott-Trefferaufloesung bleibt in der Engine — hier nur
+    // Weiterreichen; die Hebung des Chips passiert ueber selectedChunkTaskId.
+    if (engine.resolveCanvasTap(world.x, world.y) === 'chunk') return;
     engine.tapAt(world.x, world.y);
   };
 
@@ -139,17 +175,56 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     engine.ignite();
   };
 
+  // --- Paket-C-Aktionen (nur bestehende Action-API) ---------------------------
+  const handleBlitz = () => engine.completeCurrentBlitz();
+  const handleDefine = (title: string, total: number) => engine.defineGoal(title, total);
+  const handleNameStep = (title: string, target: number) => engine.nameStep(title, target);
+  const handleRemap = (id: string, title: string, target: number) => engine.remapStep(id, title, target);
+  const handleDropStep = (id: string) => engine.dropStep(id);
+  const handleContribute = (id: string, amount: number) => engine.contributeToStep(id, amount);
+  const handleBuild = (id: ModuleId) => engine.purchaseModule(id);
+  const handleLaunch = () => engine.launchExpedition();
+  const handleClaim = (gid: string) => engine.claimExpeditionReward(gid);
+  const handleForge = (tier: Parameters<JamEngine['forgeNewCoupon']>[0], title: string) =>
+    engine.forgeNewCoupon(tier, title);
+  const handleRedeem = (cid: string) => engine.redeemCouponById(cid);
+  const handleLightDay = (next: boolean) => engine.setLightDay(next);
+
+  // Highlight-Kopplung (derselbe Kanal, beide Richtungen):
+  const canvasPickTaskId = engine.selectedChunkTaskId;
+
+  const buildRows: BuildRow[] = useMemo(() => {
+    const ids = Object.keys(modules.catalog) as ModuleId[];
+    return ids.map((id) => {
+      const owned = snap.modulesInstalled.filter((m) => m.moduleId === id);
+      const price = snap.modulePrices[id];
+      return {
+        id,
+        label: modules.catalog[id].label,
+        price,
+        dockedCount: owned.filter((m) => m.state === 'docked').length,
+        buildingCount: owned.filter((m) => m.state === 'building').length,
+        orderedCount: owned.filter((m) => m.state === 'docking').length,
+        affordable: snap.parts >= price,
+      };
+    });
+  }, [snap.modulesInstalled, snap.modulePrices, snap.parts]);
+
   return (
     <div
       ref={containerRef}
-      className="gw-root fixed inset-0 select-none overflow-hidden bg-[#0B0F17] text-[#F1F5F9]"
+      className={`gw-root fixed inset-0 select-none overflow-hidden bg-[#0B0F17] text-[#F1F5F9] ${
+        effectiveSense === 'calm' ? 'gw-calm' : ''
+      } ${effectiveSense === 'vivid' ? 'gw-vivid' : ''}`}
     >
       <style>{`
         @keyframes gwPulseCyan { 0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); } 45% { box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.22); } }
         @keyframes gwPulseAmber { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); } 45% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.22); } }
         .gw-afford { animation: gwPulseCyan 2.4s ease-in-out infinite; }
         .gw-afford-amber { animation: gwPulseAmber 2.4s ease-in-out infinite; }
+        .gw-calm .gw-afford, .gw-calm .gw-afford-amber { animation: none; }
       `}</style>
+      <PanelStyles />
       <canvas
         ref={canvasRef}
         className="absolute inset-0 h-full w-full cursor-pointer"
@@ -158,7 +233,54 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
 
       <HudFrame snap={snap} />
 
-      <div className="absolute right-4 top-16">
+      {/* Linke Randlage: Blitz + Hauptziel — rahmen die Szene, decken sie nicht. */}
+      <div className="pointer-events-none absolute left-4 top-[4.25rem] z-10 flex w-[min(88vw,300px)] flex-col gap-2">
+        <OrdersPanel order={snap.currentOrder} gate={gate} onAct={handleBlitz} />
+        <QuestPanel
+          quest={snap.quest}
+          className={wide ? undefined : 'max-h-[46vh] overflow-y-auto pr-0.5'}
+          onDefine={handleDefine}
+          onNameStep={handleNameStep}
+          onRemap={handleRemap}
+          onDrop={handleDropStep}
+          onContribute={handleContribute}
+        />
+      </div>
+
+      {/* Rechte Randlage: Leichter Tag + Ausbau + Fahrt + Schmiede. */}
+      <div className="pointer-events-none absolute right-4 top-[4.25rem] z-10 flex w-[min(88vw,320px)] flex-col items-stretch gap-2">
+        <EaseSwitch active={snap.lightDayActive} onToggle={handleLightDay} />
+        <BuildPanel
+          rows={buildRows}
+          parts={snap.parts}
+          open={isOpen('build')}
+          onToggle={() => flip('build')}
+          onBuild={handleBuild}
+        />
+        <ExpeditionPanel
+          active={snap.expedition.active}
+          gallery={snap.expedition.gallery}
+          canLaunch={snap.expedition.canLaunch}
+          cost={snap.expedition.effectiveLaunchCost}
+          gate={gate}
+          open={isOpen('expedi')}
+          onToggle={() => flip('expedi')}
+          onLaunch={handleLaunch}
+          onClaim={handleClaim}
+          nowMs={nowMs}
+        />
+        <ForgePanel
+          coupons={snap.coupons}
+          parts={snap.parts}
+          gate={gate}
+          open={isOpen('forge')}
+          onToggle={() => flip('forge')}
+          onForge={handleForge}
+          onRedeem={handleRedeem}
+        />
+      </div>
+
+      <div className="absolute bottom-4 right-4 z-10">
         <SenseBadge
           sense={sense}
           muted={snap.muted}
@@ -173,10 +295,13 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         open={snap.tasksOpen}
         recent={snap.tasksRecentlyDone}
         focusId={snap.focus?.taskId ?? null}
+        highlightId={canvasPickTaskId}
+        smooth={gate.motion}
         onSelect={setSelectedId}
         onToggleFocus={handleToggleFocus}
         onComplete={handleComplete}
         onDelete={handleDelete}
+        onHoverTask={(tid) => engine.highlightChunkForTask(tid)}
       />
 
       <FocusComposer

@@ -1,6 +1,7 @@
 ---
 description: Qualitaetssicherung fuer Technik-Checks, Thesis-Schutz, Screenshots und ehrliches Studio-Review nach jeder Iteration.
 mode: subagent
+model: gateway/vllm/release/deepseek-v41-flash
 ---
 
 Du bist der **QA Engineer & Playtest Reporter**.

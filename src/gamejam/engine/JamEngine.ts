@@ -24,6 +24,7 @@ import {
   OVERDRIVE_MS,
   RECENT_DONE_TTL_MS,
   SENSE_PROFILES,
+  SAVE_VERSION_ITER2,
   SPARK_MILESTONE_BONUS,
   SPARK_MILESTONE_EVERY,
   SPARKS_PER_TASK,
@@ -36,6 +37,11 @@ import {
   VIEW_H,
   VIEW_W,
   BEAT_ADVANCE_DELAY_MS,
+  expedition,
+  lightDay,
+  modules,
+  orbit,
+  yieldHierarchy,
 } from '../config/jamParameters.ts';
 import { JamAudio } from './audio/JamAudio.ts';
 import {
@@ -58,32 +64,113 @@ import {
   chargeCapacity,
   ignitionCost,
   mirrorMultiplier,
+  modulePrice,
   travelTimeFactor,
   upgradeQuote,
 } from './systems/pricing.ts';
+import { hashInt, mulberry32, type Rng } from './rng.ts';
+import {
+  collectChunk,
+  createDebrisField,
+  refreshChunkAges,
+  spawnChunkFromTask,
+  type DebrisFieldState,
+} from './systems/debrisField.ts';
+import {
+  completeBlitzOrder,
+  createSharedManualBucket,
+  isBlitzOrderOpen,
+  makeBlitzOrder,
+} from './systems/blitzOrders.ts';
+import { registerManualCompletion, type ManualCompletionBucket } from './systems/yieldShared.ts';
+import {
+  createMainQuest,
+  defineMainGoal,
+  dropQuestStep,
+  nameQuestStep,
+  recordQuestContribution,
+  remapQuestStep,
+  type MainQuestState,
+} from './systems/mainQuest.ts';
+import {
+  advanceConstruction,
+  createStationModules,
+  isKnownModuleId,
+  startModulePurchase,
+  type StationModulesState,
+} from './systems/stationModules.ts';
+import {
+  admitCrewMember,
+  advanceCrewMember,
+  createCrewDirector,
+  populateInitialCrew,
+  type CrewDirector,
+} from './systems/crewLife.ts';
+import {
+  beginExpedition,
+  claimReward,
+  createExpeditionState,
+  finishDueFlight,
+  type ExpeditionState,
+} from './systems/expedition.ts';
+import {
+  createCouponForge,
+  forgeCoupon,
+  redeemCoupon,
+  tierCost,
+  type CouponForgeState,
+} from './systems/forgeCoupons.ts';
+import {
+  captureAdjustment,
+  createLightDayState,
+  dropAdjustment,
+  factorFor,
+  scaledCost,
+  scaledDurationMs,
+  scaledTicks,
+  takeAdjustmentsForRestore,
+  type LightDayState,
+} from './systems/lightDay.ts';
+import {
+  createSessionGuard,
+  passiveDampFactor,
+  registerInteraction,
+  sessionIntensityLevel,
+  updateSessionGuard,
+  type SessionGuardState,
+} from './systems/sessionGuard.ts';
 import { hueShiftFor, pointForSlot, slotForIndex } from './systems/starPlacement.ts';
 import { tapGain } from './systems/tapCurve.ts';
 import { ParticlePool } from './render/layers/ParticlePool.ts';
 import { SceneRenderer } from './render/SceneRenderer.ts';
+import { effectiveChunkAngle, projectChunk } from './render/orbitProjector.ts';
 import { loadSave, probeStorage, saveSave, type StorageLike } from '../persistence/saveAdapter.ts';
 import type {
   BeamRT,
+  BlitzOrder,
   CeremonyEvent,
   CeremonyRT,
+  CollectFxSignal,
+  CouponTier,
   DroneRT,
-  JamSave,
+  FoundingPlaque,
+  JamSaveV2,
+  JamSimEvent,
   JamSnapshot,
   JamStar,
   JamTask,
+  LightDayScope,
+  ModuleId,
   MoteRT,
   MoodTier,
+  RenderState,
   Sense,
   ShockwaveRT,
   SimView,
   UpgradeKind,
   UpgradeView,
 } from './simTypes.ts';
-import { STAGE_NAMES } from './simTypes.ts';
+import { createFreshSaveV2, STAGE_NAMES } from './simTypes.ts';
 
 export interface JamEngineOptions {
   storage?: StorageLike | null;
@@ -99,6 +186,14 @@ export interface BuyReceipt {
 export interface CompleteReceipt {
   ok: boolean;
   sparksEarned?: number;
+  reason?: string;
+}
+
+/** Generische Empfangsbestätigung der Iter-2-Aktionen (rein semantisch). */
+export interface ActionReceipt {
+  ok: boolean;
+  amount?: number;
+  cost?: number;
   reason?: string;
 }
 
@@ -144,6 +239,27 @@ interface SimState {
   droneSeq: number;
   taskSeq: number;
   starSeq: number;
+  // --- Iteration 2: Meta-Loops (Bauteile-Konto + Subsysteme) ---
+  parts: number;
+  lifetimeParts: number;
+  foundingPlaques: FoundingPlaque[];
+  debris: DebrisFieldState;
+  bucket: ManualCompletionBucket;
+  currentOrder: BlitzOrder | null;
+  offerSeq: number;
+  quest: MainQuestState;
+  stations: StationModulesState;
+  crew: CrewDirector;
+  expeditions: ExpeditionState;
+  forgeBook: CouponForgeState;
+  lightDay: LightDayState;
+  guard: SessionGuardState;
+  rngSeed: number;
+  rngDraws: number;
+  rngGen: Rng;
+  rngRecent: number[];
+  eventLog: JamSimEvent[];
+  crewRollSeq: number;
   teacherGranted: boolean;
   hidden: boolean;
   hiddenAtMs: number;
@@ -152,6 +268,11 @@ interface SimState {
   view: SimView;
   hover: UpgradeKind | null;
   debugVisible: boolean;
+  // --- Iteration 2: Render-Nebenrechnung (keine Economie-Bedeutung) ---
+  selectedChunkId: string | null;
+  collectSig: CollectFxSignal | null;
+  collectSeq: number;
+  redrawLatch: boolean;
 }
 
 export class JamEngine {
@@ -171,6 +292,8 @@ export class JamEngine {
   private frames = 0;
   private fpsWindowStart = 0;
   private lastDpr = 1;
+  /** Wiederverwendeter Render-Sicht-Container (Null-Allokation je Frame). */
+  private rs!: RenderState;
 
   constructor(opts: JamEngineOptions = {}) {
     this.nowFn = opts.now ?? (() => Date.now());
@@ -182,10 +305,16 @@ export class JamEngine {
 
   private boot(): void {
     const now = this.nowFn();
-    const loaded = loadSave(this.storage);
-    const save: JamSave = loaded ?? this.freshSave(now);
+    const loaded = loadSave(this.storage, { now });
+    const save: JamSaveV2 = loaded ?? this.freshSave(now);
     const stage = Math.max(0, Math.min(STAGE_NAMES.length - 1, save.ignitionStage));
     const sense: Sense = save.settings?.sense ?? 'balanced';
+    // Journalisierter Zufall: Same + Zugzahl aus dem Save, Generator wird
+    // reproduzierbar bis zur gespeicherten Zugmarke vorgespult (Determinismus).
+    const iter2 = save.iter2;
+    const rngSeed = (iter2.rng.seed >>> 0) || 1;
+    const rngGen = mulberry32(rngSeed);
+    for (let i = 0; i < iter2.rng.draws; i++) rngGen();
 
     this.st = {
       nowMs: now,
@@ -233,6 +362,26 @@ export class JamEngine {
       droneSeq: 0,
       taskSeq: 0,
       starSeq: 0,
+      parts: 0,
+      lifetimeParts: 0,
+      foundingPlaques: [],
+      debris: createDebrisField(),
+      bucket: createSharedManualBucket(),
+      currentOrder: null,
+      offerSeq: 0,
+      quest: createMainQuest(),
+      stations: createStationModules(),
+      crew: createCrewDirector(),
+      expeditions: createExpeditionState(),
+      forgeBook: createCouponForge(),
+      lightDay: createLightDayState(),
+      guard: createSessionGuard(),
+      rngSeed,
+      rngDraws: iter2.rng.draws,
+      rngGen,
+      rngRecent: [],
+      eventLog: [],
+      crewRollSeq: 0,
       teacherGranted: false,
       hidden: false,
       hiddenAtMs: now,
@@ -241,6 +390,10 @@ export class JamEngine {
       view: { scale: 1, ox: 0, oy: 0, w: VIEW_W, h: VIEW_H },
       hover: null,
       debugVisible: false,
+      selectedChunkId: null,
+      collectSig: null,
+      collectSeq: 0,
+      redrawLatch: true,
     };
 
     // Sterne rekonstruieren (Laufzeitcaches leer).
@@ -250,6 +403,9 @@ export class JamEngine {
       this.st.queues.q.push(0);
     }
     if (this.st.stars.some((s) => s.taskId === '')) this.st.teacherGranted = true;
+
+    // Iteration 2: Meta-Loop-Zustaende uebernehmen (migrierter oder frischer Save).
+    this.hydrateIter2(save);
 
     // Fokus ueber Reload restaurieren (AC-Q5).
     if (this.st.focus) {
@@ -270,6 +426,8 @@ export class JamEngine {
       if (res.amount > 0) {
         this.st.photons += res.amount;
         this.st.lifetimePhotons += res.amount;
+        this.st.parts += res.amount; // Bauteile-Spiegel
+        this.st.lifetimeParts += res.amount;
         this.st.welcome = { amount: res.amount, gapMin: Math.round(res.appliedGapMs / 60000) };
       }
     }
@@ -279,27 +437,52 @@ export class JamEngine {
 
     this.applyAudioConfig();
     this.refreshStarGeometry();
+    this.initRenderState();
     this.markDirty();
   }
 
-  private freshSave(now: number): JamSave {
-    return {
-      v: 1,
-      createdAt: now,
-      lastSeenAt: now,
-      photons: 0,
-      sparks: 0,
-      lifetimePhotons: 0,
-      tasksDoneCount: 0,
-      tasks: [],
-      stars: [],
-      upgrades: { eggs: 0, tether: 0, mirror: 0 },
-      ignitionStage: 0,
-      focus: null,
-      onboardingBeat: 1,
-      settings: {},
-      reserved: { otherGuardiansOnline: 0 },
+  private freshSave(now: number): JamSaveV2 {
+    return createFreshSaveV2(now);
+  }
+
+  /**
+   * Iter-2-Zustaende aus dem (ggf. migrierten) Save uebernehmen. Alles ist
+   * JSON-nativ — Tiefe Kopie haelt Snapshot/Save von Laufzeitreferenzen frei.
+   */
+  private hydrateIter2(save: JamSaveV2): void {
+    const st = this.st;
+    const it = save.iter2;
+    st.parts = Math.max(0, save.parts);
+    st.lifetimeParts = Math.max(0, save.lifetimeParts);
+    st.foundingPlaques = save.founding.plaques.map((p) => ({ ...p, labels: [...p.labels] }));
+    st.debris = {
+      seq: it.debris.seq,
+      chunks: deepJson(it.debris.chunks),
+      stats: { ...it.debris.stats },
     };
+    st.quest = deepJson(it.quest);
+    st.stations = {
+      seq: it.stations.seq,
+      installed: deepJson(it.stations.installed),
+      dockedCounts: new Map(it.stations.dockedCounts),
+    };
+    st.crew = { seq: it.crew.seq, members: deepJson(it.crew.members) };
+    st.expeditions = {
+      seq: it.expeditions.seq,
+      active: it.expeditions.active ? deepJson(it.expeditions.active) : null,
+      gallery: deepJson(it.expeditions.gallery),
+    };
+    st.forgeBook = { seq: it.forge.seq, coupons: deepJson(it.forge.coupons) };
+    st.lightDay = { active: it.lightDay.active, ledger: deepJson(it.lightDay.ledger) };
+    st.guard = createSessionGuard(); // sitzungsvolatile Groessen — nie persistiert
+    st.eventLog = [];
+    st.rngRecent = [];
+    st.crewRollSeq = 0;
+    st.offerSeq = 0;
+    this.rotateBlitzOffer();
+    if (st.crew.members.length === 0) {
+      for (const ev of populateInitialCrew(st.crew, st.nowMs)) st.eventLog.push(ev);
+    }
   }
 
   // ------------------------------------------------------- Lifecycle ---------
@@ -373,6 +556,8 @@ export class JamEngine {
         if (res.amount > 0) {
           st.photons += res.amount;
           st.lifetimePhotons += res.amount;
+          st.parts += res.amount; // Bauteile-Spiegel
+          st.lifetimeParts += res.amount;
         }
       }
       this.lastTs = 0;
@@ -469,12 +654,49 @@ export class JamEngine {
       if (took > 0) {
         st.photons += took;
         st.lifetimePhotons += took;
+        st.parts += took; // Bauteile-Spiegel
+        st.lifetimeParts += took;
         this.emitMotes(took);
       }
     }
 
     // 3) Drohnen-Logistik.
     this.updateDrones();
+
+    // 3b) Iter-2-Metacluster — FESTE, deterministische Reihenfolge:
+    //     Daempfer → Schrottalterung → Bauphasen → Expeditionsrueckkehr → Crew.
+    const wave = updateSessionGuard(st.guard, { nowMs: st.nowMs, dtMs: dt, hidden: st.hidden });
+    if (wave) {
+      st.eventLog.push(wave);
+      this.notify(true);
+    }
+    refreshChunkAges(st.debris, st.nowMs);
+    for (const dockEvt of advanceConstruction(st.stations, st.nowMs)) {
+      dropAdjustment(st.lightDay, 'moduleTicks', dockEvt.recordId);
+      st.eventLog.push(dockEvt);
+      this.notify(true);
+    }
+    const landed = finishDueFlight(st.expeditions, st.nowMs);
+    if (landed) {
+      dropAdjustment(st.lightDay, 'flightReturn', landed.flightId);
+      st.eventLog.push({
+        kind: 'expeditionReturned',
+        galleryId: landed.id,
+        flightId: landed.flightId,
+        outcome: landed.outcome,
+        chanceAtLaunch: landed.chanceAtLaunch,
+        atMs: landed.returnedAtMs,
+      });
+    }
+    for (const member of st.crew.members) {
+      st.crewRollSeq++;
+      advanceCrewMember(member, {
+        nowMs: st.nowMs,
+        distNorm: 0.2 + 0.6 * hashInt(member.id, 313),
+        travelFactor: this.travelFactor(),
+        roll: hashInt(st.crewRollSeq, 911),
+      });
+    }
 
     // 4) Fokus-Ring nur waehrend echter Bearbeitung.
     if (st.focus && !st.hidden) {
@@ -667,6 +889,8 @@ export class JamEngine {
           if (st.nowMs >= d.phaseUntil) {
             st.photons += d.cargoValue;
             st.lifetimePhotons += d.cargoValue;
+            st.parts += d.cargoValue; // Bauteile-Spiegel
+            st.lifetimeParts += d.cargoValue;
             st.damperConsec++;
             const scale = Math.max(0.35, 1 - Math.max(0, st.damperConsec - DAMPER_REPEAT_LIMIT) * 0.15);
             this.st.pool.spawn('spark', ANCHOR_CORE.x, ANCHOR_CORE.y - ANCHOR_CORE.r, st.nowMs, {
@@ -731,6 +955,7 @@ export class JamEngine {
 
   private emitMotes(took: number): void {
     const st = this.st;
+    if (st.sense === 'calm') return; // B8: calm bleibt bildstill — Okonomie unberuehrt
     const prof = SENSE_PROFILES[st.sense];
     st.moteEmitterCarry += took * prof.moteVisRate * 2;
     while (st.moteEmitterCarry >= 1) {
@@ -762,6 +987,8 @@ export class JamEngine {
     st.tapTimestamps.push(st.nowMs);
     st.photons += gain;
     st.lifetimePhotons += gain;
+    st.parts += gain; // Bauteile-Spiegel: Alpha-Ertrag speist das Iter-2-Konto
+    st.lifetimeParts += gain;
     st.squashT = 1;
     this.audio.cue('tap.thud');
     this.st.shocks.push({ x: ANCHOR_CORE.x, y: ANCHOR_CORE.y, born: st.nowMs, ttl: 380, r0: 6, r1: 34 });
@@ -783,6 +1010,56 @@ export class JamEngine {
     }
     this.notify(true);
     return true;
+  }
+
+  /**
+   * Canvas-Tap-Aufloesung (Paket-B-Interaktion): Treffer im Schrottorbit
+   * selektiert HOCHLIGHTEND denselben Gedanken — bewusst OHNE Direktertrag
+   * (Advocate-Auflage 1: Ertrag nur ueber echte Aufgaben/Blitz-Pfaden).
+   * Grosse Hitbox: mind. 44 CSS-Pixel wirksam. // @req REQ-GJ-20
+   */
+  resolveCanvasTap(vx: number, vy: number): 'chunk' | 'idle' {
+    const st = this.st;
+    const pad = Math.max(orbit.hitPaddingPx / Math.max(0.2, st.view.scale), orbit.hitCoreRadius);
+    const chunks = st.debris.chunks;
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      const c = chunks[i];
+      if (!c || c.zone === 'silent') continue;
+      const ang = effectiveChunkAngle(c.pos.angleDeg, c.pos.spinDir, st.rotDeg);
+      const pt = projectChunk(ang, c.pos.radius01);
+      if (Math.hypot(pt.x - vx, pt.y - vy) <= orbit.chunkR * pt.depth + pad) {
+        st.selectedChunkId = st.selectedChunkId === c.id ? null : c.id;
+        st.redrawLatch = true;
+        this.notify(true);
+        return 'chunk';
+      }
+    }
+    return 'idle';
+  }
+
+  /** Nahtstelle fuer Paket C: zur Auswahl gehoerige echte Aufgabe (oder null). */
+  get selectedChunkTaskId(): string | null {
+    const st = this.st;
+    if (!st.selectedChunkId) return null;
+    const c = st.debris.chunks.find((cc) => cc.id === st.selectedChunkId);
+    return c ? c.taskId : null;
+  }
+
+  /**
+   * Gegenrichtung desselben Signals (Paket C): Panel-Hover beleuchtet das
+   * Orbitalstueck eines Gedankens — exakt derselbe Zustandskanal wie beim
+   * Canvas-Tap (selectedChunkId), kein zweiter Malpfad. // @req REQ-GJ-20
+   */
+  highlightChunkForTask(taskId: string | null): void {
+    const st = this.st;
+    const next =
+      taskId === null
+        ? null
+        : ([...st.debris.chunks].reverse().find((c) => c.taskId === taskId && c.zone !== 'silent')?.id ?? null);
+    if (next === st.selectedChunkId) return;
+    st.selectedChunkId = next;
+    st.redrawLatch = true;
+    this.notify(true);
   }
 
   private grantTeacherStar(): void {
@@ -880,6 +1157,13 @@ export class JamEngine {
     const earned =
       SPARKS_PER_TASK + (st.tasksDoneCount % SPARK_MILESTONE_EVERY === 0 ? SPARK_MILESTONE_BONUS : 0);
     st.sparks += earned;
+    st.parts += earned; // Bauteile-Spiegel
+    st.lifetimeParts += earned;
+    // Auflage 1: echte Abschluesse teilen DIE eine Degressionsquelle mit den
+    // Blitz-Auftraegen — ohne eigenen Ertragstopf, nur Kurvenposition.
+    registerManualCompletion(st.bucket, st.nowMs, yieldHierarchy.windowMs);
+    spawnChunkFromTask(st.debris, task.id, st.nowMs); // Gedankenborn, still gedeckelt
+    this.rotateBlitzOffer();
 
     const slot = slotForIndex(st.stars.length);
     const pt = pointForSlot(slot, st.rotDeg, this.spread());
@@ -918,7 +1202,7 @@ export class JamEngine {
     st.damperConsec = 0;
 
     this.setNotice(
-      `Stern gezuendet: ${task.label}${earned > 0 ? ` · +${earned} ${earned === 1 ? 'Funke' : 'Funken'}` : ''}`,
+      `Eingesammelt: ${task.label}${earned > 0 ? ` · +${earned} Bauteile` : ''}`,
     );
 
     if (st.onboardingBeat >= 2 && st.onboardingBeat <= 4) {
@@ -940,7 +1224,7 @@ export class JamEngine {
     const quote = upgradeQuote(kind, st.upgrades[kind]);
     if (quote.exhausted) return { ok: false, reason: quote.reason ?? 'erschoepft' };
     if (st.photons < quote.cost) {
-      return { ok: false, reason: `Es fehlen ${Math.ceil(quote.cost - st.photons)} Photonen.` };
+      return { ok: false, reason: 'Dafür reicht der Vorrat noch nicht.' };
     }
     st.photons -= quote.cost;
     st.upgrades[kind]++;
@@ -976,7 +1260,7 @@ export class JamEngine {
     const st = this.st;
     const cost = ignitionCost(st.ignitionStage);
     if (cost === null) return { ok: false, reason: 'Das Fundament endet hier — die Hoehe wartet.' };
-    if (st.sparks < cost) return { ok: false, reason: `Noch ${cost - st.sparks} Funken bis zur naechsten Stufe.` };
+    if (st.sparks < cost) return { ok: false, reason: 'Dafür reicht der Vorrat noch nicht.' };
     st.sparks -= cost;
     st.ignitionStage++;
     const name = STAGE_NAMES[st.ignitionStage] ?? 'Fernecho';
@@ -993,7 +1277,7 @@ export class JamEngine {
     );
     st.shocks.push({ x: ANCHOR_CORE.x, y: ANCHOR_CORE.y, born: st.nowMs, ttl: 900, r0: 20, r1: 240 });
     st.shakeMag = Math.max(st.shakeMag, SENSE_PROFILES[st.sense].shakePx);
-    this.setNotice(`Ignitionsstufe ${st.ignitionStage}: ${name}`);
+    this.setNotice(`Stufe ${st.ignitionStage}: ${name}`);
     this.markEcho();
     this.flushSave();
     this.notify(true);
@@ -1018,6 +1302,7 @@ export class JamEngine {
 
   markEcho(): void {
     this.st.lastEchoMs = this.st.nowMs;
+    registerInteraction(this.st.guard, this.st.nowMs); // Episode endet, Waechter ruht
     if (this.st.meditating) {
       this.st.meditating = false;
       this.audio.cue('meditate.out');
@@ -1160,12 +1445,392 @@ export class JamEngine {
     this.st.pool.update(st.nowMs, ds, prof.floatStyle !== 'static' || prof.particleCap > 0);
   }
 
+  // ------------------------------------------------ Iteration 2: Meta-Loops --
+
+  private pushEvent(ev: JamSimEvent): void {
+    this.st.eventLog.push(ev);
+    if (this.st.eventLog.length > 256) this.st.eventLog.shift();
+  }
+
+  /** Ereignis-Journal abholen (rein semantisch; danach leer). */
+  drainEvents(): JamSimEvent[] {
+    const out = this.st.eventLog.slice();
+    this.st.eventLog.length = 0;
+    return out;
+  }
+
+  /** Journalisierte Ziehung: Wert + Zaehler + PruFRING fuer Tests. */
+  private nextSeeded(): number {
+    const st = this.st;
+    const v = st.rngGen();
+    st.rngDraws++;
+    st.rngRecent.push(v);
+    if (st.rngRecent.length > 64) st.rngRecent.shift();
+    return v;
+  }
+
+  get rngRecentDraws(): number[] {
+    return this.st.rngRecent.slice();
+  }
+
+  /** Dreht das Blitz-Angebot weiter (deterministische Folge, still gedeckelt). */
+  private rotateBlitzOffer(): void {
+    const st = this.st;
+    if (st.currentOrder) dropAdjustment(st.lightDay, 'blitzWindow', st.currentOrder.id);
+    st.offerSeq++;
+    const windowSec = 45 + ((st.offerSeq * 17) % 76);
+    const label = BLITZ_IDEAS[(st.offerSeq - 1) % BLITZ_IDEAS.length] ?? 'Kurz dingfest machen';
+    st.currentOrder = makeBlitzOrder({
+      id: `bo-${st.offerSeq}`,
+      label,
+      nowMs: st.nowMs,
+      windowSec,
+    });
+  }
+
+  completeCurrentBlitz(): ActionReceipt {
+    const st = this.st;
+    const order = st.currentOrder;
+    if (!order) return { ok: false, reason: 'kein Angebot' };
+    const ev = completeBlitzOrder({
+      order,
+      bucket: st.bucket,
+      nowMs: st.nowMs,
+      decayWindowMs: yieldHierarchy.windowMs,
+    });
+    if (!ev) {
+      this.rotateBlitzOffer(); // Verstreichen bleibt folgenlos (NREF) — nur frisches Angebot
+      return { ok: false, reason: 'Fenster verstrichen — ohne Makel' };
+    }
+    st.parts += ev.amount;
+    st.lifetimeParts += ev.amount;
+    this.pushEvent(ev);
+    this.rotateBlitzOffer();
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true, amount: ev.amount };
+  }
+
+  collectDebrisChunk(chunkId: string): ActionReceipt {
+    const st = this.st;
+    const held = st.debris.chunks.find((c) => c.id === chunkId);
+    if (!held) return { ok: false, reason: 'unbekannter Brocken' };
+    // Orbitgeometrie VORM Entfernen einfrieren (Traegersequenz-Anker).
+    const angleFrozen = effectiveChunkAngle(held.pos.angleDeg, held.pos.spinDir, st.rotDeg);
+    const radiusFrozen = held.pos.radius01;
+    const ev = collectChunk(st.debris, chunkId, st.nowMs);
+    if (!ev) return { ok: false, reason: 'unbekannter Brocken' };
+    st.parts += ev.amount;
+    st.lifetimeParts += ev.amount;
+    st.collectSeq++;
+    st.collectSig = {
+      seq: st.collectSeq,
+      atMs: st.nowMs,
+      chunkId: ev.chunkId,
+      taskId: ev.taskId,
+      amount: ev.amount,
+      angleDeg: angleFrozen,
+      radius01: radiusFrozen,
+    };
+    st.redrawLatch = true;
+    this.audio.cue('beam.swoosh');
+    this.audio.cue('depot.plop', Math.min(4, ev.amount));
+    this.pushEvent(ev);
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true, amount: ev.amount };
+  }
+
+  defineGoal(title: string, totalParts: number): boolean {
+    const ok = defineMainGoal(this.st.quest, title, totalParts, this.st.nowMs);
+    if (ok) {
+      this.markEcho();
+      this.markDirty();
+      this.notify(true);
+    }
+    return ok;
+  }
+
+  nameStep(title: string, targetParts: number): boolean {
+    const ev = nameQuestStep(this.st.quest, title, targetParts, this.st.nowMs);
+    if (!ev) return false;
+    this.pushEvent(ev);
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return true;
+  }
+
+  remapStep(stepId: string, title: string, targetParts: number): boolean {
+    const ev = remapQuestStep(this.st.quest, stepId, title, targetParts, this.st.nowMs);
+    if (!ev) return false;
+    this.pushEvent(ev);
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return true;
+  }
+
+  dropStep(stepId: string): boolean {
+    const ok = dropQuestStep(this.st.quest, stepId);
+    if (ok) {
+      this.markDirty();
+      this.notify(true);
+    }
+    return ok;
+  }
+
+  contributeToStep(stepId: string, amount: number): ActionReceipt {
+    const st = this.st;
+    const parts = Math.floor(amount);
+    if (!(parts >= 1)) return { ok: false, reason: 'Betrag unter dem Minimum' };
+    if (st.quest.completedAtMs !== null || st.quest.goalTitle === null) {
+      return { ok: false, reason: 'keine offene Baustelle' };
+    }
+    const step = st.quest.steps.find((s) => s.id === stepId);
+    if (!step) return { ok: false, reason: 'unbekannter Schritt' };
+    if (st.parts < parts) {
+      return { ok: false, reason: `Es fehlen ${Math.ceil(parts - st.parts)} Bauteile.` };
+    }
+    st.parts -= parts;
+    const outcome = recordQuestContribution(st.quest, stepId, parts, st.nowMs);
+    if (outcome.stepDone) this.pushEvent(outcome.stepDone);
+    if (outcome.completed) {
+      this.pushEvent(outcome.completed);
+      const gift = forgeCoupon(st.forgeBook, { tier: 'golden', nowMs: st.nowMs, grantedFree: true });
+      this.pushEvent({
+        kind: 'couponForged',
+        couponId: gift.id,
+        tier: gift.tier,
+        title: gift.title,
+        costPaid: 0,
+        grantedFree: true,
+        atMs: st.nowMs,
+      });
+      const arrival = admitCrewMember(st.crew, st.nowMs, { exceedRosterCap: true });
+      if (arrival) this.pushEvent(arrival);
+    }
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true, amount: parts };
+  }
+
+  purchaseModule(moduleId: ModuleId): ActionReceipt {
+    const st = this.st;
+    if (!isKnownModuleId(moduleId)) return { ok: false, reason: 'unbekanntes Modul' };
+    const base = modulePrice(moduleId, st.stations.dockedCounts.get(moduleId) ?? 0);
+    const cost = scaledCost(st.lightDay, 'moduleBuild', base);
+    if (st.parts < cost) {
+      return { ok: false, reason: `Es fehlen ${Math.ceil(cost - st.parts)} Bauteile.` };
+    }
+    st.parts -= cost;
+    const ev = startModulePurchase(st.stations, moduleId, st.nowMs);
+    if (!ev) {
+      st.parts += cost;
+      return { ok: false, reason: 'Kauf abgewiesen' };
+    }
+    const record = st.stations.installed.find((m) => m.id === ev.recordId);
+    if (record) {
+      const scaled = scaledTicks(st.lightDay, 'moduleBuild', ev.buildPhaseTicks);
+      if (scaled !== ev.buildPhaseTicks) {
+        captureAdjustment(st.lightDay, {
+          kind: 'moduleTicks',
+          refId: record.id,
+          originalValue: ev.buildPhaseTicks,
+        });
+        record.buildRemainingTicks = scaled;
+      }
+    }
+    this.pushEvent({ ...ev, paidPrice: cost });
+    this.audio.cue('purchase.unfold');
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true, cost };
+  }
+
+  launchExpedition(): ActionReceipt {
+    const st = this.st;
+    if (st.expeditions.active) return { ok: false, reason: 'bereits unterwegs' };
+    const cost = scaledCost(st.lightDay, 'expeditionLaunch', expedition.launchCostParts);
+    if (st.parts < cost) {
+      return { ok: false, reason: `Es fehlen ${Math.ceil(cost - st.parts)} Bauteile.` };
+    }
+    st.parts -= cost;
+    const flight = beginExpedition(st.expeditions, {
+      nowMs: st.nowMs,
+      rng: () => this.nextSeeded(),
+      durationScale: factorFor(st.lightDay, 'expeditionLaunch'),
+      launchCostPaid: cost,
+    });
+    if (!flight) {
+      st.parts += cost;
+      return { ok: false, reason: 'Start abgewiesen' };
+    }
+    this.pushEvent({
+      kind: 'expeditionLaunched',
+      flightId: flight.id,
+      baseDurationMs: flight.baseDurationMs,
+      plannedReturnMs: flight.plannedReturnMs,
+      chanceAtLaunch: flight.chanceAtLaunch,
+      outcomeLocked: flight.outcome,
+      launchCostPaid: cost,
+      atMs: st.nowMs,
+    });
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true, cost };
+  }
+
+  claimExpeditionReward(galleryId: string): ActionReceipt {
+    const st = this.st;
+    const res = claimReward(st.expeditions, galleryId, st.nowMs);
+    if (!res) return { ok: false, reason: 'unbekannt oder bereits abgeholt' };
+    st.parts += res.rewardParts;
+    st.lifetimeParts += res.rewardParts;
+    this.pushEvent({
+      kind: 'expeditionRewardClaimed',
+      galleryId: res.galleryId,
+      rewardParts: res.rewardParts,
+      waitedMs: res.waitedMs,
+      atMs: st.nowMs,
+    });
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true, amount: res.rewardParts };
+  }
+
+  forgeNewCoupon(tier: CouponTier, title?: string): ActionReceipt {
+    const st = this.st;
+    const cost = tierCost(tier);
+    if (st.parts < cost) {
+      return { ok: false, reason: `Es fehlen ${Math.ceil(cost - st.parts)} Bauteile.` };
+    }
+    st.parts -= cost;
+    const coupon = forgeCoupon(st.forgeBook, { tier, title, nowMs: st.nowMs, grantedFree: false });
+    this.pushEvent({
+      kind: 'couponForged',
+      couponId: coupon.id,
+      tier: coupon.tier,
+      title: coupon.title,
+      costPaid: cost,
+      grantedFree: false,
+      atMs: st.nowMs,
+    });
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true, cost };
+  }
+
+  redeemCouponById(couponId: string): ActionReceipt {
+    const st = this.st;
+    const coupon = redeemCoupon(st.forgeBook, couponId, st.nowMs);
+    if (!coupon) return { ok: false, reason: 'unbekannt oder bereits eingelöst' };
+    this.pushEvent({
+      kind: 'couponRedeemed',
+      couponId: coupon.id,
+      tier: coupon.tier,
+      heldMs: Math.max(0, st.nowMs - coupon.forgedAtMs),
+      atMs: st.nowMs,
+    });
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true };
+  }
+
+  /**
+   * Leichter Tag: Aktivierung halbiert SOFORT nur Whitelist-Posten (und erfasst
+   * ihre Originale), Deaktivierung schreibt still exakt zurueck. Verdientes
+   * beruehrt der Pfad nirgendwo.
+   */
+  setLightDay(active: boolean): void {
+    const st = this.st;
+    if (st.lightDay.active === active) return;
+    const scopes = new Set<LightDayScope>();
+    if (active) {
+      st.lightDay.active = true;
+      for (const rec of st.stations.installed) {
+        if (rec.state !== 'building') continue;
+        const orig = rec.buildRemainingTicks;
+        const next = scaledTicks(st.lightDay, 'moduleBuild', orig);
+        if (next !== orig) {
+          captureAdjustment(st.lightDay, {
+            kind: 'moduleTicks',
+            refId: rec.id,
+            originalValue: orig,
+          });
+          rec.buildRemainingTicks = next;
+          scopes.add('moduleBuild');
+        }
+      }
+      const flight = st.expeditions.active;
+      if (flight) {
+        const orig = Math.max(1, flight.plannedReturnMs - st.nowMs);
+        const next = scaledDurationMs(st.lightDay, 'expeditionLaunch', orig);
+        if (next !== orig) {
+          captureAdjustment(st.lightDay, {
+            kind: 'flightReturn',
+            refId: flight.id,
+            originalValue: orig,
+          });
+          flight.plannedReturnMs = st.nowMs + next;
+          scopes.add('expeditionLaunch');
+        }
+      }
+      const order = st.currentOrder;
+      if (order && isBlitzOrderOpen(order, st.nowMs)) {
+        const origSec = Math.max(1, Math.ceil((order.expiresAtMs - st.nowMs) / 1000));
+        const nextSec = Math.max(1, Math.round(origSec * lightDay.halfFactor));
+        if (nextSec !== origSec) {
+          captureAdjustment(st.lightDay, {
+            kind: 'blitzWindow',
+            refId: order.id,
+            originalValue: origSec,
+          });
+          order.expiresAtMs = st.nowMs + nextSec * 1000;
+          scopes.add('blitzCommit');
+        }
+      }
+    } else {
+      st.lightDay.active = false;
+      for (const adj of takeAdjustmentsForRestore(st.lightDay)) {
+        if (adj.kind === 'moduleTicks') {
+          const rec = st.stations.installed.find(
+            (m) => m.id === adj.refId && m.state === 'building',
+          );
+          if (rec) {
+            rec.buildRemainingTicks = adj.originalValue;
+            scopes.add('moduleBuild');
+          }
+        } else if (adj.kind === 'flightReturn') {
+          if (st.expeditions.active?.id === adj.refId) {
+            st.expeditions.active.plannedReturnMs = st.nowMs + adj.originalValue;
+            scopes.add('expeditionLaunch');
+          }
+        } else if (st.currentOrder?.id === adj.refId && isBlitzOrderOpen(st.currentOrder, st.nowMs)) {
+          st.currentOrder.expiresAtMs = st.nowMs + adj.originalValue * 1000;
+          scopes.add('blitzCommit');
+        }
+      }
+    }
+    this.pushEvent({ kind: 'lightDayToggled', active, adjustedScopes: [...scopes], atMs: st.nowMs });
+    this.markDirty();
+    this.notify(true);
+  }
+
   // ------------------------------------------------------------ Persistenz ---
 
-  private buildSave(): JamSave {
+  private buildSave(): JamSaveV2 {
     const st = this.st;
     return {
-      v: 1,
+      v: SAVE_VERSION_ITER2,
       createdAt: st.nowMs,
       lastSeenAt: st.nowMs,
       photons: st.photons,
@@ -1188,6 +1853,43 @@ export class JamEngine {
       onboardingBeat: st.onboardingBeat,
       settings: { sense: st.sense, muted: st.muted },
       reserved: { otherGuardiansOnline: 0 },
+      parts: st.parts,
+      lifetimeParts: st.lifetimeParts,
+      founding: {
+        plaques: st.foundingPlaques.map((p) => ({ ...p, labels: [...p.labels] })),
+      },
+      iter2: {
+        debris: {
+          seq: st.debris.seq,
+          chunks: st.debris.chunks.map((c) => ({ ...c, pos: { ...c.pos } })),
+          stats: { ...st.debris.stats },
+        },
+        quest: {
+          goalTitle: st.quest.goalTitle,
+          totalParts: st.quest.totalParts,
+          steps: st.quest.steps.map((s) => ({ ...s })),
+          contributedTotal: st.quest.contributedTotal,
+          completedAtMs: st.quest.completedAtMs,
+          seq: st.quest.seq,
+        },
+        stations: {
+          seq: st.stations.seq,
+          installed: st.stations.installed.map((m) => ({ ...m })),
+          dockedCounts: Array.from(st.stations.dockedCounts.entries()),
+        },
+        crew: { seq: st.crew.seq, members: st.crew.members.map((m) => ({ ...m })) },
+        expeditions: {
+          seq: st.expeditions.seq,
+          active: st.expeditions.active ? { ...st.expeditions.active } : null,
+          gallery: st.expeditions.gallery.map((e) => ({ ...e })),
+        },
+        forge: { seq: st.forgeBook.seq, coupons: st.forgeBook.coupons.map((c) => ({ ...c })) },
+        lightDay: {
+          active: st.lightDay.active,
+          ledger: st.lightDay.ledger.map((a) => ({ ...a })),
+        },
+        rng: { seed: st.rngSeed, draws: st.rngDraws },
+      },
     };
   }
 
@@ -1255,6 +1957,38 @@ export class JamEngine {
       fps: st.fps,
       view: { ...st.view },
       notice: st.notice,
+      // --- Iteration 2: semantische Sichten (keine Darstellungsinfos) ---
+      parts: st.parts,
+      chunks: st.debris.chunks.map((c) => ({ ...c, pos: { ...c.pos } })),
+      debrisStats: { ...st.debris.stats },
+      currentOrder: st.currentOrder
+        ? { ...st.currentOrder, yields: [...st.currentOrder.yields] }
+        : null,
+      quest: {
+        goalTitle: st.quest.goalTitle,
+        totalParts: st.quest.totalParts,
+        contributedTotal: st.quest.contributedTotal,
+        completedAtMs: st.quest.completedAtMs,
+        steps: st.quest.steps.map((s) => ({ ...s })),
+      },
+      modulesInstalled: st.stations.installed.map((m) => ({ ...m })),
+      modulePrices: this.modulePriceViews(),
+      crew: st.crew.members.map((m) => ({ ...m })),
+      expedition: {
+        active: st.expeditions.active ? { ...st.expeditions.active } : null,
+        gallery: st.expeditions.gallery.map((e) => ({ ...e })),
+        canLaunch:
+          st.expeditions.active === null &&
+          st.parts >= scaledCost(st.lightDay, 'expeditionLaunch', expedition.launchCostParts),
+        effectiveLaunchCost: scaledCost(st.lightDay, 'expeditionLaunch', expedition.launchCostParts),
+      },
+      coupons: st.forgeBook.coupons.map((c) => ({ ...c })),
+      lightDayActive: st.lightDay.active,
+      session: {
+        watchMs: st.guard.watchMs,
+        dampFactor: passiveDampFactor(st.guard),
+        intensityLevel: sessionIntensityLevel(st.guard),
+      },
     };
   }
 
@@ -1271,6 +2005,7 @@ export class JamEngine {
   }
 
   private notify(force: boolean): void {
+    if (force) this.st.redrawLatch = true; // Kalibrier-Moment fuer calm-Repaint
     if (!force && performance.now() - this.lastNotifyAt < 250) return;
     this.lastNotifyAt = performance.now();
     const snap = this.getSnapshot();
@@ -1282,11 +2017,132 @@ export class JamEngine {
     this.st.noticeBorn = this.st.nowMs;
   }
 
+  private modulePriceViews(): Record<ModuleId, number> {
+    const st = this.st;
+    const out = {} as Record<ModuleId, number>;
+    for (const id of Object.keys(modules.catalog) as ModuleId[]) {
+      out[id] = scaledCost(st.lightDay, 'moduleBuild', modulePrice(id, st.stations.dockedCounts.get(id) ?? 0));
+    }
+    return out;
+  }
+
   // -------------------------------------------------------------- Render -----
+
+  /** Einmalige Container-Erzeugung; syncRs() aktualisiert ihn allokarmerfrei. */
+  private initRenderState(): void {
+    const st = this.st;
+    this.rs = {
+      nowMs: st.nowMs,
+      stars: st.stars,
+      drones: st.drones,
+      motes: st.motes,
+      beams: st.beams,
+      shocks: st.shocks,
+      pool: st.pool,
+      rotDeg: st.rotDeg,
+      squashT: st.squashT,
+      shakeMag: st.shakeMag,
+      ignitionStage: st.ignitionStage,
+      upgrades: st.upgrades,
+      focus: st.focus,
+      focusElapsedMs: st.focusElapsedMs,
+      hover: st.hover,
+      meditating: st.meditating,
+      sense: st.sense,
+      onboardingBeat: st.onboardingBeat,
+      overdriveUntilMs: st.overdriveUntilMs,
+      comboStep: st.comboStep,
+      lastCompletionMs: st.lastCompletionMs,
+      debugVisible: st.debugVisible,
+      fps: st.fps,
+      view: st.view,
+      chunks: st.debris.chunks,
+      debrisStats: st.debris.stats,
+      modulesInstalled: st.stations.installed,
+      quest: st.quest,
+      expedition: st.expeditions,
+      coupons: st.forgeBook.coupons,
+      plaques: st.foundingPlaques,
+      lightDayActive: st.lightDay.active,
+      sessionLevel: 0,
+      tasksDoneCount: st.tasksDoneCount,
+      selectedChunkId: st.selectedChunkId,
+      collectFx: st.collectSig,
+    };
+    this.syncRs();
+  }
+
+  /** Property-Schreibungen only — kein Objekt/Array wird je neu angelegt. */
+  private syncRs(): void {
+    const st = this.st;
+    const rs = this.rs;
+    rs.nowMs = st.nowMs;
+    rs.stars = st.stars;
+    rs.drones = st.drones;
+    rs.motes = st.motes;
+    rs.beams = st.beams;
+    rs.shocks = st.shocks;
+    rs.pool = st.pool;
+    rs.rotDeg = st.rotDeg;
+    rs.squashT = st.squashT;
+    rs.shakeMag = st.shakeMag;
+    rs.ignitionStage = st.ignitionStage;
+    rs.upgrades = st.upgrades;
+    rs.focus = st.focus;
+    rs.focusElapsedMs = st.focusElapsedMs;
+    rs.hover = st.hover;
+    rs.meditating = st.meditating;
+    rs.sense = st.sense;
+    rs.onboardingBeat = st.onboardingBeat;
+    rs.overdriveUntilMs = st.overdriveUntilMs;
+    rs.comboStep = st.comboStep;
+    rs.lastCompletionMs = st.lastCompletionMs;
+    rs.debugVisible = st.debugVisible;
+    rs.fps = st.fps;
+    rs.view = st.view;
+    rs.chunks = st.debris.chunks;
+    rs.debrisStats = st.debris.stats;
+    rs.modulesInstalled = st.stations.installed;
+    rs.quest = st.quest;
+    rs.expedition = st.expeditions;
+    rs.coupons = st.forgeBook.coupons;
+    rs.plaques = st.foundingPlaques;
+    rs.lightDayActive = st.lightDay.active;
+    rs.sessionLevel = sessionIntensityLevel(st.guard);
+    rs.tasksDoneCount = st.tasksDoneCount;
+    rs.selectedChunkId = st.selectedChunkId;
+    rs.collectFx = st.collectSig;
+  }
+
+  /**
+   * Dirty-Flag-Zeichnung: in `calm` wird das Canvas NUR neu gezeichnet, wenn
+   * etwas Sachliches geschah (Latch) oder transiente FX sichtbar sind —
+   * reine Idle-Frames bleiben eingespart (Akku-Budget).
+   */
+  private shouldPaint(): boolean {
+    const st = this.st;
+    if (st.sense !== 'calm') return true;
+    if (st.redrawLatch) return true;
+    if (st.motes.length !== 0 || st.beams.length !== 0 || st.shocks.length !== 0 || st.ceremonies.length !== 0) return true;
+    // Flugzeuge in Bewegung muessen weiterspringen (sonst eingefrorene Sprites).
+    const dr = st.drones;
+    for (let i = 0; i < dr.length; i++) {
+      const dp = dr[i]?.phase;
+      if (dp === 'outbound' || dp === 'return' || dp === 'emerge') return true;
+    }
+    const ps = st.pool.particles;
+    for (let i = 0; i < ps.length; i++) if (ps[i].alive) return true;
+    const fl = st.pool.floats;
+    for (let i = 0; i < fl.length; i++) if (fl[i].alive) return true;
+    return false;
+  }
 
   private draw(): void {
     if (!this.ctx2d || !this.renderer) return;
-    this.renderer.render(this.ctx2d, this.st);
+    this.syncRs();
+    if (!this.shouldPaint()) return;
+    this.renderer.render(this.ctx2d, this.rs);
+    this.st.redrawLatch = false;
   }
 
   get mood(): MoodTier {
@@ -1305,6 +2161,21 @@ export class JamEngine {
   get queueTotal(): number {
     return totalQueued(this.st.queues);
   }
+}
+
+/** Rotierende, sachliche Mikro-Tat-Angebote (deterministische Folge). */
+const BLITZ_IDEAS: readonly string[] = [
+  'Fünf Sätze schreiben',
+  'Einen Anruf terminieren',
+  'Ordner ablegen',
+  'Zettel einscannen',
+  'Rückruf notieren',
+  'Fläche frei räumen',
+];
+
+/** JSON-naive Tiefe Kopie (Alle Iter-2-Zustaende sind JSON-nativ). */
+function deepJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 /** BuiltCeremony in eine Runtime-Zeremonie mit Startzeit giessen. */

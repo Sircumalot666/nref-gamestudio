@@ -5,9 +5,9 @@ import { cn } from './cn.ts';
 import type { Sense } from '../engine/simTypes.ts';
 
 const DOTS: Array<{ s: Sense; color: string; label: string }> = [
-  { s: 'calm', color: '#94A3B8', label: 'Ruhe' },
-  { s: 'balanced', color: '#38BDF8', label: 'Ausgeglichen' },
-  { s: 'vivid', color: '#F59E0B', label: 'Vivid' },
+  { s: 'calm', color: '#94A3B8', label: 'Ruhig' },
+  { s: 'balanced', color: '#38BDF8', label: 'Normal' },
+  { s: 'vivid', color: '#F59E0B', label: 'Lebhaft' },
 ];
 
 export function SenseBadge({
@@ -22,13 +22,14 @@ export function SenseBadge({
   onMuted: (m: boolean) => void;
 }) {
   return (
-    <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/10 bg-[#121826]/70 px-2.5 py-1.5 backdrop-blur-sm">
+    <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/10 bg-[#121826]/70 px-2.5 py-1.5 backdrop-blur-sm" role="group" aria-label="Ruhe-Level wählen">
+      <span className="sr-only">Ruhe-Level:</span>
       <div className="flex items-center gap-1.5">
         {DOTS.map((d) => (
           <button
             key={d.s}
             type="button"
-            aria-label={`Reiz-Modus ${d.label}`}
+            aria-label={`Ruhe-Level ${d.label}`}
             aria-pressed={sense === d.s}
             title={d.label}
             onClick={() => onSense(d.s)}

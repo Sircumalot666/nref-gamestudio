@@ -48,7 +48,7 @@ export function Veils({
               <Gift size={16} className="shrink-0 text-[#F59E0B]" aria-hidden />
               <div className="text-sm text-[#F1F5F9]">
                 Der Berg hat weitergearbeitet:{' '}
-                <strong className="text-[#F59E0B]">+{fmtNum(welcome.amount)}</strong> Photonen{' '}
+                <strong className="text-[#F59E0B]">+{fmtNum(welcome.amount)}</strong> Bauteile{' '}
                 <span className="text-xs text-[#94A3B8]">({welcome.gapMin} min)</span>
               </div>
               <button

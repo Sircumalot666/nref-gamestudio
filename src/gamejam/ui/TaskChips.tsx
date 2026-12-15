@@ -1,8 +1,10 @@
-// Kompakte Aufgaben-Chips: Auswahl, Fokus-Toggle, Abhaken (Zeremonie-Trigger),
-// Loeschen nur vor Abschluss. // @req NJ-NODEGRA
+// Kompakte Aufgaben-Chips: Auswahl, Fokus-Toggle, Abhaken (Einsammeln),
+// Loeschen nur vor Abschluss. Paket-C-Naht: Canvas-Auswahl hebt den Chip
+// sanft hervor (scrollIntoView), Chip-Hover beleuchtet das Orbitalstueck.
+// // @req NJ-NODEGRA · REQ-GJ-20
 
 import { Check, Pause, Play, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { JamTask } from '../engine/simTypes.ts';
 import { cn } from './cn.ts';
 
@@ -32,33 +34,64 @@ export function TaskChips({
   open,
   recent,
   focusId,
+  highlightId,
+  smooth,
   onSelect,
   onToggleFocus,
   onComplete,
   onDelete,
+  onHoverTask,
 }: {
   open: JamTask[];
   recent: JamTask[];
   focusId: string | null;
+  highlightId: string | null;
+  smooth: boolean;
   onSelect: (id: string) => void;
   onToggleFocus: (id: string) => void;
   onComplete: (id: string) => void;
   onDelete: (id: string) => void;
+  onHoverTask: (taskId: string | null) => void;
 }) {
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
+
+  // Canvas-Tap → zugehoeriger Chip rueckt sanft in den Blick (calm: sprungfrei).
+  useEffect(() => {
+    if (!highlightId) return;
+    const el = rowRefs.current.get(highlightId);
+    if (!el) return;
+    try {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' });
+    } catch {
+      /* aeltere Engines ohne Optionen */
+    }
+  }, [highlightId, smooth]);
+
   if (open.length === 0 && recent.length === 0) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-[4.75rem] flex justify-center px-4">
       <div className="pointer-events-auto flex max-w-[min(92vw,760px)] gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {open.map((t) => {
           const isActiveFocus = focusId === t.id;
+          const isHighlighted = highlightId === t.id;
           return (
             <div
               key={t.id}
+              ref={(el) => {
+                if (el) rowRefs.current.set(t.id, el);
+                else rowRefs.current.delete(t.id);
+              }}
+              onMouseEnter={() => onHoverTask(t.id)}
+              onMouseLeave={() => onHoverTask(null)}
+              onFocus={() => onHoverTask(t.id)}
+              onBlur={() => onHoverTask(null)}
               className={cn(
                 'flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs backdrop-blur transition-colors duration-200',
-                isActiveFocus
-                  ? 'border-[#38BDF8]/60 bg-[#122032]/85 text-[#F1F5F9]'
-                  : 'border-white/10 bg-[#121826]/80 text-[#CBD5E1] hover:border-white/25',
+                isHighlighted
+                  ? 'border-[#38BDF8]/80 bg-[#122032]/90 text-[#F1F5F9] shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
+                  : isActiveFocus
+                    ? 'border-[#38BDF8]/60 bg-[#122032]/85 text-[#F1F5F9]'
+                    : 'border-white/10 bg-[#121826]/80 text-[#CBD5E1] hover:border-white/25',
               )}
             >
               <button
@@ -75,7 +108,7 @@ export function TaskChips({
               >
                 {isActiveFocus ? <Pause size={13} /> : <Play size={13} />}
               </IconBtn>
-              <IconBtn onClick={() => onComplete(t.id)} label="Abschließen — Stern zünden">
+              <IconBtn onClick={() => onComplete(t.id)} label="Erledigt — einsammeln">
                 <Check size={13} />
               </IconBtn>
               <IconBtn onClick={() => onDelete(t.id)} label="Aufgabe löschen">

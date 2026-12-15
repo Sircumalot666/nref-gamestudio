@@ -4,6 +4,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ANCHOR_CORE } from '../config/jamParameters.ts';
 import { JamEngine } from '../engine/JamEngine.ts';
+import {
+  selectChunks,
+  selectCoupons,
+  selectCrew,
+  selectExpedition,
+  selectLightDayActive,
+  selectModules,
+  selectQuest,
+  selectSessionIntensityLevel,
+} from '../state/useJamSnapshot.ts';
 import type { StorageLike } from '../persistence/saveAdapter.ts';
 
 class MemStorage implements StorageLike {
@@ -167,6 +177,44 @@ describe('JamEngine — Integration', () => {
     eng.deleteTask(id);
     expect(eng.getSnapshot().tasksOpen.length).toBe(0);
     expect(eng.getSnapshot().starsLit).toBe(1);
+    eng.destroy();
+  });
+
+  it('Iteration 2: gleiche Skripte erzeugen identische Ereignisfolgen (Determinismus)', () => {
+    const runScripted = (): { kinds: string[]; parts: number; orderId: string | null } => {
+      const mem = new MemStorage();
+      const eng = makeEngine(clock, mem);
+      eng.drainEvents(); // Boot-Rauschen abgreifen
+      eng.tapAt(ANCHOR_CORE.x, ANCHOR_CORE.y);
+      const id = eng.addTask('Bauplan ordnen') as string;
+      eng.completeTask(id);
+      eng.advance(1000);
+      const snap = eng.getSnapshot();
+      const kinds = eng.drainEvents().map((e) => e.kind);
+      const out = { kinds, parts: snap.parts, orderId: snap.currentOrder?.id ?? null };
+      eng.destroy();
+      return out;
+    };
+    const a = runScripted();
+    const b = runScripted();
+    expect(a.kinds).toEqual(b.kinds);
+    expect(a.parts).toBe(b.parts);
+    expect(a.orderId).toBe(b.orderId);
+    expect(a.parts).toBeGreaterThan(0); // Spiegelkonto lebt mit
+  });
+
+  it('Iteration 2: Snapshot-traegt alle semantischen Sichten fuer Paket B/C', () => {
+    const eng = makeEngine(clock, storage);
+    const snap = eng.getSnapshot();
+    expect(Array.isArray(selectChunks(snap))).toBe(true);
+    expect(selectQuest(snap).steps).toEqual([]);
+    expect(selectModules(snap).prices.werkstatt).toBeGreaterThan(0);
+    expect(Array.isArray(selectCrew(snap))).toBe(true);
+    expect(selectExpedition(snap).gallery).toEqual([]);
+    expect(selectCoupons(snap)).toEqual([]);
+    expect(selectLightDayActive(snap)).toBe(false);
+    expect(selectSessionIntensityLevel(snap)).toBe(0);
+    expect(typeof snap.parts).toBe('number');
     eng.destroy();
   });
 });

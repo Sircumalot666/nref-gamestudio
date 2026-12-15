@@ -1,0 +1,37 @@
+// Bindende SensoryContext-Matrix (B8) als Test verankert: Eine Quelle, drei
+// Profile, keine Ausnahmen ausserhalb des Gates. // @req REQ-GJ-23..29
+
+import { describe, expect, it } from 'vitest';
+import { senseGate } from '../engine/render/senseGate.ts';
+
+describe('senseGate — zentrale Reiz-Matrix', () => {
+  it('calm ist vollkommen statisch und salienzfrei', () => {
+    const g = senseGate('calm');
+    expect(g.motion).toBe(false);
+    expect(g.ambient).toBe(0);
+    expect(g.particles).toBe(0);
+    expect(g.salience).toBe(false);
+    expect(g.floatStyle).toBe('static');
+    expect(g.transitionMs).toBe(0);
+  });
+
+  it('balanced bewegt sanft mit wenigen Partikeln (0.25 s Uebergang)', () => {
+    const g = senseGate('balanced');
+    expect(g.motion).toBe(true);
+    expect(g.ambient).toBeGreaterThan(0);
+    expect(g.ambient).toBeLessThan(1);
+    expect(g.particles).toBe(1);
+    expect(g.salience).toBe(true);
+    expect(g.transitionMs).toBe(250);
+    expect(g.floatStyle).toBe('rise');
+  });
+
+  it('vivid faehrt volle Ketten mit Bernsteinsalienz', () => {
+    const g = senseGate('vivid');
+    expect(g.motion).toBe(true);
+    expect(g.ambient).toBe(1);
+    expect(g.particles).toBe(2);
+    expect(g.salience).toBe(true);
+    expect(g.floatStyle).toBe('bounce');
+  });
+});

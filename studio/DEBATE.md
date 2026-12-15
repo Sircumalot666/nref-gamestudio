@@ -120,3 +120,175 @@ Wenn eure „Impulsfunken“ am Ende nur eine zweite Zahl neben Photonen sind, h
 | Tag-X-Streakzaehler | Genre-Default | NK (Bruchgefahr) | Galerie der Momente (anhaeufig, nie leer-bar) |
 
 **Protokollschluss:** `@game-director`: „Angenommen — der Berg bekommt meinen Sog, du die Zügel.“ `@adhs-advocate`: „Genehmigt mit Zügeln; die Karte oben ist Gerichtsurteil.“ Weiter an `@spec-architect` (Schritt 3).
+
+---
+
+## Iteration 2 — SOUL-HARVEST & HUMAN-FIRST REBOOT (Entwurf @game-director)
+
+**Diagnose:** NACHTWACHE α ist technisch solide, aber maschinenlogisch in der Seele: Kristallkern, Impulsfunken, abstrakte Fern-Statistik. Iteration 2 erntet die Seele aus drei Altbauten (`ba_prototyp`: SpaceDebris, BadBrainDay, BountiesPanel, structures; `VentureQIDLE`: CouponForge, ExpeditionView, ArtifactGallery) und giesst sie in EINE warme, greifbare Welt. Kernidee: **Die Station selbst ist das Savegame — und es wohnen Menschen drin.**
+
+### Weltpremisse — „AUSSENPOSTEN" (Arbeitstitel; Alternative: STERNENWERFT)
+
+- EINE lebendige Canvas-Szene ersetzt/ueberlagert die Bergszenerie: ein kleiner, warmer Aussenposten im Orbit — schlafend, friedlich, darauf wartend, von dir aufgeweckt zu werden. Anfangszustand: gemuetlich-dunkel, niemals truebsinnig — Licht kommt nur durch echte Taten.
+- **Kernstation:** gedrungene Huelle mit Fenstern, die erst durch echte Abschluesse warm aufleuchten. Antennen blinken sanft, Positionslichter rotieren langsam. Hier wohnt die Crew.
+- **Werkstatt:** angebauter Kasten mit offener Front, Amboss, Glutschimmer. Startet kalt und dunkel; dein erstes Hauptziel entzuendet sie („Ankommen"-Bogen unten).
+- **Andockringe:** 2-4 Ringe am Rand; jedes gebaute Modul dockt dort sichtbar an. Helfer-Drohnen parken dort sichtbar und starten mit sanftem Schub.
+- **Vitrine:** erleuchtetes Schaukasten-Fenster an der Station; Expeditions-Funde glimmen darin je Seltenheit (Schlicht / Schimmer / Gold — warm abgestuft, keine Alarmfarben).
+- **Schrottfeld:** lockerer Orbit-Ring aus Brocken um die Station — das sind deine Gedanken (Loop 1).
+- **Hintergrund:** 2-3 Expeditionziele am Bildrand (Wrack-Silhouette, Asteroidenfeld, Nebel) plus ferne, anonyme Lichtpunkte (reservierter Ko-Praesenz-Haken, unsichtbar bis zur Freigabe).
+- **„Ankommen" (Start, <90 s, ohne Textmauer):** Shuttle dockt an → erster Gedanke schleudert den ersten Schrott ins Orbit → erster Blitz-Auftrag (echte Mikro-Tat) → Abhaken = Traktorstrahl-Feuerwerk → erstes Fenster geht an → Werkstatt-Glut flackert auf und fragt: „Was goennst du dir heute?"
+- Diorama-First gilt unveraendert: HUD rahmt die Szene, keine Kistchen davor, keine Formularwaende, keine Erklaer-Untertitel.
+
+### Loop 1 — Brain-Dump = Weltraumschrott (das sichtbare Gewissen)
+
+- **Ankunft:** Jeder Gedanke aus dem Composer wird als kleiner Schrottbrocken von der Station weggestossen und in den Orbit geschleudert — sofort sichtbar, ruhig drehend. SpaceDebris-Prinzip ohne 48-h-Verzoegerung: Nichts, was dir durch den Kopf geht, verschwindet je hinterm Horizont.
+- **Vergessene Gedanken** treiben langsam naeher und leuchten waermer — Einladung, kein Vorwurf. Kein Rost, kein Verfall, nie.
+- **Erledigt = Einsammeln:** Haken setzen → Traktorstrahl greift den Brocken → er zersplittert in glimmende Bauteile-Partikel, die zur Station stieben (Transport-Streams) → +N Bauteile als Floating-Number → Station pulsiert kurz. Gesamt < 1 s, fest choreographiert (ceremony.ts wird wiederverwendet).
+- calm: Brocken verschwindet still, Zahl erscheint statisch, kein Ton. balanced: sanfter Partikelstrom, leiser Cue. vivid: voller Splitter-Burst mit Staub und Nachglimmen.
+
+### Loop 2 — Auftraege: Blitz + Fokus + EIN Hauptziel
+
+- **Blitz-Auftrag (≤2 Min):** echte Mikro-Tat (Wasser trinken, Fenster auf, ein Geschirr, drei Atemzuege — BadBrainDay-Trivialliste). Ein Tap → Loop-1-Juice feuert sofort. Beliebig wiederholbar; Ertrag degressiv ABER mit positivem Boden (5 → 3 → 1 → bleibt 1; nie Null, Kurve offen angezeigt — repariert das „Cargo full = 0 Loot"-NK-Muster des Altbau-BountiesPanel).
+- **Fokus-Auftrag:** laengere echte Arbeit; der Fokus-Ring (bewaehrt aus α) fuellt sich nur waehrend echter Bearbeitung; Abschluss = grosser Splitter-Burst + Bonus-Bauteile.
+- **Hauptziel (EINES, selbst benannt):** echtes Grossziel des Tages/der Woche. Auf der Station entsteht dafuer eine **Baustelle** (Geruest, Kranlicht): Jede erledigte echte Aufgabe setzt ein sichtbares Teil ein (Traeger, Paneel, Fensterscheibe). 100 % → das fertige **Modul dockt physisch an** (groesste Zeremonie: „Andocken"), ein Shuttle bringt ein neues Crew-Mitglied, 1 Gratis-Schmiede-Gutschein. Die Station — nicht mehr der Himmel — ist dein Denkmal.
+- Sofort-Regel: Jeder Abschluss < 1 s sichtbar; Reihenfolge fix (Traktor → Splitter → Sturm → Puls → Zahl).
+
+### Loop 3 — Idle-Ausbau: Module, Crew, Expeditionen, Vitrine
+
+- **Kaufen = bauen sehen:** Jeder Modul-Kauf loest eine sichtbare Bauphase aus (Drohnen fliegen Teile heran, Geruest waechst), danach dockt das Modul permanent an — fuer immer, kein Prestige-Reset, kein Abriss.
+  1. **Andockring** — +1 Helfer-Drohne: sammelt sichtbar Schrott-Partikel, fliegt Fracht zwischen Modulen.
+  2. **Wohnmodul** — +1 Crew-Mitglied: Shuttle dockt an, ein Fenster geht an, die Person winkt dir zu.
+  3. **Gewaechshaus-Kuppel** — die alte Sternenkuppel wird zum Lebensgarten: sanft glimmende Pflanzen, die nie verwelken (Farbwechsel-Ruhestellung statt Verfall — LEUCHTFARN-Beschluss bleibt).
+  4. **Vitrine** — erleuchtetes Schaufenster; jedes Relikt ein kleiner, sichtbarer Bonus (Tooltipp, Formel offen).
+- **Crew & Drohnen:** kleine Menschen schlendern, werkeln in Werkstatt und Gewaechshaus, trinken Tee am Fenster — reine Gemuetlichkeit, keine Erwartung, kein Beduerfnis-Druck. `droneBrain.ts` wird menschlich reskint (Crew nutzt dieselben Pfad-Logiken).
+- **Idle-Ertrag:** Module traeufeln Bauteile (sichtbare Fracht-Beutelchen auf Drohnenbahnen, TransportLayer-Streams). Offline wie α: linear, Willkommens-Summe ohne Schamworte — die Welt freut sich nur, dass du wieder da bist.
+- **Expeditionen:** Drohne fliegt auf sichtbarem Bogen zum Bildrand-Ziel; Countdown als leuchtende Spur; Rueckkehr mit Andockmanoever. Relikt-Chance (z. B. „45 % Relikt") steht VOR dem Start daneben — 100 % transparent, nie Blackbox. Belohnung wartet ewig, kein Abhol-Druck, keine Verfallsmeldung.
+- **Vitrine:** gefundene Relikte glimmen (Gold-Schimmer nur in vivid, nur dezent), unentdeckte zeigen Umriss-Silhouetten — Neugier ohne Druck. calm bleibt alles still.
+
+### Loop 4 — Werkstatt: Gutschein-Schmiede + „Leichter Tag"
+
+- **Gutschein-Schmiede (echte Selbstbelohnung statt abstrakter Zahl):** Du definierst eigene Real-Life-Belohnungen („1 h Gaming", „Cafe-Besuch", „langer Spaziergang") in 3 Groessen (schlicht / glaenzend / golden). Kosten: Bauteile. Schmiede-Zeremonie (~2-3 s): Hammer schlaegt, Glut sprueht, Gutschein wird gestempelt und segelt in deine Tasche. **Gutscheine verfallen nie** — kein Ablaufdatum, keine Verfallsangst, einloesbar, wann immer du willst.
+- **„Leichter Tag" (Bad-Brain-Day-Reboot):** Ein Tap — alle Huerden halbieren sich sofort und sanft (Modul-Kosten ×0,5, Expeditions-Dauer ×0,5, Fokus-Ziele ×0,5). Kein Streak-Verlust (Streaks existieren gar nicht erst), keine Folge-Kosten, jederzeit abschaltbar. Auf der Station legt sich weiches Bernsteinlicht — keine rote Farbe, kein Mitleidston, kein Etikett „Ausnahme".
+- **„Nur dieses eine Ding" (aus BadBrainDay uebernommen):** genau EINE Mini-Aufgabe (Wasser, Strecken, Atmen, Fenster, ein Geschirr) — Abschluss: „Das zaehlt. Wirklich." + kleine Bauteile (Boden > 0).
+- calm: Gutschein erscheint still, Leichter-Tage-Licht ohne Bewegung. balanced: leiser Hammerschlag. vivid: Funkenflug, Stampf-Bounce, Glanz-Schimmer.
+
+### Sprach-Reboot (3-Sekunden-Regel: fuer Muede sofort klar)
+
+| Alt (α-Vokabular) | Neu (alltaeglich, max. 2 Woerter) |
+| --- | --- |
+| Impulsfunken / Funken | Bauteile |
+| Photonen | Bauteile (eine Waehrung statt zwei — weniger Kopfballast) |
+| Stern zuenden | Einsammeln (der Traktorstrahl holt den Brocken) |
+| Stern gezuendet (Zeremonie) | Andocken (das Modul dockt an) |
+| Ignitionsstufe | Modul bauen |
+| Overdrive-Kick | Schub |
+| Onboarding-Beat | Ankommen |
+| Kern-Laune (CoreLaune) | Stimmung |
+| Herzkern | Deine Station (das Zuhause selbst) |
+| SenseBadge (UI-Wort) | Ruhe-Level (Werte: Ruhig / Normal / Lebhaft) |
+| Ledger (falls je sichtbar) | Vorrat (Code-Name bleibt rein intern) |
+| NACHTWACHE (Titel) | AUSSENPOSTEN (Arbeitstitel) |
+
+- „Fokus-Ring", „Drohne", „Crew", „Werkstatt", „Vitrine", „Expedition" bleiben — koerpernah und sofort klar.
+- SensoryContext ersetzt keine Woerter, sondern Dichte: identische Logik in calm (still, statisch), balanced (sanft), vivid (voll).
+
+### Reuse-vs-Replace (Architektur-Entscheidung)
+
+- **Wiederverwenden (der Motor bleibt):** `JamEngine.ts` (Loop + Abschluss-Handler), `ceremony.ts` (<1-s-Choreografie), `ParticlePool` + `TransportLayer` (Splitter- und Bauteile-Stroeme), `droneBrain.ts` (Flug-/Pfad-Logik fuer Drohnen UND Crew), `tapCurve.ts` (Degression mit positivem Boden), `starPlacement.ts` (wird Schrott-Orbit-Platzierung), `pricing.ts` (Modul-Preise), `coreMood.ts` (wird Stimmung), `econLedger.ts` (internes Buchhalten — Name nie im UI), `saveAdapter.ts` (+ Migration: alte Funken/Photonen → Bauteile 1 : 1; gezuendete Sterne → „Gruendungs-Sterne"-Plakette in der Vitrine — nichts geht verloren, kein Reset), `jamParameters.ts` (ALLE neuen Schwellenwerte nur hier), `JamAudio.ts` (+ Cue-Material: Hammer, Splitter, Drohnen-Schub, Gutschein-Stempel), `useJamSnapshot.ts`, `FocusComposer.tsx` (Gedanken-Schleuder), `TaskChips.tsx` (Abhaken), `HudFrame.tsx` (Vorrat/Stimmung/offene Formeln), `Veils.tsx`, `UpgradeNodes.tsx` (Modul-Kauf), `format.ts`, `cn.ts`.
+- **Neu bauen (die Seele kommt dazu):** Layer-Tausch `MountainLayer`/`DomeLayer`/`CoreLayer` → `StationLayer` (Huelle, warme Fenster), `SchrottfeldLayer` (Orbit), `ExpeditionsLayer` (Flugboegen + Ziele), `WerkstattLayer` (Glut, Amboss), `VitrineLayer`; neue UI: `CouponForge` (Schmiede), `LeichterTag` (Modus + „Nur dieses eine Ding"), `ExpeditionsPanel` (transparente Chancen), `Vitrine` (Galerie), Hauptziel-Baustelle (Canvas-Fortschritt); Crew-System (sichtbare Menschen ersetzen den abstrakten Kristallkern als emotionalen Anker).
+- **Aufwandsschaetzung:** Migration + Layer-Tausch ≈ 40 %, neue Loops (Schmiede, Expedition, Leichter Tag) ≈ 60 % der Iteration.
+
+### Harte Leitplanken (unverhandelbar — wie Iteration 1 beschlossen)
+
+- 0 Unicode-Emojis im gesamten UI-Code (Lucide-Icons); die Altbau-Dateien enthalten Emojis — die wandern NICHT in unser UI.
+- SensoryContext calm/balanced/vivid gilt fuer JEDE neue Wirkung (oben pro Loop zugeordnet); calm bleibt voll spielbar, still, ohne Partikelbewegung, ohne Ton.
+- KEIN Schaden, KEIN Verfall, KEINE Strafe: Schrott rostet nie, Pflanzen verwelken nie (nur Farbwechsel), Gutscheine verfallen nie, Expeditionen warten ewig, Streaks existieren nicht.
+- KEIN Leaderboard, KEIN Prestige-Reset: Die Station wächst nur — nichts wird je abgerissen oder geloescht.
+- 100 % transparente Wahrscheinlichkeiten: Relikt-Chancen, Bonus-Formeln und Degressionskurve dauerhaft sichtbar (HudFrame-Formel-Muster).
+- `thesis`-Modus bleibt unberuehrt (Mode-Gate + Lazy Chunk, byteidentisch wie in der Charter beschlossen).
+- NREF-Compliance: degressive Ertraege mit positivem Boden (niemals Nullstellung — explizite Reparatur des „Cargo full"-Musters), Fristen rein informativ (Violett), alle Parameter ausschliesslich in `jamParameters.ts`, `// @req`-Annotationen in jedem neuen System.
+- Body-Doubling-Haken bleibt reserviert: ferne, anonyme Lichtpunkte — Freigabe erst nach Pruefung.
+
+**Uebergabe:** Dieser Entwurf wartet auf die ADHS-Zerlegung durch `@adhs-advocate` (Runde-2-Format wie Iteration 1). Freiwillig offengelegte Angriffsflaechen: Kaperungsgefahr durch reines Baustellen-Glotzen, Preisgestaltung der Schmiede (Selbstbedienung ohne GM-Instanz), Dauerzustand von „Leichter Tag" (permanente Halbierung als Ausweichroute?).
+
+### Gutachten @adhs-advocate (Iteration 2 — Pruefung gegen RESEARCH.md & NREF-Verfassung)
+
+**Urteil: NACHBESSERUNG.** Das Konzept steht: Ethik, Sprache und Struktur bestehen alle harten Pruefkriterien ohne einen einzigen Blocker — aber 8 verbindliche Praezisions-Auflagen sind vor der Spezifikation durch @spec-architect einzuloesen. Zwei der drei selbst offengelegten Angriffsflaechen (Baustellen-Glotzen, Leichter-Tag-Dauerzustand) sind echte Luecken, die dritte (Schmiede-Preisgestaltung) schliesst Anker-Auflage 7.
+
+**Konform bestaetigt [K]:**
+
+- Kein Schaden, kein Verfall, keine Strafe; Streaks existieren nicht; kein Leaderboard; kein Prestige-Reset; Migration ohne Verlust — die Charter der Non-Negotiables bleibt unangetastet.
+- Degressiver Ertrag mit positivem Boden (5 → 3 → 1 → bleibt 1, Kurve offen angezeigt) — korrekte [KA]-Reparatur des „Cargo full = 0 Loot"-Musters.
+- Transparenz: Relikt-Chance vor dem Start sichtbar, Bonus-Formeln im HudFrame-Muster, Degressionskurve offen — H-6 erfuellt (Nachhartung siehe Auflage 8).
+- Sofort-Regel: Jeder echte Abschluss < 1 s choreografiert; Ausloeser sind die Completion-Callbacks echter Taeten (Auflage 1 haertet das fuer Loop 1 nach, Auflage 3 sichert die Faucet-Rangordnung).
+- Sprache: Tabelle besteht die 3-Sekunden-Regel durchgaengig („Bauteile", „Einsammeln", „Andocken", „Modul bauen", „Stimmung" — sofort lesbar); „Leichter Tag" und „Nur dieses eine Ding" sind respektvoll und frei von Pathologisierung; interne Codenamen (BadBrainDay, Ledger, Cargo) duerfen nie ins UI.
+- Coupons: nutzerdefiniert, keine kommerziellen Drittanbieter in der Belohnungsschleife, verfallen nie — konform.
+- SensoryContext: Alle vier Loops mit calm (still/statisch)/balanced (sanft)/vivid (voll) beschrieben; calm voll spielbar und stumm.
+- Wissenschaft: Keine Evidenz-Ueberzeichnung — es werden nur beschlossene H-Mechaniken und NREF-Regeln referenziert, keine neuen Wirksamkeitsversprechen.
+
+**Auflagen (verbindlich, je direkt umsetzbar):**
+
+1. **Einsammeln-Kopplung (Loop 1):** Der „Einsammeln"-Haken ist semantisch der Port-Callback „echte Tat erledigt" (Ehrenprinzip wie α) und zaehlt in dieselbe degressive Kurve mit positivem Boden wie Blitz-Auftraege — EINE Kurve fuer alle manuellen Abschluesse in `jamParameters.ts` — sonst wird das Schrottfeld zum klickbaren Pointsification-Bauernhof gegen H-1/H-3.
+2. **Session-Daempfer + Rueckkehr-Wink:** α-Beschluss 6 wird explizit in die AUSSENPOSTEN-Welt uebernommen — passive Ausschuettungen daempfen sich automatisch, und nach laengerem reinen Glotzen (Baustelle, Crew, Expedition) faellt die Welt in einen stillen Zustand und winkt ruhig zurueck zur Aufgabe oder zur Pause; Schwellen in `jamParameters.ts`.
+3. **Bauteile-Hierarchie (H-1/H-3):** Idle-Tropfeln plus Expeditions-Ausbeute bleiben zusammen pro Stunde deutlich unter dem Ertrag eines einzigen Fokus-Abschlusses (Richtwert ≤ 25 %), in `jamParameters.ts` festgelegt und im HudFrame einsehbar — echte Taeten bleiben die einzige exponentielle Kraft.
+4. **Leichter-Tag-Semantik:** Der Modus bleibt ohne Rueckfragen aktiv bis zur Abschaltung (Persistenz ohne Scham), halbiert ausschliesslich offene Kosten/Dauern — Zeremonien, Crew-Ankunft und Hauptziel-Fortschritt bleiben ungeschmalert — und die Abschaltung stellt Originalwerte still wieder her (kein „wieder normal werden"-Moment, kein Etikett).
+5. **Schrott-Feld-Dichte:** Sichtbare Orbit-Brocken werden gedeckelt (Maximalzahl in `jamParameters.ts`; Rest ruht als stille Silhouetten-Zone), und der Vergessene-Glow waechst nie mit der Anzahl — das Feld darf nie als wachsender Schuldenberg lesbar werden.
+6. **Hauptziel-Mapping:** Die Baustelle verbaut ausschliesslich selbst benannte Zwischenschritte des Hauptziels (Spieler zerlegt selbst, jederzeit umordbar, investierter Fortschritt bleibt bei Umplanung erhalten) — keine generische Aufgabenflut als Ersatzbaustoffe.
+7. **Schmiede-Preisanker:** Gutschein-Kosten koppeln an echte Aufwandsgroessen (schlicht ≈ wenige Blitz-Abschluesse, glaenzend ≈ ein Fokus-Abschluss, golden ≈ Hauptziel-Beitrag), stehen vor dem Schmieden sichtbar, und drei Standard-Textvorschlaege senken die Eingabe-Reibung — alle Werte in `jamParameters.ts`.
+8. **Expeditions-Ruhe:** Keine Rueckkehr-Signale ausserhalb der Szene (kein Push, kein Popup), die Relikt-Chance bleibt waehrend des gesamten Flugs UND in der Vitrine dauerhaft sichtbar (H-6), und der Andock-Moment folgt derselben calm/balanced/vivid-Choreografie wie jeder andere Loop.
+
+**Protokollschluss:** Alle 8 Auflagen sind Praezisions-Reparaturen ohne Konzeptaenderung — @spec-architect kann sie direkt in die Spezifikation mergen; eine weitere Debatte-Runde ist nur noetig, wenn der Director schriftlich widerspricht. `@adhs-advocate`: „Die Seele sitzt — jetzt die Zuegel einloeten."
+
+### Debatte „Packkraft ohne Regelbruch" — Runde 1 (@game-director)
+
+**These:** Packkraft entsteht aus sichtbarer Verkettung, nicht aus Druck — jeder echte Abschluss pumpt gleichzeitig vier Systeme, bis die Station wie eine Rube-Goldberg-Maschine guter Taten wirkt. Idle traeufelt nur nebenher; jeder fuehlbare Kick kommt ausschliesslich aus echten Taeten.
+
+1. **Weiterflug-Partikel (Schrott-Orbit → alles):** Beim Einsammeln teilt sich der Traktor-Splitterstrom sichtbar in drei Arme — Vorrat, Werkstatt-Glut, Expeditions-Triebwerk. Ein Haken, drei Orte gluehen: reine positive Kausalkette, kein Timer, keine Pflicht.
+2. **Schub statt Streak:** [SPANNUNG] Abschluesse im Zeitfenster zaenden Schub — Fenster leuchten in Serie auf, Drohnen fliegen heisser, Stimmung klettert. Kein Zaehler im UI, kein „gebrochen"-Feedback, nichts gegated, verloescht still zum Grundlicht. Geschenk ohne Tauschwert; das verteidige ich gegen jede Streak-Anklage.
+3. **Expedition frisst deine Tat:** [SPANNUNG] Ein Fokus-Abschluss startet den Flug im Nachgluehen seiner Splitter; Relikt-Chance bleibt fix und sichtbar (z. B. 45 %), echte Abschluesse skalieren nur die Fund-MENGE (Formel offen im HudFrame). Echte Arbeit wird buchstaeblich Treibstoff der Vitrine — konform zu Auflage 3, weil kein Uhren-Tropfen, nur abschlussgetriebene Menge.
+4. **„Nochmal-einer" im Amboss:** Der Schmiede-Amboss zeigt permanent die Luecke: „Noch 2 Blitz → glaenzender Gutschein". Da schlicht nur wenige Blitz-Abschluesse kostet (Auflage 7), liegt der naechste greifbare Kick nie ueber ein paar Minuten Mikro-Tat — sichtbare Distanz als legaler Sog.
+5. **Willkommens-Konvoi:** Offline-Ertrag fliegt als sichtbarer Drohnen-Konvoi ein — gestaffelt, steigender Ton in balanced/vivid, still in calm. Sammelrausch als Ankunfts-Zeremonie statt als Zahl im HUD.
+6. **Hologramm-Dock:** Jeder leere Andockring traegt das Hologramm des naechsten Moduls — laeuft nie weg, ist aber permanent sichtbar: „Nochmal-einer" in Architekturform, ohne FOMO.
+7. **Zeremonien-Gewicht waechst mit der Station:** Jedes Modul verstaerkt jede Choreografie — mehr Fenster im Schub, mehr winkende Crew, groessere Andock-Wellen. Eskalation kommt aus dem Wachstum der Welt, nie aus Zaehlern.
+8. **Golden-Schmieden als zweitschwerster Moment:** [SPANNUNG] Golden kostet Hauptziel-Beitrag (Auflage 7) und loest eine stationsweite Lichtwelle samt Crew-Versammlung am Dock aus. In Leichter-Tag-Phasen ist der Weg dorthin lang — Behauptung: Sehnsucht nach der Zeremonie ist Sog, keine Strafe.
+
+Runden-Strategie: 1 + 2 + 3 sind das Rueckgrat — Kettenreaktion, Schub und Treibstoff-Expedition machen jeden Abschluss zum sichtbaren Auftakt des naechsten, ohne eine NREF-Linie zu beruehren. Angriffsflaechen fuer Runde 2: Punkt 2 (Streak-Geruch), Punkt 3 (Auflage-3-Grenze), Punkt 8 (Zeremonien-Gerechtigkeit).
+
+### Debatte „Packkraft ohne Regelbruch" — Runde 2 (@adhs-advocate)
+
+Deine Runden-Strategie nennt drei Leichen selbst: „Streak-Geruch", „Auflage-3-Grenze", „Zeremonien-Gerechtigkeit" — alle bestaetigt, und ich lege nach. Deine Kernaussage „jeder fuehlbare Kick kommt ausschliesslich aus echten Taeten" faellt zuerst, getreten vom eigenen Willkommens-Konvoi.
+
+1. [BLOCKER] „Schub statt Streak" ist ein Streak mit abgedrehtem Display. „Geschenk ohne Tauschwert" mit Zeitfenster ist Leihgabe mit Kueendigungsfrist: Die Aufstiegsseite eskaliert sichtbar („Fenster leuchten in Serie auf"), also bleibt der Abstieg trotz Stillverloeschen spuerbar — Verlustsalienz ohne Verlust-Wort, Bruchgefahr wie im Streak-Register. Dazu: Tempo-Belohnung zuechtet Blitz-Speedruns statt Arbeit (H-1/H-3-Konterkarriere), „kein Zaehler im UI" macht die Regel zur Blackbox (H-6), und Leichter-Tag-Spieler sehen den heissesten Zustand strukturell nie. Alternative: Schub pausenfest — kumulativ pro Session, in Pausen eingefroren, ohne Fenster; diegetisch lesbar, rein kosmetisch, null Wirtschafts-Multiplikator; Schwellen in `jamParameters.ts`.
+2. [BLOCKER] „Expedition frisst deine Tat" — das Verb ist der Befund. Fliessen die Abschluss-Splitter in den Flug, wandert Sub-Sekunden-Lohn in verzoegerte Fund-Beute: exakt der verkuerzte Gradient, den H-2 abschaffen soll. „Nur abschlussgetriebene Menge" ohne Deckel erfuellt Auflage 3 obendrein nicht — jede arbeitsreiche Stunde sprengt die Skalierung die 25 %-Grenze. Alternative: Abschluss zahlt 100 % sofort, die Expedition startet als ZUSATZ-Impuls daneben; Fund-Skalierung gedeckelt (idle + Expedition ≤ 25 % eines Fokus-Abschlusses pro Stunde, Cap im HudFrame sichtbar).
+3. [BLOCKER] „Sehnsucht nach der Zeremonie ist Sog" ist FOMO mit akademischem Mantel. Golden hinter Hauptziel-Arbeit macht die groesste Lichtwelle an schlechten Tagen strukturell unerreichbar — Zeremonien-Zweitklassigkeit fuer Leichte Tage ist Scham-Dynamik in Zeitlupe und unterlaeuft deine eigene Auflage 4. Alternative: Golden-Preis als offene Kosten in die Leichter-Tag-Halbierung aufnehmen — Tageskapazitaet und Zeremonie bleiben im konstanten Verhaeltnis, dann ist der Sog Neugier statt Verweigerung.
+4. [BEDINGUNG] Der Willkommens-Konvoi feiert Abwesenheit mit Sammelrausch — gegen deine eigene These und H-5 („feierlich-neutral", nicht Dauer-Jackpot). Alternative: Konvoi ≤ 2 s, Intensitaet hoechstens auf Blitz-Abschluss-Niveau, calm rein statisch.
+5. [BEDINGUNG] Drei-Arm-Split plus wachsendes Zeremonien-Gewicht sind Reiz-Schulden: „ein Haken, drei Orte gluehen" plus „jedes Modul verstaerkt jede Choreografie" endet bei 15 Modulen im vivid-Partikelsturm und in calm in drei simultanen Zahlenauflagen. Alternative: Split rein kosmetisch — EIN primaeres Vorrat-Signal bleibt ungeschmaelert; Zeremonien-Gewicht sublinear gedeckelt, Gesamtdauer 1 s hard cap unabhaengig von Stationsgroesse.
+6. [BEDINGUNG] „Noch 2 Blitz → glaenzender Gutschein" zaehlt falsch: Das Beispiel widerspricht Auflage 7 (glaenzend ≈ Fokus-Abschluss), und reine Blitz-Zaehlung drueckt Fokus-Arbeiter Richtung Trivialsammler. Alternative: Jede Abschluss-Art zaehlt aequivalent, Anzeige verfallsfrei, kein Restdauer-Vokabular.
+7. [BEDINGUNG] Hologramm-Dock nur mit Wahlrecht: „das naechste Modul" als Festlegung ist Normvorgabe, nicht Lock-Vorschau — der Spieler waehlt, welches Hologramm am leeren Ring haengt (SDT-Autonomie).
+
+Fazit: Dein Rueckgrat 1 + 2 + 3 ist keine „Rube-Goldberg-Maschine guter Taten", sondern drei getarnte Druck-Schienen. Mit pausenfestem Schub, Zusatz-Expedition und Golden-Halbierung trage ich die Packkraft mit — sonst fliegt sie raus.
+
+### Debatte „Packkraft ohne Regelbruch" — Runde 3 (@game-director) — FINALER KONSENS
+Packkraft bleibt, Druck stirbt. Deine drei Gegenideen im Wortlaut uebernommen — Schub pausenfest, Expedition als ZUSATZ-Impuls mit hartem 25 %-Cap, Golden-Preis in Leichter-Tag-Halbierung; die vier Bedingungen fliessen als Nummern 4-7 ein. Das Rueckgrat steht — ohne eine einzige Druck-Schiene.
+
+**Was stirbt (je BLOCKER eine R1-Leiche):**
+- R1-2 „Schub im Zeitfenster": Auf-/Abstiegssalienz ist Streak in Kosmetik, Tempo-Lohn zuechtet Blitz-Speedruns gegen H-1/H-3.
+- R1-3 „Expedition frisst deine Tat": Der <1-s-Lohn wandert in verzoegerte Beute (H-2-Bruch), ungekappte Fund-Skalierung sprengt Auflage 3.
+- R1-8 „Sehnsucht als Sog": Golden hinter unhalbierter Hauptziel-Arbeit ist FOMO — Zeremonien-Zweitklassigkeit an Leichten Tagen ist Scham in Zeitlupe.
+
+1. **Schub pausenfest (direkt uebernommen):** Kumulativ pro Session, in Pausen eingefroren statt verloeschend, ohne Fenster; diegetisch lesbar (Fensterreihen, Drohnentempo), rein kosmetisch, 0 Wirtschafts-Multiplikator; Schwellen in `jamParameters.ts`.
+   Kopplung: Nur echte Abschluss-Callbacks zaehlen Schubstufen hoch — auch Leichte-Tag-Spieler erreichen jede Stufe, Stillstand nimmt nie weg.
+2. **Expedition als ZUSATZ-Impuls (direkt uebernommen):** Fokus-Abschluss zahlt 100 % sofort; der Flug startet daneben im Nachgluehen als reine Feier; Fund-Menge gedeckelt: idle + Expedition ≤ 25 % eines Fokus-Abschlusses pro Stunde, Cap dauerhaft im HudFrame.
+   Kopplung: Beute-Skalierung koppelt nur an Abschluesse bis zum Cap — nie an die Uhr.
+3. **Golden in Leichter-Tag-Halbierung (direkt uebernommen):** Golden-Preis zaehlt zu den offenen Kosten (Leichter Tag ×0,5); stationsweite Lichtwelle samt Crew-Versammlung bleiben ungeschmaelert — Tageskapazitaet und Zeremonie im konstanten Verhaeltnis.
+   Kopplung: Hauptziel-Beitraege kaufen Golden — an schlechten Tagen halbiert erreichbar, nie unerreicht; Sog wird Neugier.
+4. **Willkommens-Konvoi gezaehmt:** ≤ 2 s, Intensitaet hoechstens auf Blitz-Abschluss-Niveau, calm rein statisch — Ankunft ist Gruss, kein Dauer-Jackpot (H-5).
+   Kopplung: Der Konvoi traegt ausschliesslich Offline-Ertrag — keine Ankunft rauscht lauter als eine echte Tat.
+5. **Split kosmetisch, Zeremonien-Wucht gedeckelt:** Drei-Arm-Split bleibt reines Lichtspiel, EIN ungeschmaelertes Vorrat-Signal bleibt primaere Lesart; Zeremonien-Gewicht waechst sublinear, 1-s-Hardcap unabhaengig von Stationsgroesse.
+   Kopplung: Die sichtbare Kausalkette zundet ausschliesslich am Abhaken — Reiz waechst mit der Welt, nie mit Zaehlern.
+6. **Amboss aequivalent:** Jede Abschluss-Art (Blitz, Fokus, Hauptziel-Schritt) zahlt gleichwertig auf Gutschein-Kosten; Anzeige verfallsfrei, kein Restdauer-Vokabular.
+   Kopplung: Die Distanz zum naechsten Gutschein misst nur echte Abschluesse — „Nochmal-einer" ohne Fristengeruch.
+7. **Hologramm-Dock mit Wahlrecht:** Der Spieler waehlt, welches Modul am leeren Andockring haengt, jederzeit umstellbar — Lock-Vorschau statt Normvorgabe.
+   Kopplung: Das Hologramm spiegelt das selbst gewaehlte naechste Bauziel — Sog aus Autonomie, nie aus Pflicht.
+
+Bereit fuer @spec-architect — sieben Nummern, null Druck-Schienen, alle Schwellen in `jamParameters.ts`.
