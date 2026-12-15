@@ -142,15 +142,19 @@ export function getModuleYieldPerMinute(level: number): number {
 }
 
 /**
- * @req REQ-BEL-05 — Deterministische Gesamt-Rate: perLevel * Summe aller Stufen.
+ * @req REQ-BEL-05 / REQ-BEL-07 — Deterministische Gesamt-Rate:
+ * perLevel * Summe aller Stufen PLUS dauerhafter Relikt-Mini-Bonus.
  * Stufe 0 traegt nichts bei; die Rate kann strukturell nur steigen (No-Decay).
  */
-export function getPassiveYieldPerMinute(levels: ObservatoryLevels): number {
+export function getPassiveYieldPerMinute(
+  levels: ObservatoryLevels,
+  relicBonusPerMinute = 0,
+): number {
   const sum = OBSERVATORY_MODULE_IDS.reduce(
     (acc, id) => acc + (levels[id] ?? 0),
     0,
   );
-  return getModuleYieldPerMinute(sum);
+  return getModuleYieldPerMinute(sum) + Math.max(0, relicBonusPerMinute);
 }
 
 /**

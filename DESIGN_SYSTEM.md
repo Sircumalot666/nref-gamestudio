@@ -17,3 +17,8 @@
 1. `calm` (Minimal): Keine Hintergrund-Animationen, 1 aktiver Fokus-Schritt sichtbar, reduzierte Kontraste, keine Sound-Cues.
 2. `balanced` (Standard): Sanfte Framer-Motion-Übergänge (`duration: 0.25`), dezente Fortschritts-Indikatoren, optionale subtile Audio-Cues.
 3. `vivid` (Hohe Salienz): Volle Partikel-/Belohnungs-Feedbacks bei Aufgabenabschluss, animierte Basis-Elemente, klare visuelle Anker.
+
+## Full-Mode Game-Feel & Anti-Dashboard-Regeln (nur `VITE_APP_MODE === 'full'`)
+- **Diorama-First:** Die lebendige Spielszene (`ObservatoryWorldCanvas`) steht optisch im Mittelpunkt — keine verschachtelten Formular-Boxen, keine Panel-in-Panel-Kästen davor. HUD-Flächen sind halbtransparent, minimal gerahmt und rahmen die Szene, statt sie zuzudecken.
+- **Keine Pflichtenheft-Prosa:** Im UI stehen keine Erklär-Untertitel, Konzept-Begründungen oder akademischen Spezifikations-Formulierungen. Klarheit entsteht durch visuelle Zustände, Symbole, Zahlen und direktes Feedback.
+- **Maximaler Juice bei minimaler Komplexität:** Jeder Abschluss und jede Auslösung ist haptisch spürbar — spürbarer Button-Bounce, Partikel-Impuls Richtung Szene/Reaktor, aufsteigende Floating-Numbers und ein passender Sound-Cue in `balanced`/`vivid`. In `calm` bleibt alles ruhig, still und ohne Partikel-Bewegung (Werte erscheinen statisch).

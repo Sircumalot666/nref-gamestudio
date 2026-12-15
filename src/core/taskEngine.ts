@@ -19,6 +19,7 @@ import {
   VARIABLE_BONUS_PROBABILITY,
   VARIABLE_BONUS_MULTIPLIER,
   DEBRIS_SALVAGE_BONUS,
+  WELCOME_YIELD_MINIMUM_ENERGY,
   clampNumeric,
   isValidSensoryMode,
   type BuildMode,
@@ -52,6 +53,13 @@ import {
   type ObservatoryLevels,
   type ObservatoryModuleId,
 } from './observatoryEngine.ts';
+import {
+  activateReactor,
+  getReactorView,
+  getRelicRateBonusPerMinute,
+  type ReactorActivationResult,
+  type ReactorView,
+} from './reactorEngine.ts';
 import {
   recordChronicle,
   serializeSave,
@@ -152,6 +160,10 @@ export interface TaskEngineState {
   // @req REQ-BEL-05 — Passiver Basis-Ertrag: angelaufener Betrag + letzter Settlement-Tick.
   baseYieldAccrued: number;
   baseYieldLastTickAt: number;
+  // @req REQ-BEL-06 — Energie-Kerne: Treibstoff des Reaktors, kein Verfall, keine Degression.
+  energyCores: number;
+  // @req REQ-BEL-07 — Dauerhaft gesammelte Diorama-Relikte (IDs aus reactorEngine).
+  relicCollection: string[];
   // @req REQ-SOZ-02 — permanenter Sternenatlas + kooperative Expedition.
   discoveredSectors: string[];
   expeditionPending: number;
@@ -239,6 +251,9 @@ export function createInitialState(buildMode: BuildMode = 'thesis'): TaskEngineS
     // rechnet nichts rueckwirkend an (kein Inflations-Sprung bei frischem Stand).
     baseYieldAccrued: 0,
     baseYieldLastTickAt: 0,
+    // @req REQ-BEL-06 / REQ-BEL-07 — Reaktor-Zustand (nur full sichtbar).
+    energyCores: 0,
+    relicCollection: [],
     // @req REQ-SOZ-02
     discoveredSectors: [],
     expeditionPending: 0,
@@ -493,7 +508,10 @@ export function upgradeObservatoryModule(
   if (!check.ok) return state;
   const settled = settleBaseYield(
     state.baseYieldAccrued,
-    getPassiveYieldPerMinute(state.observatoryLevels),
+    getPassiveYieldPerMinute(
+      state.observatoryLevels,
+      getRelicRateBonusPerMinute(state.relicCollection),
+    ),
     state.baseYieldLastTickAt,
     now,
   );
@@ -559,11 +577,15 @@ export interface BaseYieldView {
 }
 
 /**
- * @req REQ-BEL-05 — Sicht auf den passiven Ertrag OHNE Seiteneffekt (reine Projection).
+ * @req REQ-BEL-05 / REQ-BEL-07 — Sicht auf den passiven Ertrag OHNE Seiteneffekt
+ * (reine Projection). Die Rate enthaelt den dauerhaften Relikt-Mini-Bonus.
  * UI und Tests sehen identische Werte; das Settlement bleibt rein.
  */
 export function getBaseYieldView(state: TaskEngineState, now: number): BaseYieldView {
-  const rate = getPassiveYieldPerMinute(state.observatoryLevels);
+  const rate = getPassiveYieldPerMinute(
+    state.observatoryLevels,
+    getRelicRateBonusPerMinute(state.relicCollection),
+  );
   const settled = settleBaseYield(state.baseYieldAccrued, rate, state.baseYieldLastTickAt, now);
   const capForFraction = Math.max(settled.maxStore, 1);
   return {
@@ -588,7 +610,10 @@ export function collectBaseYield(
   state: TaskEngineState,
   now: number,
 ): { state: TaskEngineState; granted: number } {
-  const rate = getPassiveYieldPerMinute(state.observatoryLevels);
+  const rate = getPassiveYieldPerMinute(
+    state.observatoryLevels,
+    getRelicRateBonusPerMinute(state.relicCollection),
+  );
   const settled = settleBaseYield(state.baseYieldAccrued, rate, state.baseYieldLastTickAt, now);
   const granted = roundEnergy(settled.accrued);
   if (granted <= 0) {
@@ -612,6 +637,54 @@ export function collectBaseYield(
       ),
     },
     granted,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Reaktor-Ritual & Relikte (REQ-BEL-06 / REQ-BEL-07, full) + Willkommens-Bericht
+// ---------------------------------------------------------------------------
+
+/** @req REQ-BEL-06 — Reaktor-Sicht (Kerne, offene Chancen, Sammlung, Duplikat-Energie). */
+export function getReactorOverview(state: TaskEngineState): ReactorView {
+  return getReactorView(state);
+}
+
+/**
+ * @req REQ-BEL-06 — Reaktor ueber die Factory ausloesen: verbraucht exakt 1 Kern,
+ * liefert nie eine Niete (neues Relikt ODER Duplikat-Energie) und schlaegt bei
+ * 0 Kernen sauber fehl (Struktur bleibt unveraendert).
+ */
+export function triggerReactor(
+  state: TaskEngineState,
+  rng: () => number = Math.random,
+  now: number = Date.now(),
+): ReactorActivationResult {
+  return activateReactor(state, rng, now);
+}
+
+export interface WelcomeYieldSummary {
+  /** Aufgelaufener, abholbarer Ertrag bis `now`. */
+  amount: number;
+  /** Operator-Schwelle, ab der das Willkommens-Modal erscheint. */
+  threshold: number;
+  /** True, wenn der Bericht gezeigt werden soll (straffrei, keine Dringlichkeit). */
+  eligible: boolean;
+}
+
+/**
+ * @req REQ-ERF-05 — Willkommens-Bericht: rein lesende Zusammenfassung des
+ * aufgelaufenen passiven Ertrags; KEIN Mahn- oder Dringlichkeitscharakter.
+ */
+export function getWelcomeYieldSummary(
+  state: TaskEngineState,
+  now: number,
+): WelcomeYieldSummary {
+  const view = getBaseYieldView(state, now);
+  const amount = roundEnergy(view.accrued);
+  return {
+    amount,
+    threshold: WELCOME_YIELD_MINIMUM_ENERGY,
+    eligible: amount >= WELCOME_YIELD_MINIMUM_ENERGY,
   };
 }
 
@@ -816,13 +889,16 @@ export function completeActiveStep(
     mode: 'ready',
   };
   const rewarded = applyStepReward(advanced, { isSmallTask: true, rng: opts.rng, now: opts.now });
+  // @req REQ-BEL-06 — Mikro-Kick: Jeder Schritt vergibt exakt 1 physischen Energie-Kern
+  // (fix, ohne Degression, ohne Verfall — Treibstoff fuer das Reaktor-Ritual).
+  const cored: TaskEngineState = { ...rewarded, energyCores: rewarded.energyCores + 1 };
   // @req REQ-SOZ-02 — jeder Schritt erhoehrt das freiwillige Expeditions-Potential.
   // @req REQ-ERF-03 — Positiv-Chronik: Schritt-Abschluss verzeichnen.
   return {
-    ...rewarded,
-    expeditionPending: rewarded.expeditionPending + 1,
+    ...cored,
+    expeditionPending: cored.expeditionPending + 1,
     chronicle: recordChronicle(
-      rewarded.chronicle,
+      cored.chronicle,
       'step_completed',
       finishingStep ? finishingStep.title : 'Schritt',
       opts.now ?? Date.now(),
@@ -1095,6 +1171,8 @@ export interface TaskEngine {
   upgradeModule(moduleId: string): void;
   // @req REQ-BEL-05 (full) — passiven Basis-Ertrag einsammeln; Rueckgabe = Gutgeschriebenes.
   collectBaseYield(): number;
+  // @req REQ-BEL-06 (full) — Reaktor ausloesen; Ergebnis nie eine Niete.
+  activateReactor(): ReactorActivationResult;
   // @req REQ-ZIEL-01 (full) — eigenen Schritt an die aktive Route anhaengen.
   addStepToActiveGoal(title: string): void;
   // @req REQ-ERF-04 (full) — Debris-Fragment als Schrott verwerten.
@@ -1164,6 +1242,12 @@ export function createTaskEngine(
       commit(result.state);
       return result.granted;
     },
+    // @req REQ-BEL-06 (full) — Reaktor-Ritual: nur bei Erfolg committen.
+    activateReactor: () => {
+      const result = triggerReactor(state, rng, now());
+      if (result.ok) commit(result.state);
+      return result;
+    },
     // @req REQ-ZIEL-01 (full)
     addStepToActiveGoal: (title) => commit(addStepToActiveGoal(state, title)),
     // @req REQ-ERF-04 (full)
@@ -1206,3 +1290,11 @@ export type {
   ExpeditionMeter,
   ChronicleEntry,
 };
+export type {
+  ReactorActivationResult,
+  ReactorView,
+  RelicRarity,
+  DioramaRelicDef,
+  RarityChance,
+} from './reactorEngine.ts';
+export { DIORAMA_RELICS, DIORAMA_RELIC_IDS, getRelicDef } from './reactorEngine.ts';

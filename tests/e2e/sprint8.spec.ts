@@ -68,7 +68,7 @@ test('deck switcher swaps exactly one deck at a time', async ({ page }) => {
   await expect(page.getByTestId('atlas-panel')).toHaveCount(0);
 
   await openDeck(page, 'bridge');
-  await expect(page.getByText('Fokus-Anker')).toBeVisible();
+  await expect(page.getByTestId('mission-deck')).toBeVisible();
   await expect(page.getByTestId('chronicle-deck')).toHaveCount(0);
 });
 
@@ -144,6 +144,12 @@ test('passive yield accrues and collects additively', async ({ page }) => {
     baseYieldAccrued: 0,
     baseYieldLastTickAt: tick,
   });
+
+  // @req REQ-ERF-05 — Willkommens-Bericht erscheint; straffrei weglegen
+  // aendert am angelaufenen Ertrag nichts.
+  await expect(page.getByTestId('welcome-modal')).toBeVisible();
+  await page.getByTestId('welcome-later').click();
+  await expect(page.getByTestId('welcome-modal')).toHaveCount(0);
 
   await openDeck(page, 'base');
 

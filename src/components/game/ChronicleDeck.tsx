@@ -8,10 +8,11 @@
 import { useRef, useState } from 'react';
 import {
   ScrollText, Download, Upload, CircleCheck, Layers, Orbit, Zap, FileJson,
-  BatteryCharging, Recycle,
+  BatteryCharging, Recycle, Gem, PackageOpen,
 } from 'lucide-react';
 import { useSensory } from '../../context/SensoryContext.tsx';
 import type { ChronicleEntry } from '../../core/taskEngine.ts';
+import { RelicVitrine } from './RelicVitrine.tsx';
 
 const KIND_ICON = {
   step_completed: CircleCheck,
@@ -20,6 +21,8 @@ const KIND_ICON = {
   expedition_deposited: Zap,
   base_yield_collected: BatteryCharging,
   debris_salvaged: Recycle,
+  reactor_duplicate: PackageOpen,
+  relic_discovered: Gem,
 } as const;
 
 const KIND_COLOR = {
@@ -29,6 +32,8 @@ const KIND_COLOR = {
   expedition_deposited: 'text-[#FBBF24]',
   base_yield_collected: 'text-[#7DD3FC]',
   debris_salvaged: 'text-[#C4B5FD]',
+  reactor_duplicate: 'text-[#FBBF24]',
+  relic_discovered: 'text-[#F5B94B]',
 } as const;
 
 const IMPORT_ERRORS: Record<string, string> = {
@@ -71,6 +76,10 @@ export function ChronicleDeck() {
 
   return (
     <div className="space-y-6" data-testid="chronicle-deck">
+      {/* @req REQ-BEL-07 — Relikt-Vitrine: entdeckte Relikte leuchten,
+          unentdeckte bleiben dunkle Silhouetten. */}
+      <RelicVitrine />
+
       <div>
         <p className="flex items-center gap-2 text-[11px] tracking-[0.22em] text-[#94A3B8] uppercase">
           <ScrollText className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={2} />

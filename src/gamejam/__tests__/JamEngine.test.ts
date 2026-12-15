@@ -1,0 +1,172 @@
+// Integrations-Tests der JamEngine: Onboarding, Funken-Audit, Erhaltung,
+// Erschoepfung, Fokus-Restore und Offline-Zahlung.
+
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ANCHOR_CORE } from '../config/jamParameters.ts';
+import { JamEngine } from '../engine/JamEngine.ts';
+import type { StorageLike } from '../persistence/saveAdapter.ts';
+
+class MemStorage implements StorageLike {
+  private m = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.m.has(key) ? (this.m.get(key) as string) : null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.m.set(key, String(value));
+  }
+
+  removeItem(key: string): void {
+    this.m.delete(key);
+  }
+
+  dump(): string {
+    return this.m.get('gamejam.nachtwache.v1') ?? '';
+  }
+
+  load(json: string): void {
+    this.m.set('gamejam.nachtwache.v1', json);
+  }
+}
+
+function makeEngine(clock: { t: number }, storage?: MemStorage): JamEngine {
+  return new JamEngine({ storage: storage ?? new MemStorage(), now: () => clock.t });
+}
+
+describe('JamEngine — Integration', () => {
+  let clock: { t: number };
+  let storage: MemStorage;
+
+  beforeEach(() => {
+    clock = { t: 1_700_000_000_000 };
+    storage = new MemStorage();
+  });
+
+  it('Onboarding: erster Kern-Tap gruendet den Lehrstern und schreitet fort', () => {
+    const eng = makeEngine(clock);
+    expect(eng.getSnapshot().beat).toBe(1);
+    expect(eng.tapAt(ANCHOR_CORE.x, ANCHOR_CORE.y)).toBe(true);
+    expect(eng.getSnapshot().starsLit).toBe(1);
+    expect(eng.getSnapshot().beat).toBe(2);
+    eng.advance(1500);
+    expect(eng.getSnapshot().beat).toBe(3);
+    eng.destroy();
+  });
+
+  it('Funken-Audit: 25 Abschluesse erzeugen exakt 35 Funken (5 Meilensteine)', () => {
+    const eng = makeEngine(clock);
+    eng.tapAt(ANCHOR_CORE.x, ANCHOR_CORE.y);
+    for (let i = 0; i < 25; i++) {
+      const id = eng.addTask(`Aufgabe ${i}`);
+      expect(id).not.toBeNull();
+      const rc = eng.completeTask(id as string);
+      expect(rc.ok).toBe(true);
+    }
+    const snap = eng.getSnapshot();
+    expect(snap.sparks).toBe(35);
+    expect(snap.starsLit).toBe(26); // 25 + Lehrstern
+    expect(snap.tasksDoneCount).toBe(25);
+    eng.destroy();
+  });
+
+  it('Durchsatz: Motten vor, Drohnen nach dem Kauf — messbarer Sprung', () => {
+    const eng = makeEngine(clock);
+    eng.tapAt(ANCHOR_CORE.x, ANCHOR_CORE.y); // Gratis-Impuls + 3 Photonen
+    // 9 weitere verteilte Taps (Fenster via Sim-Time abgelaufen) -> 27 Photonen.
+    for (let i = 0; i < 9; i++) {
+      eng.advance(12500);
+      eng.tapAt(ANCHOR_CORE.x, ANCHOR_CORE.y);
+    }
+    // 30 Taps + Mottenregen 0.5 x 112.5 s = 86.25.
+    expect(eng.getSnapshot().photons).toBeCloseTo(86.25, 1);
+    const buy = eng.buy('eggs');
+    expect(buy.ok).toBe(true);
+    expect(eng.getSnapshot().drones).toBe(1);
+
+    eng.advance(120000);
+    const snap = eng.getSnapshot();
+    const producedUpper = (112.5 + 120) * 1.0; // Lehrstern, Stufe 0
+    // Unterer Pol: der Drohnenkauf hat den Abfluss messbar verbessert.
+    expect(snap.photons).toBeGreaterThan(30 - 25 + 50);
+    // Oberer Pol: Flow kann Produktion nie uebertreffen (plus Transit-Puffer).
+    expect(snap.photons).toBeLessThan(30 - 25 + producedUpper + 1);
+    expect(eng.queueTotal).toBeLessThan(producedUpper);
+    eng.destroy();
+  });
+
+  it('Brutstaette ist bei 6 Drohnen ehrlich erschöpft', () => {
+    storage.load(
+      JSON.stringify({
+        v: 1,
+        createdAt: clock.t,
+        lastSeenAt: clock.t,
+        photons: 10000,
+        sparks: 0,
+        lifetimePhotons: 10000,
+        tasksDoneCount: 0,
+        tasks: [],
+        stars: [],
+        upgrades: { eggs: 0, tether: 0, mirror: 0 },
+        ignitionStage: 0,
+        focus: null,
+        onboardingBeat: 6,
+        settings: {},
+        reserved: { otherGuardiansOnline: 0 },
+      }),
+    );
+    const eng = makeEngine(clock, storage);
+    for (let i = 0; i < 6; i++) {
+      expect(eng.buy('eggs').ok).toBe(true);
+    }
+    expect(eng.getSnapshot().drones).toBe(6);
+    const seventh = eng.buy('eggs');
+    expect(seventh.ok).toBe(false);
+    expect(seventh.reason).toContain('6');
+    eng.destroy();
+  });
+
+  it('Fokus ueberlebt Reload (AC-Q5)', () => {
+    const eng1 = makeEngine(clock, storage);
+    const id = eng1.addTask('Kapitel schreiben');
+    eng1.startFocus(id as string);
+    eng1.flushSave();
+    eng1.destroy();
+
+    clock.t += 5000;
+    const eng2 = makeEngine(clock, storage);
+    const snap = eng2.getSnapshot();
+    expect(snap.focus).not.toBeNull();
+    expect(snap.focus?.label).toBe('Kapitel schreiben');
+    expect(snap.focus?.fill01).toBeGreaterThan(0);
+    eng2.destroy();
+  });
+
+  it('Offline-Zahlung bei 2 h Abwesenheit: 4320 Photonen, neutral formuliert', () => {
+    const eng1 = makeEngine(clock, storage);
+    eng1.tapAt(ANCHOR_CORE.x, ANCHOR_CORE.y);
+    eng1.flushSave();
+    eng1.destroy();
+
+    const raw = JSON.parse(storage.dump()) as { lastSeenAt: number };
+    raw.lastSeenAt = clock.t - 7_200_000;
+    storage.load(JSON.stringify(raw));
+
+    const eng2 = makeEngine(clock, storage);
+    const snap = eng2.getSnapshot();
+    expect(snap.welcome).not.toBeNull();
+    expect(snap.welcome?.gapMin).toBe(120);
+    expect(snap.welcome?.amount).toBeCloseTo(1.0 * 0.6 * 7200, 0);
+    eng2.destroy();
+  });
+
+  it('Abgeschlossene Aufgaben sind immutabel (AC-Q6)', () => {
+    const eng = makeEngine(clock, storage);
+    const id = eng.addTask('Fix schreiben') as string;
+    eng.completeTask(id);
+    eng.deleteTask(id);
+    expect(eng.getSnapshot().tasksOpen.length).toBe(0);
+    expect(eng.getSnapshot().starsLit).toBe(1);
+    eng.destroy();
+  });
+});

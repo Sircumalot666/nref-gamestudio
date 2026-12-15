@@ -54,6 +54,17 @@ export interface DesignParametersSchema {
     baseYieldMaxStoreMinutes: NumericParameter;
     // @req REQ-ERF-04 — Schrott-Token je verwertetem Debris-Fragment (nur full).
     debrisSalvageBonus: NumericParameter;
+    // @req REQ-BEL-06 — Reaktor-Ritual: Raritaets-Gewichtung und Duplikat-Energie (nur full).
+    reactorRarityStandardWeight: NumericParameter;
+    reactorRaritySeltenWeight: NumericParameter;
+    reactorRarityMythischWeight: NumericParameter;
+    reactorDuplicateEnergyStandard: NumericParameter;
+    reactorDuplicateEnergySelten: NumericParameter;
+    reactorDuplicateEnergyMythisch: NumericParameter;
+    // @req REQ-BEL-07 — Dauer-Mini-Bonus je Rate-Relikt (nur full).
+    reactorMiniBonusPerMinute: NumericParameter;
+    // @req REQ-ERF-05 — Willkommens-Schwelle fuer aufgelaufenen Ertrag (nur full).
+    welcomeYieldMinimumEnergy: NumericParameter;
   };
 }
 
@@ -128,3 +139,26 @@ export const BASE_YIELD_MAX_STORE_MINUTES =
 
 // @req REQ-ERF-04 — Fixer, transparenter Schrott-Token beim Verwerten eines Fragments.
 export const DEBRIS_SALVAGE_BONUS = designParameters.parameters.debrisSalvageBonus.default;
+
+// @req REQ-BEL-06 — Reaktor: Raritaets-Gewichtung (offen einsehbare Wahrscheinlichkeiten)
+// und Duplikat-Umwandlung in direkte Ausbau-Energie je Raritaet.
+export const REACTOR_RARITY_STANDARD_WEIGHT =
+  designParameters.parameters.reactorRarityStandardWeight.default;
+export const REACTOR_RARITY_SELTEN_WEIGHT =
+  designParameters.parameters.reactorRaritySeltenWeight.default;
+export const REACTOR_RARITY_MYTHISCH_WEIGHT =
+  designParameters.parameters.reactorRarityMythischWeight.default;
+export const REACTOR_DUPLICATE_ENERGY_STANDARD =
+  designParameters.parameters.reactorDuplicateEnergyStandard.default;
+export const REACTOR_DUPLICATE_ENERGY_SELTEN =
+  designParameters.parameters.reactorDuplicateEnergySelten.default;
+export const REACTOR_DUPLICATE_ENERGY_MYTHISCH =
+  designParameters.parameters.reactorDuplicateEnergyMythisch.default;
+
+// @req REQ-BEL-07 — Dauerhafter Mini-Bonus je Rate-Relikt-Einheit (Basis-Rate/Minute).
+export const REACTOR_MINI_BONUS_PER_MINUTE =
+  designParameters.parameters.reactorMiniBonusPerMinute.default;
+
+// @req REQ-ERF-05 — Ab diesem aufgelaufenen Betrag begruesst das Willkommens-Modal.
+export const WELCOME_YIELD_MINIMUM_ENERGY =
+  designParameters.parameters.welcomeYieldMinimumEnergy.default;

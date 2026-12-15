@@ -154,7 +154,7 @@ test('bottom dock never overlaps bridge controls', async ({ page }) => {
   if (!dockBox) throw new Error('capture-dock ohne Bounding-Box');
 
   const targets: [string, import('@playwright/test').Locator][] = [
-    ['button "Fokus-Modus"', page.locator('button', { hasText: 'Fokus-Modus' })],
+    ['focus-toggle', page.getByTestId('focus-toggle')],
     ['session-start-shield', page.getByTestId('session-start-shield')],
     ['route-new', page.getByTestId('route-new')],
   ];

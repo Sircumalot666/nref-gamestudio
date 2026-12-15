@@ -195,3 +195,56 @@ export function playSfx(cue: SfxCue, sensoryMode: string): void {
     /* Audio darf niemals den Spielfluss stoeren. */
   }
 }
+
+// ---------------------------------------------------------------------------
+// Reaktor-Ritual (REQ-BEL-06, Sprint 9) — zwei eigene Cues
+// ---------------------------------------------------------------------------
+
+function playGuarded(sensoryMode: string, schedule: (ctx: AudioContextLike) => void): void {
+  if (sensoryMode === 'calm') return;
+  if (!isAudioEnabled()) return;
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    schedule(ctx);
+  } catch {
+    /* Audio darf niemals den Spielfluss stoeren. */
+  }
+}
+
+/**
+ * @req REQ-REI-02 / REQ-BEL-06 — Reaktor-Spannungsaufbau: sanft ansteigender
+ * ~1,5s-Ton (zwei ueberlagerte Aufwaertsfahnen + weicher Zap am Ende).
+ * In `calm` zwingend stumm; Toggle und Headless-Sicherheit wie bei playSfx.
+ */
+export function playReactorCharge(sensoryMode: string): void {
+  playGuarded(sensoryMode, (ctx) => {
+    tone(ctx, { freq: 220, freqEnd: 880, duration: 1.4, type: 'sine', volume: 0.05 });
+    tone(ctx, { freq: 330, freqEnd: 1320, duration: 1.4, type: 'triangle', volume: 0.035, delay: 0.05 });
+    tone(ctx, { freq: 1760, duration: 0.16, type: 'sine', volume: 0.05, delay: 1.35 });
+  });
+}
+
+/**
+ * @req REQ-REI-02 / REQ-BEL-06 — Reaktor-Reveal: knacksiger, harmonischer
+ * Pop-Akkord, je Raritaet reicher (standard 2-, selten 3-, mythisch 4-stimmig).
+ * In `calm` zwingend stumm.
+ */
+export function playReactorReveal(rarity: string, sensoryMode: string): void {
+  playGuarded(sensoryMode, (ctx) => {
+    if (rarity === 'mythisch') {
+      tone(ctx, { freq: 523, duration: 0.16, type: 'triangle', volume: 0.08 });
+      tone(ctx, { freq: 659, duration: 0.16, type: 'triangle', volume: 0.08, delay: 0.07 });
+      tone(ctx, { freq: 784, duration: 0.16, type: 'triangle', volume: 0.08, delay: 0.14 });
+      tone(ctx, { freq: 1046, duration: 0.34, type: 'sine', volume: 0.09, delay: 0.21 });
+      tone(ctx, { freq: 2093, duration: 0.2, type: 'sine', volume: 0.04, delay: 0.24 });
+    } else if (rarity === 'selten') {
+      tone(ctx, { freq: 440, duration: 0.16, type: 'triangle', volume: 0.08 });
+      tone(ctx, { freq: 554, duration: 0.16, type: 'triangle', volume: 0.08, delay: 0.08 });
+      tone(ctx, { freq: 659, duration: 0.3, type: 'sine', volume: 0.08, delay: 0.16 });
+    } else {
+      tone(ctx, { freq: 392, freqEnd: 523, duration: 0.12, type: 'square', volume: 0.05 });
+      tone(ctx, { freq: 523, duration: 0.26, type: 'sine', volume: 0.08, delay: 0.1 });
+    }
+  });
+}
