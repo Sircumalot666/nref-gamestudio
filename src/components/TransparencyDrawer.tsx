@@ -68,10 +68,10 @@ export function TransparencyDrawer() {
               <div>
                 <p className="flex items-center gap-2 text-[11px] tracking-[0.2em] text-[#94A3B8] uppercase">
                   <Brain className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={2} />
-                  Anti-Dark-Pattern
+                  Offengelegt · Anti-Dark-Pattern
                 </p>
                 <h2 className="mt-1 text-lg font-semibold tracking-tight text-[#F1F5F9]">
-                  Belohnungslogik &amp; Wahrscheinlichkeiten
+                  Energie-Matrix &amp; Resonanz-Chancen
                 </h2>
               </div>
               <button
@@ -86,25 +86,25 @@ export function TransparencyDrawer() {
             </div>
 
             <div className="rounded-2xl border border-[rgba(148,163,184,0.12)] bg-[#1A2234]/60 p-4">
-              <Row label="Basis-Ertrag je Schritt" value={num(t.baseReward)} testId="tp-base" />
+              <Row label="Basis-Energie je Schritt" value={num(t.baseReward)} testId="tp-base" />
               <Row
-                label="Aktueller Multiplikator"
+                label="Resonanz-Multiplikator"
                 value={`× ${num(t.currentMultiplier)}`}
                 testId="tp-mult"
               />
               <Row
-                label="Degressionsstufe"
+                label="Erschöpfungsstufe"
                 value={`${t.degressionStage} / ab ${t.degressionStartCount}`}
                 testId="tp-stage"
               />
-              <Row label="Ertrags-Boden (nie 0)" value={num(t.degressionFloor)} testId="tp-floor" />
+              <Row label="Mindest-Ertrag (nie 0)" value={num(t.degressionFloor)} testId="tp-floor" />
               <Row
-                label="Chance variabler Bonus"
+                label="Resonanz-Chance (variabler Bonus)"
                 value={pct(t.variableBonusProbability)}
                 testId="tp-prob"
               />
               <Row
-                label="Bonus-Multiplikator"
+                label="Resonanz-Bonus"
                 value={`× ${num(t.variableBonusMultiplier)}`}
                 testId="tp-bonusmult"
               />
@@ -112,11 +112,11 @@ export function TransparencyDrawer() {
 
             <div className="mt-4 rounded-2xl border border-[rgba(148,163,184,0.12)] bg-[#1A2234]/60 p-4">
               <p className="text-[11px] tracking-[0.2em] text-[#94A3B8] uppercase">
-                Zusammensetzung
+                Zusammensetzung deiner Energie
               </p>
               <p className="mt-2 text-[13px] leading-relaxed text-[#F1F5F9]" data-testid="tp-formula">
-                {num(t.expectedCore)} Punkte = {num(t.baseReward)} Basis × {num(t.currentMultiplier)}{' '}
-                Multiplikator, zzgl. Bonus mit {pct(t.variableBonusProbability)} Chance
+                {num(t.expectedCore)} Energie = {num(t.baseReward)} Basis × {num(t.currentMultiplier)}{' '}
+                Resonanz, zzgl. Bonus-Signal mit {pct(t.variableBonusProbability)} Chance
                 (× {num(t.variableBonusMultiplier)}).
               </p>
               <div className="mt-4">
@@ -134,13 +134,12 @@ export function TransparencyDrawer() {
             </div>
 
             <div className="mt-4 rounded-2xl border border-[rgba(148,163,184,0.12)] bg-[#1A2234]/60 p-4">
-              <Row label="Punktestand gesamt" value={num(points)} testId="tp-points" />
+              <Row label="Fokus-Energie gesamt" value={num(points)} testId="tp-points" />
             </div>
 
             <p className="mt-4 text-[11px] leading-relaxed text-[#94A3B8]">
-              Diese Angaben sind verbindlich. Es gibt keine versteckten Regeln, keine Bestrafung
-              und keine Nullstellung: Der Ertrag flacht degressiv ab, bleibt aber immer ueber dem
-              Boden.
+              Offengelegt und verbindlich: keine versteckten Regeln, keine Bestrafung und keine
+              Nullstellung — die Energie flaecht ab, bleibt aber immer ueber dem Minimum.
             </p>
           </motion.aside>
         </motion.div>

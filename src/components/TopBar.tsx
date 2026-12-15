@@ -37,17 +37,17 @@ export function TopBar({ className }: { className?: string }) {
         <button
           type="button"
           onClick={openTransparency}
-          title="Belohnungslogik & Wahrscheinlichkeiten anzeigen"
+          title="Energie-Matrix & Resonanz-Chancen anzeigen"
           data-testid="transparency-open"
           className="inline-flex items-center gap-2 rounded-full border border-[rgba(148,163,184,0.18)] bg-[#121826]/70 px-3 py-1.5 text-[12px] font-medium text-[#94A3B8] transition-colors hover:text-[#F1F5F9]"
         >
           <Brain className="h-3.5 w-3.5" strokeWidth={1.9} />
-          Logik
+          Matrix
         </button>
         <span
           className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(245,158,11,0.24)] bg-[rgba(245,158,11,0.07)] px-3 py-1.5 text-[12px] font-medium tabular-nums text-[#FCD34D]"
           data-testid="points-badge"
-          title="Punktestand"
+          title="Fokus-Energie"
         >
           <Zap className="h-3.5 w-3.5 text-[#F59E0B]" strokeWidth={1.9} />
           {points.toLocaleString('de-DE', { maximumFractionDigits: 2 })}

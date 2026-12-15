@@ -48,7 +48,7 @@ export function FocusSessionControl() {
     >
       <p className="mb-4 flex items-center gap-2 text-[11px] tracking-[0.2em] text-[#94A3B8] uppercase">
         <Timer className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={2} />
-        Fokussitzung mit Zeitfenster
+        Zeitfenster-Protokoll
       </p>
 
       {!running && (
@@ -155,7 +155,7 @@ export function FocusSessionControl() {
           </span>{' '}
           {lastSessionEvaluation.estimateAccurate ? (
             <span className="text-[#FCD34D]">
-              Treffsichere Schaetzung — +{lastSessionEvaluation.bonusPoints} Punkte.
+              Treffsichere Navigation — +{lastSessionEvaluation.bonusPoints} Energie.
             </span>
           ) : (
             <span>

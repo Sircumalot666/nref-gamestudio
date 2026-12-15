@@ -42,7 +42,7 @@ export function BrainDumpInbox({ className }: { className?: string }) {
               <div className="mb-2 flex items-center gap-2 px-1">
                 <PenLine className="h-3.5 w-3.5 text-[#A78BFA]" strokeWidth={2} />
                 <span className="text-[11px] tracking-[0.2em] text-[#94A3B8] uppercase">
-                  Brain-Dump — reibungsfrei, keine Pflichtfelder
+                  Signal-Empfang (Brain-Dump) — reibungsfrei, keine Pflichtfelder
                 </span>
               </div>
               <div className="flex items-center gap-2">

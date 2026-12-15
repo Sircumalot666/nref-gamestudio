@@ -17,9 +17,9 @@ export function RewardFeedback() {
   if (profile.mode === 'calm') {
     return (
       <div className="mt-4 text-[12px] leading-relaxed text-[#94A3B8]" data-testid="reward-feedback">
-        Schritt abgeschlossen. Erlag {fmt(lastReward.total)} Punkte (Multiplikator{' '}
+        Schritt abgeschlossen. Ertrag {fmt(lastReward.total)} Energie (Resonanz{' '}
         {fmt(lastReward.multiplier)})
-        {lastReward.bonusGranted ? ', Bonus erhalten.' : '.'}
+        {lastReward.bonusGranted ? ', Bonus-Signal erhalten.' : '.'}
       </div>
     );
   }
@@ -72,10 +72,10 @@ export function RewardFeedback() {
             strokeWidth={2}
           />
           <span className="text-[12px] font-medium text-[#FCD34D]">
-            +{fmt(lastReward.total)} Punkte
+            +{fmt(lastReward.total)} Energie
           </span>
           <span className="text-[11px] text-[#94A3B8]">
-            Basis {fmt(lastReward.core)} · Multiplikator {fmt(lastReward.multiplier)}
+            Basis {fmt(lastReward.core)} · Resonanz {fmt(lastReward.multiplier)}
           </span>
           {lastReward.bonusGranted && (
             <span

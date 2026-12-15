@@ -42,7 +42,7 @@ export function EvidenceField() {
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1 text-[10px] text-[#94A3B8]">
               <HardDriveDownload className="h-3 w-3" strokeWidth={2} />
-              Rein lokal gespeichert — kein Upload, kein Bonus, kein Abzug.
+              Persönliches Missions-Log · Lokal gespeichert, freiwillig (ohne Punkteeinfluss).
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -72,7 +72,7 @@ export function EvidenceField() {
 
       {!open && hasProof && (
         <p className="mt-1 text-[11px] text-[#7DD3FC]" data-testid="evidence-status">
-          Beleg hinterlegt (rein lokal).
+          Im Missions-Log vermerkt — rein lokal.
         </p>
       )}
     </div>

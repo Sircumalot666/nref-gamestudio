@@ -537,7 +537,7 @@ export interface ActivitySample {
   kind: 'sample';
 }
 
-export const ACTIVITY_DISCLAIMER = 'Synthetische Beispieldaten (Demonstrationsbetrieb)';
+export const ACTIVITY_DISCLAIMER = 'Observatoriums-Frequenz · Simulierte Gefährten-Signale';
 
 /** @req REQ-SOZ-01 — Festgesetzte Beispieldaten; Praesenz ohne Leistungserwartung. */
 export const SYNTHETIC_ACTIVITY_FEED: ActivitySample[] = [

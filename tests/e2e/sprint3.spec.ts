@@ -94,7 +94,7 @@ test('activity stream with sample-data notice', async ({ page }) => {
   await boot(page);
   const stream = page.getByTestId('activity-stream');
   await expect(stream).toBeVisible();
-  await expect(stream).toContainText('Synthetische Beispieldaten');
+  await expect(stream).toContainText('Simulierte Gefährten-Signale');
   await expect(page.getByTestId('activity-feed-item')).toHaveCount(4);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/activity-stream.png` });
