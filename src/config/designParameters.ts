@@ -42,6 +42,10 @@ export interface DesignParametersSchema {
     // @req REQ-FOK-02 — Schaetzbonus und Toleranz (ohne Zeitstrafe).
     estimationAccuracyBonusPoints: NumericParameter;
     estimationTolerancePercent: NumericParameter;
+    // @req REQ-BEL-04 — Sternwarten-Ausbau (nur full).
+    observatoryMaxModuleLevel: NumericParameter;
+    observatoryUpgradeCostBase: NumericParameter;
+    observatoryUpgradeCostGrowth: NumericParameter;
   };
 }
 
@@ -92,3 +96,11 @@ export const ESTIMATION_ACCURACY_BONUS_POINTS =
   designParameters.parameters.estimationAccuracyBonusPoints.default;
 export const ESTIMATION_TOLERANCE_PERCENT =
   designParameters.parameters.estimationTolerancePercent.default;
+
+// @req REQ-BEL-04 — Sternwarte: Stufen-Cap, Kostenbasis und Wachstumsfaktor.
+export const OBSERVATORY_MAX_MODULE_LEVEL =
+  designParameters.parameters.observatoryMaxModuleLevel.default;
+export const OBSERVATORY_UPGRADE_COST_BASE =
+  designParameters.parameters.observatoryUpgradeCostBase.default;
+export const OBSERVATORY_UPGRADE_COST_GROWTH =
+  designParameters.parameters.observatoryUpgradeCostGrowth.default;

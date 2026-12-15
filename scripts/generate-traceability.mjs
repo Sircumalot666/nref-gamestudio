@@ -16,7 +16,7 @@ const OUT_CSV = path.join(ROOT, 'docs', 'traceability-matrix.csv');
 const REQUIRED_IDS = [
   'REQ-REI-01', 'REQ-ZIEL-01', 'REQ-FOK-01', 'REQ-FOK-02',
   'REQ-ERF-01', 'REQ-ERF-02', 'REQ-ERF-03',
-  'REQ-BEL-01', 'REQ-BEL-02', 'REQ-BEL-03',
+  'REQ-BEL-01', 'REQ-BEL-02', 'REQ-BEL-03', 'REQ-BEL-04',
   'REQ-NOT-01', 'REQ-SOZ-01',
 ];
 

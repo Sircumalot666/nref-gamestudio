@@ -19,8 +19,10 @@ import {
   getRewardTransparency,
   getOverdueInboxItems,
   getActivityFeed,
+  getObservatoryCards,
   ACTIVITY_DISCLAIMER,
   type ActivitySample,
+  type ObservatoryCard,
   type BrainDumpEntry,
   type EmergencyTask,
   type FocusSessionState,
@@ -118,6 +120,9 @@ interface SensoryContextValue {
   // @req REQ-SOZ-01 — asynchroner Aktivitaetsstrom (Samples).
   activityFeed: ActivitySample[];
   activityDisclaimer: string;
+  // @req REQ-BEL-04 — Sternwarte (full).
+  observatoryCards: ObservatoryCard[];
+  upgradeObs: (moduleId: string) => void;
   setSensoryMode: (mode: SensoryMode) => void;
   setMainGoal: (title: string, steps: string[]) => void;
   enterFocusMode: () => void;
@@ -212,6 +217,12 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
     // @req REQ-SOZ-01
     activityFeed: getActivityFeed(state),
     activityDisclaimer: ACTIVITY_DISCLAIMER,
+    // @req REQ-BEL-04
+    observatoryCards: getObservatoryCards(state),
+    upgradeObs: (moduleId) => {
+      engine.upgradeModule(moduleId);
+      forceRender();
+    },
     setSensoryMode: (mode) => {
       engine.setSensoryMode(mode);
       forceRender();

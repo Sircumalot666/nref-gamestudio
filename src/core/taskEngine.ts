@@ -37,6 +37,16 @@ import {
   type FocusSessionState,
   type SessionEvaluation,
 } from './focusSessionEngine.ts';
+import {
+  OBSERVATORY_MODULES,
+  createObservatoryLevels,
+  checkUpgrade,
+  raiseLevel,
+  getUpgradeCost,
+  getMaxModuleLevel,
+  type ObservatoryLevels,
+  type ObservatoryModuleId,
+} from './observatoryEngine.ts';
 
 // ---------------------------------------------------------------------------
 // Typen
@@ -115,6 +125,8 @@ export interface TaskEngineState {
   dailySmallTaskCount: number;
   activeDayKey: string;
   lastReward: RewardEvent | null;
+  // @req REQ-BEL-04 — Sternwarten-Ausbau (nur full sichtbar, immer persistiert).
+  observatoryLevels: ObservatoryLevels;
   mode: EngineMode;
 }
 
@@ -182,6 +194,8 @@ export function createInitialState(buildMode: BuildMode = 'thesis'): TaskEngineS
     dailySmallTaskCount: 0,
     activeDayKey: '',
     lastReward: null,
+    // @req REQ-BEL-04
+    observatoryLevels: createObservatoryLevels(),
     mode: 'idle',
   };
 }
@@ -321,6 +335,56 @@ export function concludeFocusSession(state: TaskEngineState, now: number): TaskE
     focusMode: false,
     mode: 'ready',
   };
+}
+
+// ---------------------------------------------------------------------------
+// Sternwarte (REQ-BEL-04) — Fokus-Energie in Basisaufbau, ohne Decay/Timer
+// ---------------------------------------------------------------------------
+
+/**
+ * @req REQ-BEL-04 — Upgrade: validiert, zieht exakte Kosten ab, hebt Stufe um 1.
+ * Bei Ablehnung (zu wenig Energie, Cap, unbekanntes Modul) bleibt ALLES unveraendert.
+ */
+export function upgradeObservatoryModule(
+  state: TaskEngineState,
+  moduleId: string,
+): TaskEngineState {
+  const check = checkUpgrade(state.observatoryLevels, moduleId, state.points);
+  if (!check.ok) return state;
+  return {
+    ...state,
+    points: state.points - check.cost,
+    observatoryLevels: raiseLevel(
+      state.observatoryLevels,
+      moduleId as ObservatoryModuleId,
+    ),
+  };
+}
+
+export interface ObservatoryCard {
+  id: ObservatoryModuleId;
+  name: string;
+  blurb: string;
+  level: number;
+  maxLevel: number;
+  nextCost: number;
+  nextEffect: string;
+}
+
+/** @req REQ-BEL-04 — Einschbaar: Stufe, Naechstkosten und passiver Efekt vor dem Kauf. */
+export function getObservatoryCards(state: TaskEngineState): ObservatoryCard[] {
+  return OBSERVATORY_MODULES.map((def) => {
+    const level = state.observatoryLevels[def.id] ?? 0;
+    return {
+      id: def.id,
+      name: def.name,
+      blurb: def.blurb,
+      level,
+      maxLevel: getMaxModuleLevel(),
+      nextCost: getUpgradeCost(level),
+      nextEffect: def.levelEffects[Math.min(level, def.levelEffects.length - 1)] ?? '',
+    };
+  });
 }
 
 function dateKeyOf(ms: number): string {
@@ -663,6 +727,8 @@ export interface TaskEngine {
   adoptInboxItem(id: string): void;
   // @req REQ-ERF-03
   recordEvidence(note: string): void;
+  // @req REQ-BEL-04
+  upgradeModule(moduleId: string): void;
   enterEmergencyMode(): void;
   completeEmergencyTask(): void;
   exitEmergencyMode(): void;
@@ -710,6 +776,8 @@ export function createTaskEngine(
     adoptInboxItem: (id) => commit(adoptInboxItem(state, id)),
     // @req REQ-ERF-03
     recordEvidence: (note) => commit(recordEvidenceOnActiveStep(state, note)),
+    // @req REQ-BEL-04
+    upgradeModule: (moduleId) => commit(upgradeObservatoryModule(state, moduleId)),
     enterEmergencyMode: () => commit(enterEmergencyMode(state)),
     completeEmergencyTask: () => commit(completeEmergencyTask(state)),
     exitEmergencyMode: () => commit(exitEmergencyMode(state)),
