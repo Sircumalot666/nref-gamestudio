@@ -64,12 +64,14 @@ export function UpgradeNodes({
   onHover: (kind: UpgradeKind | null) => void;
 }) {
   const narrow = snap.view.w < 1280;
-  const showNodes = snap.beat >= 6;
+  // Progressive Disclosure mit Koerper: Silhouetten ab Beat 3, kaufbar ab Beat 6.
+  const shopVisible = snap.beat >= 3;
+  const shopLocked = snap.beat < 6;
   const showIgnition = snap.beat >= 5 || snap.sparks > 0;
 
   return (
     <>
-      {showNodes &&
+      {shopVisible &&
         NODES.map((meta) => {
           const view = snap.upgrades.find((u) => u.kind === meta.kind);
           if (!view) return null;
@@ -88,7 +90,7 @@ export function UpgradeNodes({
               onMouseEnter={() => onHover(meta.kind)}
               onMouseLeave={() => onHover(null)}
             >
-              <NodeButton meta={meta} view={view} snap={snap} onBuy={onBuy} />
+              <NodeButton meta={meta} view={view} snap={snap} onBuy={onBuy} locked={shopLocked} />
             </div>
           );
         })}
@@ -102,14 +104,16 @@ function NodeButton({
   view,
   snap,
   onBuy,
+  locked,
 }: {
   meta: NodeMeta;
   view: JamSnapshot['upgrades'][number];
   snap: JamSnapshot;
   onBuy: (kind: UpgradeKind) => void;
+  locked: boolean;
 }) {
   const Icon = meta.icon;
-  const disabled = view.exhausted || !view.affordable;
+  const disabled = locked || view.exhausted || !view.affordable;
   return (
     <div className="group relative">
       <button
@@ -120,16 +124,27 @@ function NodeButton({
         className={cn(
           'flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs backdrop-blur-sm transition-colors duration-200',
           'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#38BDF8]',
-          view.exhausted
-            ? 'cursor-default border-white/10 bg-[#121826]/70 text-[#94A3B8]'
-            : view.affordable
-              ? 'gw-afford border-[#38BDF8]/50 bg-[#122032]/85 text-[#F1F5F9] hover:border-[#38BDF8] hover:bg-[#1A2234]'
-              : 'border-white/10 bg-[#121826]/70 text-[#94A3B8]',
+          locked
+            ? 'cursor-help border-white/[0.06] bg-[#0E1420]/60 text-[#94A3B8]/60'
+            : view.exhausted
+              ? 'cursor-default border-white/10 bg-[#121826]/70 text-[#94A3B8]'
+              : view.affordable
+                ? 'gw-afford border-[#38BDF8]/50 bg-[#122032]/85 text-[#F1F5F9] hover:border-[#38BDF8] hover:bg-[#1A2234]'
+                : 'border-white/10 bg-[#121826]/70 text-[#94A3B8]',
         )}
       >
-        <Icon size={14} className={view.affordable ? 'text-[#38BDF8]' : 'text-[#94A3B8]'} aria-hidden />
+        <Icon
+          size={14}
+          className={locked ? 'text-[#94A3B8]/50' : view.affordable ? 'text-[#38BDF8]' : 'text-[#94A3B8]'}
+          aria-hidden
+        />
         <span className="whitespace-nowrap font-medium">{meta.name}</span>
-        <span className={cn('tabular-nums', view.affordable ? 'text-[#38BDF8]' : 'text-[#94A3B8]')}>
+        <span
+          className={cn(
+            'tabular-nums',
+            !locked && view.affordable ? 'text-[#38BDF8]' : 'text-[#94A3B8]',
+          )}
+        >
           {view.exhausted ? 'voll' : `${fmtNum(view.cost)}`}
         </span>
       </button>
@@ -140,8 +155,11 @@ function NodeButton({
         <div className="font-semibold text-[#F1F5F9]">
           {meta.name} · Stufe {view.level}
         </div>
+        {locked && <div className="mt-1 italic text-[#A78BFA]">Folgt nach deiner ersten Wache.</div>}
         <div className="mt-1">{meta.formula}</div>
-        <div className="mt-1 text-[#CBD5E1]">{view.exhausted ? (view.reason ?? 'erschoepft') : meta.effect(snap)}</div>
+        <div className="mt-1 text-[#CBD5E1]">
+          {view.exhausted ? (view.reason ?? 'erschoepft') : meta.effect(snap)}
+        </div>
       </div>
     </div>
   );

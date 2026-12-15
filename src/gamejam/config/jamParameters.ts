@@ -74,7 +74,7 @@ export const OFFLINE_CAP_MS = 8 * 60 * 60 * 1000;
 export const MEDITATION_AFTER_MS = 300000; // 5 min ohne Echo // @req NJ-MEDITATE
 export const DAMPER_REPEAT_LIMIT = 6; // Session-Daempfer: nur Show // @req NJ-DEGRESS
 export const FOCUS_RESTORE_CAP_MS = 4 * 60 * 60 * 1000;
-export const BEAT_ADVANCE_DELAY_MS = 1200;
+export const BEAT_ADVANCE_DELAY_MS = 700;
 export const NOTICE_TTL_MS = 6000;
 export const RECENT_DONE_TTL_MS = 5000;
 

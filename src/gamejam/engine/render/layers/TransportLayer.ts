@@ -116,6 +116,10 @@ export class TransportLayer {
     ctx.rotate(angle);
 
     // Korpus: gestreckte Raute.
+    if (rs.sense === 'vivid') {
+      ctx.shadowColor = boosted ? 'rgba(245, 158, 11, 0.8)' : 'rgba(56, 189, 248, 0.7)';
+      ctx.shadowBlur = 9;
+    }
     ctx.fillStyle = boosted ? GW_COLORS.reward : GW_COLORS.accent;
     ctx.beginPath();
     ctx.moveTo(7, 0);
@@ -124,6 +128,7 @@ export class TransportLayer {
     ctx.lineTo(-4, -3.4);
     ctx.closePath();
     ctx.fill();
+    ctx.shadowBlur = 0;
 
     // Cockpit-Glimmen
     ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';

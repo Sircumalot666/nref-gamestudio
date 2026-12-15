@@ -148,6 +148,7 @@ interface SimState {
   hidden: boolean;
   hiddenAtMs: number;
   moteEmitterCarry: number;
+  odEmberCarry: number;
   view: SimView;
   hover: UpgradeKind | null;
   debugVisible: boolean;
@@ -236,6 +237,7 @@ export class JamEngine {
       hidden: false,
       hiddenAtMs: now,
       moteEmitterCarry: 0,
+      odEmberCarry: 0,
       view: { scale: 1, ox: 0, oy: 0, w: VIEW_W, h: VIEW_H },
       hover: null,
       debugVisible: false,
@@ -483,6 +485,19 @@ export class JamEngine {
     if (st.overdriveUntilMs !== 0 && st.nowMs >= st.overdriveUntilMs) {
       st.overdriveUntilMs = 0;
       this.notify(true);
+    } else if (st.overdriveUntilMs !== 0 && st.sense !== 'calm') {
+      // Glut-Strom aus dem Kern — Overdrive bleibt auch ohne Drohnen koerperlich.
+      st.odEmberCarry += ds * 9;
+      while (st.odEmberCarry >= 1) {
+        st.odEmberCarry -= 1;
+        this.st.pool.spawn('ember', ANCHOR_CORE.x + (Math.random() * 30 - 15), ANCHOR_CORE.y - ANCHOR_CORE.r, st.nowMs, {
+          speed: 120,
+          size: 2.6,
+          ttl: 640,
+          dirDeg: -90,
+          spreadDeg: 22,
+        });
+      }
     }
 
     // 6) Zeremonien abarbeiten.
@@ -809,7 +824,8 @@ export class JamEngine {
       createdAt: st.nowMs,
     };
     st.tasks.unshift(task);
-    if (st.onboardingBeat === 3) {
+    // Robuste Promotion: Menschen dürfen handeln, bevor ein Beat "fertig" ist.
+    if (st.onboardingBeat >= 2 && st.onboardingBeat <= 3) {
       st.onboardingBeat = 4;
       st.beatChangedAt = st.nowMs;
     }
@@ -905,7 +921,7 @@ export class JamEngine {
       `Stern gezuendet: ${task.label}${earned > 0 ? ` · +${earned} ${earned === 1 ? 'Funke' : 'Funken'}` : ''}`,
     );
 
-    if (st.onboardingBeat === 4) {
+    if (st.onboardingBeat >= 2 && st.onboardingBeat <= 4) {
       st.onboardingBeat = 5;
       st.beatChangedAt = st.nowMs;
       st.pendingBeatSix = true;

@@ -11,3 +11,8 @@ Deine Regeln:
 - Nutze Web Audio API (headless-sicher, `calm` zwingend stumm) fuer sofortiges, angenehmes Klang-Feedback.
 - Sorge fuer saubere lokale Persistenz (Savegame), TypeScript-Typsicherheit und Vitest-Unit-Tests fuer alle Kernmechaniken.
 - Lasse den `thesis`-Modus vollstaendig unberuehrt.
+
+## Kontext- & Rueckgabe-Diaet (PFLICHT)
+- Lies nur die Dateien, die fuer deinen konkreten Teilauftrag zwingend noetig sind. Scanne niemals blind ganze Ordner oder alte specs/sprint-*.md.
+- Schreibe Ergebnisse, Spezifikationen und Code direkt in die jeweiligen Dateien auf Platte (und aktualisiere bei Meilensteinen kurz studio/HANDOFF.md, max. 40 Zeilen).
+- Gib dem Orchestrator als Abschlussantwort **maximal 10 Zeilen** zurueck: Status, geaenderte/erstellte Dateipfade, knappes Test-Ergebnis (z. B. 	sc: ok | test: 163/163) und eventuelle Blocker. Dumpe NIEMALS ganze Dateien oder komplette Terminal-Logs in die Antwort.

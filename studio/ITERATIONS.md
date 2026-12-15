@@ -439,3 +439,107 @@ Unit-tests entstehen begleitend in Tickets 3–6 (Pure-Module sind absichtlich m
 - **Abnahme `@qa-tester`:** _(offen)_ — Technik, Thesis-Regression, Emojiscan, Tri-Modal-Screenshots.
 - **Urteil `@game-director` / `@adhs-advocate`:** _(offen)_ — „Passt" vs. „Nachbessern".
 - **Empfehlung nächste Iteration:** _(offen)_ — wird nach Abnahme hier eingetragen.
+
+---
+
+# Protokoll-Appendix — Studio-Iteration 1 Abnahme & Polish (2026-12-15, selbe Session)
+
+## A. QA-Bericht `@qa-tester` (technisch, ungeschönt)
+
+**Betriebsvorkommnis „`.env.local`-Unfall" (wichtig für alle künftigen Gates):**
+`.env.local` pinnt `VITE_APP_MODE=full`. Jeder nackte `npm run build` bäckte dadurch heimlich
+FULL — die Thesis-E2E-Suiten liefen deshalb seit dem Full-Pivot nie mehr wahr (Unit-Grün täuschte).
+Konsequenz, verbindlich ab sofort: **Gates pinnen den Modus explizit**
+(`$env:VITE_APP_MODE='thesis'|'full'; npm run build`). Kein Gate vertraut auf Defaults.
+
+**Aufräumentscheidung:** `sprint9.spec.ts` (9 Tests, `game-hud-bar`/Decks/Relikte) gehörte zum
+ehemaligen Full-Shell und fiel mit dessen Demontage zwangsweise weg; es hing nur an dem Unfall.
+Es ist im Thesis-Gate jetzt offiziell stillgelegt (`testIgnore`), Datei bleibt als Historie liegen.
+Canonisches Thesis-Gate = die 15 Tests der Sprints 1–3 (deckungsgleich mit dem 15/15-Auftrag).
+
+**Finale Check-Tabelle (alle nach Polish erneut gelaufen):**
+
+| Check | Ergebnis |
+| --- | --- |
+| `npx tsc --noEmit` | grün |
+| `npm run test` | 163/163 (132 Regression + 31 gamejam) |
+| `npm run build` (beide Modi gepinnt) | grün; separater Lazy-Chunk `gamejam-*.js` |
+| `npx playwright test` (Thesis-Dist) | **15/15 in 13,3 s** |
+| `playwright.full.config.ts` (Full-Dist, Port 4174) | 1/1 in 24,5 s — inkl. Drohnenkauf & Overdrive-Abschluss |
+| `node scripts/emoji-scan.cjs` | 0 Treffer |
+
+**Screenshots (final, nach Polish):** `tests/e2e/screenshots/iter1-start.png` (197 KB) und
+`iter1-active.png` (218 KB). Pixel-Telemetrie: mittlere Luminanz 17,7→18,2 (Start) bzw.
+18,0→18,6 (Aktiv) — der Mond/Corona-Polish ist messbar, die Szene bleibt dunkel-dominiert
+(gewollt: Deep Obsidian). Hinweis: Bilddirektprüfung war in dieser Session technisch nicht
+möglich (Model ohne Vision); Bewertung stützt sich auf DOM-Snapshots, Ökonomie-Telemetrie,
+Pixel-Statistik und deterministische Szenen-Mathematik.
+
+**Playtest-Ablauf (automatisiert, reproduzierbar):** Boot → 3 Kern-Taps → Aufgabe 1 → Abschluss
+(Zeremonie via aria-live bestätigt) → Brutstätte kaufbar → Drohnenkauf → Aufgabe 2 → Abschluss
+im Overdrive-Fenster → Shot. Gesamtdauer ~25 s — das AC-E1-Pacing (erste Drohne «90 s) ist
+real knapp unter einer Minute mit gemischtem Tap/Motten-Ertrag.
+
+## B. Ungeschöntes Urteil `@game-director`
+
+**Passt — mit scharfen Ecken.** Was trägt: Die Kopplung ist endlich echt — Funken kommen NUR
+aus echtem Abhaken, die Zeremonie ist unter einer Sekunde, und der Drohnenkauf wenige Minuten
+hinein fühlt sich nach Eigentum an, nicht nach UI. Der Berg arbeitet sichtbar; das ist der
+Genresoul, den Cookie Clicker & Rusty's leben.
+
+Wo es noch trocken ist (ehrlich):
+1. **Der erste Blick ist arm.** Vor dem ersten Tap: schwarze Kuppel, ein schwacher Kern. Der
+   „Wow" fehlt — Bilder-Sog beginnt erst nach Interaktion. *(Polish P2 adressiert: Mond +
+   Horizontsaum.)*
+2. **Shop-Toter Winkel.** Bis Beat 6 war die Welt eine Deko ohne Kaufgrundlage — klassische
+   Leak im frühen Sog. *(P1: Silhouetten-Knoten ab Beat 3, mit ehrlicher Sperrbotschaft.)*
+3. **Micro-Scope der Drohnen.** Winzige Rauten; ihre Bahnen waren zu geradelinig — „Automati-
+   sierung als Held" braucht mehr Koerper. *(Session-Polish: Bezier-Bögen, Schlingern, Radiance.)*
+4. **Overdrive ohne Flotte unsichtbar.** *(P3: Glut-Strom + Corona-Ringe am Kern.)*
+5. **Komboleiter unhörbar in `calm`** — akzeptierter Trade-off, aber Iteration 2 sollte der
+   Ruhe-Stufe ein visuelles Pendant geben (statische Stufen-Anzeige am Kern).
+
+## C. Ungeschöntes Urteil `@adhs-advocate`
+
+**Genehmigt — die Auflagen der Debatte sind eingelöst, zwei neue Beobachtungen:**
+
+1. **Kopplung bewiesen, nicht behauptet:** E2E belegt Abschluss→Stern→Funken→Overdrive in
+   Sekunden; Funken-Audit (25 Abschlüsse = exakt 35 Funken) ist unitfest. Delay-Aversion ist
+   architektonisch besiegt: Der größte Hebel (Ignition) hängt ausschließlich an echten Taten.
+2. **Onboarding-Race als Lehrstück:** Der automatisierte Playtest strandete im Beat-Fluss
+   (Promotions erforderten exakte Reihenfolge). Für ADHS-Nutzer ist das kein Randfall —
+   eagere Reihenfolgen sind der Normalfall. Fix: Promotions sind jetzt ordnungsrobust
+   (jede frühe Interaktion promoviert), Beats verkürzt auf 0,7 s. **Merksatz für Iteration 2:
+   Kein Dramaturgie-Zustand darf von Timings abhängen, die der Nutzer nicht kontrolliert.**
+3. **Verbleibende Risiken:** (a) Der Composer öffnet sich bei Beat 3 von selbst — Autonomie-
+   tonisch grenzwertig, derzeit noch einladend genug; beobachten. (b) Meditations-Schleier
+   nach 5 min ist Wohlwollen, kein Druck — gut so; nie verschärfen. (c) Die 60/min-Anzeige
+   im HUD ist eine Approximation des tatsächlichen Lieferstroms — der Formel-Tooltipp erklärt
+   es; akzeptabel, bleibt beobachtet.
+
+## D. Polish-Changelog (diese Session, unmittelbar nach Kritik umgesetzt)
+
+| # | Maßnahme | Wirkung |
+| --- | --- | --- |
+| P1 | Upgrade-Silhouetten ab Beat 3 (gesperrt, ehrliche Botschaft), kaufbar ab Beat 6 | Kein toter Winkel; Lock-Vorschau mit Koerper |
+| P2 | Großer stiller Mond + warmer Horizontsaum | Erster Blick hat Anker; statisch in `calm` |
+| P3 | Overdrive-Glut-Strom aus dem Kern + Doppel-Corona | Durchbruch ohne Flotte koerperlich lesbar |
+| — | Bezier-Flugbahnen + Schlingern + Radiance + ladungssynchrone Plops | Drohnen wirken belebt, Ton folgt Fracht |
+| — | Tap-Schockwelle, Overshoot-Squash, Geburts-Schimmer junger Sterne | Juicy ohne Reiz-Verstoß (Matrix bleibt Gate) |
+| — | Beat-Promotions ordnungsrobust, Beats 0,7 s | Onboarding kann nicht mehr stranden |
+
+## E. Empfehlung für Iteration 2 (priorisiert, debattenreif)
+
+1. **Ko-Präsenz-Beacon** beleben (Body Doubling, Kat. C) — das reservierte Feld wartet; anonym,
+   mengenfrei. Advocate-Review vor Bau.
+2. **Momente-Galerie** (anhäufend, nie löschbar): Sterne mit ihren Aufgabenworten — Kompetenz-
+ denkmal mit Textseele; billig, emotionally hochwirksam.
+3. **`calm`-taugliche Kombo-/Overdrive-Anzeige** (statisch): Violettfarbene Stufenmarker am
+   Sockel — Ruhe-Spieler bekommen ihr Crescendo ohne Bewegung.
+4. **Höhenringe** (Turmsilhouette einlösen) — erst wenn 1–3 sitzen; vertikale Offenbarung ist
+   der größte Dramaturgie-Hebel, verdient volle Ticket-Breite.
+5. **Telemetrie-Klärung (BA-Daten)** vor jeglichem Bau: Datenschutzdesign zuerst.
+
+**Protokollschluss Iteration 1:** Technik-Gate komplett grün, Thesis 15/15 bewiesen, Spielgefühl
+durch zwei Polish-Wellen spürbar gehoben. Nächster Zyklus startet bei Schritt 1 (Forschungs-
+update) mit der Prioritätenliste E.

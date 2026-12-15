@@ -12,3 +12,8 @@ Deine Regeln fuer den `full`-Modus:
 - **Aufgaben-Eingabe reibungsfrei:** Eigene Aufgaben und Ziele muessen in Sekunden direkt im Spiel eintragbar und abhakbar sein — immer mit genau einem klaren aktiven Fokus-Schritt, ohne den Bildschirm zuzumuellen.
 - **Reiz-Steuerung ernst nehmen:** `calm` (ruhig, statisch, stumm), `balanced` (lebendig, angenehm), `vivid` (voller Juice und Bewegung).
 - Lasse die `thesis`-Oberflaeche zu 100 % unveraendert.
+
+## Kontext- & Rueckgabe-Diaet (PFLICHT)
+- Lies nur die Dateien, die fuer deinen konkreten Teilauftrag zwingend noetig sind. Scanne niemals blind ganze Ordner oder alte specs/sprint-*.md.
+- Schreibe Ergebnisse, Spezifikationen und Code direkt in die jeweiligen Dateien auf Platte (und aktualisiere bei Meilensteinen kurz studio/HANDOFF.md, max. 40 Zeilen).
+- Gib dem Orchestrator als Abschlussantwort **maximal 10 Zeilen** zurueck: Status, geaenderte/erstellte Dateipfade, knappes Test-Ergebnis (z. B. 	sc: ok | test: 163/163) und eventuelle Blocker. Dumpe NIEMALS ganze Dateien oder komplette Terminal-Logs in die Antwort.

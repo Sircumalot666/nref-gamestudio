@@ -52,6 +52,8 @@ export class MountainLayer {
     const profBg = rs.sense === 'calm' ? 0 : rs.sense === 'balanced' ? 0.25 : 1;
     const t = rs.nowMs;
 
+    this.moon(ctx, rs);
+
     // Talnebel (hebt sich ab Stufe 3 spuerbar).
     const fogAlpha = rs.ignitionStage >= 3 ? 0.05 : 0.12;
     const grad = ctx.createLinearGradient(0, 640, 0, 900);
@@ -88,9 +90,42 @@ export class MountainLayer {
     ctx.fillStyle = groundGrad;
     ctx.fillRect(-40, 700, 1680, 220);
 
+    // Warmer Horizontsaum — Ferne, nie Alarm. (statisch, calm-kompatibel)
+    const rim = ctx.createLinearGradient(0, 668, 0, 706);
+    rim.addColorStop(0, 'rgba(245, 158, 11, 0)');
+    rim.addColorStop(0.55, 'rgba(245, 158, 11, 0.07)');
+    rim.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = rim;
+    ctx.fillRect(-40, 668, 1680, 38);
+
     this.drawTowerStub(ctx, rs);
     this.drawTelescope(ctx, rs);
     this.drawLanternMast(ctx, rs);
+  }
+
+  /** Grosser stiller Mond — erster Blick-Banker. */
+  private moon(ctx: CanvasRenderingContext2D, rs: RenderState): void {
+    const mx = 1190;
+    const my = 132;
+    const halo = ctx.createRadialGradient(mx, my, 8, mx, my, 96);
+    halo.addColorStop(0, 'rgba(226, 232, 240, 0.22)');
+    halo.addColorStop(0.45, 'rgba(148, 163, 184, 0.07)');
+    halo.addColorStop(1, 'rgba(148, 163, 184, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(mx, my, 96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.8)';
+    ctx.beginPath();
+    ctx.arc(mx, my, 26, 0, Math.PI * 2);
+    ctx.fill();
+    // Mare-Andeutung
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.beginPath();
+    ctx.arc(mx - 8, my - 6, 7, 0, Math.PI * 2);
+    ctx.arc(mx + 9, my + 4, 5, 0, Math.PI * 2);
+    ctx.fill();
+    void rs;
   }
 
   /** Gesperrte Turmsilhouette — Lock-Vorschau ohne Versprechen. */

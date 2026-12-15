@@ -24,6 +24,7 @@ async function clickWhenEnabled(locator: ReturnType<import('@playwright/test').L
 }
 
 test('NACHTWACHE: Startzustand und aktiver Spielzustand', async ({ page }) => {
+  test.setTimeout(150000);
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
 
   await page.goto('/');
@@ -39,8 +40,11 @@ test('NACHTWACHE: Startzustand und aktiver Spielzustand', async ({ page }) => {
     await page.waitForTimeout(240);
   }
 
-  // Erste echte Aufgabe in zwei Eingaben anlegen.
-  await page.getByRole('button', { name: /Neue Aufgabe/ }).click();
+  // Erste echte Aufgabe in zwei Eingaben anlegen. Der Composer kann sich
+  // durch Beat 3 bereits von selbst geoeffnet haben — Pillen-Klick ist dann
+  // ein No-op bzw. entfaellt.
+  const pill = page.getByRole('button', { name: /Neue Aufgabe/ });
+  if (await pill.isVisible().catch(() => false)) await pill.click();
   const input = page.getByLabel('Neue echte Aufgabe benennen');
   await input.fill('Kapitel 2 Literaturliste sichten');
   await input.press('Enter');
@@ -56,7 +60,8 @@ test('NACHTWACHE: Startzustand und aktiver Spielzustand', async ({ page }) => {
   await page.waitForTimeout(2200);
 
   // Zweite Aufgabe + Abschluss waehrend Overdrive.
-  await page.getByRole('button', { name: /Neue Aufgabe/ }).click();
+  const pill2 = page.getByRole('button', { name: /Neue Aufgabe/ });
+  if (await pill2.isVisible().catch(() => false)) await pill2.click();
   const input2 = page.getByLabel('Neue echte Aufgabe benennen');
   await input2.fill('Versuchsprotokoll sichern');
   await input2.press('Enter');

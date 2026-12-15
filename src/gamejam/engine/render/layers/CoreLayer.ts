@@ -147,6 +147,22 @@ export class CoreLayer {
       ctx.arc(ANCHOR_CORE.x, ANCHOR_CORE.y, r * 1.35, 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Overdrive-Corona: der Kern zeigt, dass er unter Strom steht — auch ohne
+    // Drohnen lesbar (P3 der Polish-Runde).
+    if (rs.nowMs < rs.overdriveUntilMs && !rs.meditating) {
+      const pulse = 0.5 + 0.5 * Math.sin(rs.nowMs / 160);
+      ctx.strokeStyle = `rgba(245, 158, 11, ${0.22 + 0.18 * pulse})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(ANCHOR_CORE.x, ANCHOR_CORE.y, r * 1.5 + pulse * 4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(245, 158, 11, ${0.12 + 0.1 * (1 - pulse)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ANCHOR_CORE.x, ANCHOR_CORE.y, r * 1.95 - pulse * 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
 
   private focusRing(ctx: CanvasRenderingContext2D, rs: RenderState): void {
