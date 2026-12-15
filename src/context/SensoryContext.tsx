@@ -25,12 +25,17 @@ import {
   getRouteOverview,
   getBaseYieldView,
   getOrbitDebris,
+  getReactorOverview,
+  getWelcomeYieldSummary,
   ACTIVITY_DISCLAIMER,
   type ActivitySample,
   type AtlasCard,
   type BaseYieldView,
   type ExpeditionMeter,
   type ObservatoryCard,
+  type ReactorActivationResult,
+  type ReactorView,
+  type WelcomeYieldSummary,
   type RouteChip,
   type ChronicleEntry,
   type BrainDumpEntry,
@@ -137,6 +142,12 @@ interface SensoryContextValue {
   // @req REQ-BEL-05 (full) — passiver Basis-Ertrag: Live-Snapshot + Sammeln.
   getBaseYieldSnapshot: (now?: number) => BaseYieldView;
   collectBaseYieldAction: () => number;
+  // @req REQ-BEL-06 / REQ-BEL-07 (full) — Reaktor-Ritual, Kerne, Relikt-Sammlung.
+  energyCores: number;
+  reactorView: ReactorView;
+  activateReactorAction: () => ReactorActivationResult;
+  // @req REQ-ERF-05 (full) — Willkommens-Bericht ueber aufgelaufenen Ertrag.
+  getWelcomeSummary: () => WelcomeYieldSummary;
   // @req REQ-ERF-04 (full) — Space Debris im Orbit.
   orbitDebris: BrainDumpEntry[];
   salvageDebrisAction: (id: string) => void;
@@ -273,6 +284,16 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
       forceRender();
       return granted;
     },
+    // @req REQ-BEL-06 / REQ-BEL-07 (full) — Reaktor: Kern-Zaehler, offene Sicht, Ritual.
+    energyCores: state.energyCores,
+    reactorView: getReactorOverview(state),
+    activateReactorAction: () => {
+      const result = engine.activateReactor();
+      forceRender();
+      return result;
+    },
+    // @req REQ-ERF-05 (full) — straffreie Willkommens-Zusammenfassung.
+    getWelcomeSummary: () => getWelcomeYieldSummary(engine.getState(), Date.now()),
     // @req REQ-ERF-04 (full)
     orbitDebris: getOrbitDebris(state),
     salvageDebrisAction: (id) => {

@@ -18,7 +18,11 @@ export type ChronicleKind =
   // @req REQ-BEL-05 — passiver Basis-Ertrag geborgen (nur full).
   | 'base_yield_collected'
   // @req REQ-ERF-04 — Debris-Fragment verwertet (nur full).
-  | 'debris_salvaged';
+  | 'debris_salvaged'
+  // @req REQ-BEL-06 — Reaktor-Duplikat in Energie umgewandelt (nur full).
+  | 'reactor_duplicate'
+  // @req REQ-BEL-07 — Diorama-Relikt geborgen (nur full).
+  | 'relic_discovered';
 
 export interface ChronicleEntry {
   id: string;
@@ -70,9 +74,11 @@ export function serializeSave(state: TaskEngineState): string {
 const NUMERIC_KEYS = [
   'points', 'repeatedSmallTaskCount', 'dailySmallTaskCount', 'expeditionPending',
   'expeditionDeposited', 'focusSessionMinutes', 'baseYieldAccrued', 'baseYieldLastTickAt',
+  'energyCores',
 ] as const;
 const ARRAY_KEYS = [
   'mainGoals', 'brainDumpInbox', 'discoveredSectors', 'parkedRoutes', 'chronicle',
+  'relicCollection',
 ] as const;
 const OBJECT_KEYS = [
   'observatoryLevels', 'focusSession', 'lastSessionEvaluation', 'lastReward', 'emergencyTask',

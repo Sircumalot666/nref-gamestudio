@@ -4,6 +4,7 @@
 // @req REQ-ERF-01
 // @req REQ-NOT-01
 // @req REQ-BEL-04
+import { lazy, Suspense } from 'react';
 import { motion } from 'framer-motion';
 import { TopBar } from './components/TopBar.tsx';
 import { FocusStage } from './components/FocusStage.tsx';
@@ -12,10 +13,13 @@ import { EmergencyOverlay } from './components/EmergencyOverlay.tsx';
 import { TransparencyDrawer } from './components/TransparencyDrawer.tsx';
 import { OverdueStrip } from './components/OverdueStrip.tsx';
 import { ActivityStream } from './components/ActivityStream.tsx';
-import { ObservatoryWorldCanvas } from './components/ObservatoryWorldCanvas.tsx';
 import { RouteSwitcher } from './components/RouteSwitcher.tsx';
-import { FullGameShell } from './components/game/FullGameShell.tsx';
 import { useSensory, useBuildMode } from './context/SensoryContext.tsx';
+
+// @req NJ-ISOLATION — full-Modus gehoert ab Iteration 1 „NACHTWACHE" dem
+// isolierten gamejam-Paket; Laden ausschliesslich als Lazy-Chunk hinter dem
+// Mode-Gate. Der thesis-Pfad unten bleibt byteidentisch unberuehrt.
+const NightWatch = lazy(() => import('./gamejam/index.tsx'));
 
 function BackgroundLayer() {
   const { profile } = useSensory();
@@ -91,18 +95,14 @@ function ThesisStudioLayout() {
 }
 
 // ---------------------------------------------------------------------------
-// full-Modus: atmosphaerische Spielwelt (Sternenhimmel/Observatorium) als
-// fixierter Hintergrund, darueber die Game-Shell mit vier Decks. Alles im
-// Layout-Fluss — kein HUD-Element verdeckt ein anderes.
+// full-Modus: NACHTWACHE (gamejam) als Lazy-Chunk — die Spielwelt IST die App.
 // ---------------------------------------------------------------------------
 function FullStudioLayout() {
+  const { profile, setSensoryMode } = useSensory();
   return (
-    <div className="relative min-h-screen bg-[#0B0F17] text-[#F1F5F9]">
-      <ObservatoryWorldCanvas />
-      <FullGameShell />
-      <EmergencyOverlay />
-      <TransparencyDrawer />
-    </div>
+    <Suspense fallback={<div className="fixed inset-0 bg-[#0B0F17]" />}>
+      <NightWatch sense={profile.mode} onSenseChange={setSensoryMode} />
+    </Suspense>
   );
 }
 

@@ -22,8 +22,9 @@ import { GameHudBar } from './GameHudBar.tsx';
 import { SpaceDebrisField } from './SpaceDebrisField.tsx';
 import { BaseGridDeck } from './BaseGridDeck.tsx';
 import { ChronicleDeck } from './ChronicleDeck.tsx';
+import { MissionDeck } from './MissionDeck.tsx';
+import { WelcomeYieldModal } from './WelcomeYieldModal.tsx';
 import { HudFrame } from '../HudFrame.tsx';
-import { FocusStage } from '../FocusStage.tsx';
 import { RouteSwitcher } from '../RouteSwitcher.tsx';
 import { StarAtlasPanel } from '../StarAtlasPanel.tsx';
 import { BrainDumpInbox } from '../BrainDumpInbox.tsx';
@@ -46,7 +47,7 @@ function BridgeDeck() {
     <div className="space-y-5">
       <SpaceDebrisField />
       <RouteSwitcher />
-      <FocusStage />
+      <MissionDeck />
       <footer className="relative z-10 pb-2" data-testid="bottom-hud-dock">
         <BrainDumpInbox docked />
       </footer>
@@ -102,8 +103,7 @@ export function FullGameShell() {
       <GameHudBar />
 
       {/* Deck-Umschalter — genau ein aktives Deck, Uebergang weich, calm sofort */}
-      <nav
-        className="border-b border-[rgba(148,163,184,0.10)] bg-[#0B0F17]/55 backdrop-blur-sm"
+      <nav        className="border-b border-[rgba(148,163,184,0.10)] bg-[#0B0F17]/55 backdrop-blur-sm"
         data-testid="deck-nav"
         aria-label="Deck-Navigation"
       >
@@ -157,6 +157,9 @@ export function FullGameShell() {
           </AnimatePresence>
         </div>
       </main>
+
+      {/* @req REQ-ERF-05 — straffreier Willkommens-Bericht (einmal pro App-Load). */}
+      <WelcomeYieldModal />
     </div>
   );
 }

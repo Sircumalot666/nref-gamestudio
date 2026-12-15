@@ -138,18 +138,201 @@ function projectSector(card: AtlasCard): Array<[number, number]> {
 }
 
 interface PulseState {
-  type: 'step' | 'upgrade';
+  type: 'step' | 'upgrade' | 'relic';
   key: number;
+}
+
+// ---------------------------------------------------------------------------
+// Diorama-Relikte (REQ-BEL-07): jedes geborgene Objekt steht PERMANENT und
+// sichtbar an seinem Slot in der Szene. Sanft schwebend/leuchtend in
+// balanced/vivid, komplett statisch in calm. Lichtstimmungen verandern die
+// Szenen-Beleuchtung dauerhaft.
+// ---------------------------------------------------------------------------
+
+function RelicDioramaLayer({
+  ownedIds,
+  calm,
+  vivid,
+}: {
+  ownedIds: string[];
+  calm: boolean;
+  vivid: boolean;
+}) {
+  const owned = new Set(ownedIds);
+  // Sanftes Schweben (balanced/vivid) — in calm bleibt jedes Objekt starr.
+  const float = () =>
+    calm
+      ? { y: 0 }
+      : { y: [0, vivid ? -7 : -4, 0] };
+  const floatTransition = (delay: number) =>
+    calm
+      ? { duration: 0 }
+      : { duration: vivid ? 3.2 : 4.8, repeat: Infinity, ease: 'easeInOut' as const, delay };
+
+  return (
+    <g data-testid="relic-diorama-layer">
+      {/* Schwebende Drohne — Himmel ueber dem Westhang */}
+      {owned.has('drone') && (
+        <motion.g
+          initial={false}
+          animate={float()}
+          transition={floatTransition(0.2)}
+        >
+          <ellipse cx={238} cy={328} rx={26} ry={7} fill="none" stroke="rgba(125,211,252,0.5)" strokeWidth={1.2} />
+          <ellipse cx={278} cy={328} rx={26} ry={7} fill="none" stroke="rgba(125,211,252,0.5)" strokeWidth={1.2} />
+          <rect x={242} y={332} width={32} height={9} rx={4} fill="#1A2234" stroke="rgba(125,211,252,0.7)" strokeWidth={1} />
+          <circle cx={258} cy={336} r={2} fill="#7DD3FC" opacity={calm ? 0.7 : 1} />
+          <polygon points="254,341 262,341 266,368 250,368" fill="rgba(56,189,248,0.10)" />
+          <circle cx={258} cy={368} r={1.6} fill="#38BDF8" opacity={0.7} />
+        </motion.g>
+      )}
+
+      {/* Kristall-Prismen — Vorplatz des Astrolabiums */}
+      {owned.has('prisms') && (
+        <g>
+          <path d="M494 660 L501 630 L509 660 Z" fill="#141C2C" stroke="rgba(56,189,248,0.55)" strokeWidth={1.1} />
+          <path d="M505 660 L516 616 L528 660 Z" fill="#1A2234" stroke="rgba(125,211,252,0.7)" strokeWidth={1.2} />
+          <path d="M524 660 L531 638 L538 660 Z" fill="#141C2C" stroke="rgba(56,189,248,0.45)" strokeWidth={1} />
+          <path d="M516 616 L514 604" stroke="rgba(125,211,252,0.5)" strokeWidth={0.9} />
+          {vivid && (
+            <motion.circle
+              cx={516}
+              cy={612}
+              r={2.4}
+              fill="#7DD3FC"
+              initial={false}
+              animate={{ opacity: [0.2, 0.9, 0.2] }}
+              transition={{ duration: 2.4, repeat: Infinity }}
+            />
+          )}
+        </g>
+      )}
+
+      {/* Gewaechshaus-Laterne — am Biosphaeren-Fuss (Lichtstimmung) */}
+      {owned.has('lantern') && (
+        <motion.g initial={false} animate={float()} transition={floatTransition(0.6)}>
+          <line x1={352} y1={790} x2={352} y2={806} stroke="rgba(148,163,184,0.5)" strokeWidth={1.1} />
+          <path d="M344 806 L360 806 L357 826 L347 826 Z" fill="#1A2234" stroke="rgba(245,158,11,0.6)" strokeWidth={1.1} />
+          <rect x={348} y={810} width={8} height={10} rx={1} fill="#F59E0B" opacity={calm ? 0.55 : 0.85} />
+          <ellipse cx={352} cy={816} rx={22} ry={16} fill="rgba(245,158,11,0.10)" />
+        </motion.g>
+      )}
+
+      {/* Kometen-Spiegel — Felshang im Osten */}
+      {owned.has('comet-mirror') && (
+        <g>
+          <path d="M1235 758 Q1244 738 1262 736 Q1280 738 1288 758 Z" fill="#141C2C" stroke="rgba(148,163,184,0.4)" strokeWidth={1} />
+          <path d="M1230 742 Q1262 720 1294 742 Q1262 752 1230 742 Z" fill="#1A2234" stroke="rgba(167,139,250,0.6)" strokeWidth={1.2} />
+          <path d="M1238 738 Q1262 726 1286 738" fill="none" stroke="rgba(167,139,250,0.4)" strokeWidth={0.9} />
+          <path d="M1308 700 L1286 736" stroke="rgba(167,139,250,0.7)" strokeWidth={1.4} strokeLinecap="round" />
+          <circle cx={1308} cy={700} r={2.6} fill="#C4B5FD" opacity={calm ? 0.6 : 0.95} />
+        </g>
+      )}
+
+      {/* Solar-Segel — Himmel ueber dem Osthang */}
+      {owned.has('solar-sail') && (
+        <motion.g initial={false} animate={float()} transition={floatTransition(0.9)}>
+          <line x1={1160} y1={268} x2={1160} y2={336} stroke="rgba(148,163,184,0.5)" strokeWidth={1.6} />
+          <path d="M1160 268 Q1198 282 1194 314 Q1172 302 1160 308 Z" fill="#1A2234" stroke="rgba(56,189,248,0.6)" strokeWidth={1.2} />
+          <path d="M1160 278 Q1184 286 1182 306 M1160 290 Q1172 294 1171 306" fill="none" stroke="rgba(125,211,252,0.35)" strokeWidth={0.9} />
+          {vivid && (
+            <motion.path
+              d="M1160 268 Q1198 282 1194 314 Q1172 302 1160 308 Z"
+              fill="#38BDF8"
+              initial={false}
+              animate={{ opacity: [0.03, 0.12, 0.03] }}
+              transition={{ duration: 3, repeat: Infinity }}
+            />
+          )}
+        </motion.g>
+      )}
+
+      {/* Resonanz-Glocke — Spitze der Kuppel */}
+      {owned.has('resonance-bell') && (
+        <g>
+          <path d="M710 402 Q710 382 720 380 Q730 382 730 402 L726 406 L714 406 Z" fill="#1A2234" stroke="rgba(245,158,11,0.6)" strokeWidth={1.2} />
+          <circle cx={720} cy={408} r={2} fill="#FCD34D" opacity={calm ? 0.65 : 0.95} />
+          {calm ? null : (
+            <>
+              <motion.path
+                d="M704 400 A 16 16 0 0 1 736 400"
+                fill="none"
+                stroke="rgba(245,158,11,0.4)"
+                strokeWidth={1}
+                initial={false}
+                animate={{ opacity: [0.2, 0.7, 0.2] }}
+                transition={{ duration: 2.2, repeat: Infinity }}
+              />
+              <motion.path
+                d="M698 400 A 22 22 0 0 1 742 400"
+                fill="none"
+                stroke="rgba(245,158,11,0.25)"
+                strokeWidth={0.9}
+                initial={false}
+                animate={{ opacity: [0.15, 0.5, 0.15] }}
+                transition={{ duration: 2.2, repeat: Infinity, delay: 0.4 }}
+              />
+            </>
+          )}
+        </g>
+      )}
+
+      {/* Sternen-Globus — Observatoriums-Vorplatz */}
+      {owned.has('star-globe') && (
+        <g>
+          <circle cx={852} cy={618} r={13} fill="#141C2C" stroke="rgba(245,158,11,0.7)" strokeWidth={1.3} />
+          <ellipse cx={852} cy={618} rx={13} ry={4.5} fill="none" stroke="rgba(245,158,11,0.4)" strokeWidth={0.8} />
+          <circle cx={848} cy={613} r={1} fill="#FCD34D" opacity={0.9} />
+          <circle cx={857} cy={621} r={1} fill="#FCD34D" opacity={0.8} />
+          <circle cx={855} cy={612} r={0.8} fill="#FCD34D" opacity={0.7} />
+          <path d="M844 630 L848 638 L856 638 L860 630" fill="none" stroke="rgba(148,163,184,0.5)" strokeWidth={1.1} />
+          {vivid && (
+            <motion.circle
+              cx={852}
+              cy={618}
+              r={17}
+              fill="none"
+              stroke="rgba(245,158,11,0.4)"
+              strokeWidth={0.9}
+              initial={false}
+              animate={{ opacity: [0.25, 0.8, 0.25] }}
+              transition={{ duration: 2.4, repeat: Infinity }}
+            />
+          )}
+        </g>
+      )}
+
+      {/* Nordlicht-Projektor — hohes Himmelsband (Lichtstimmung) */}
+      {owned.has('aurora-projector') &&
+        (calm ? (
+          <path
+            d="M180 150 Q420 90 640 130 Q900 70 1180 120 Q980 160 760 150 Q460 190 180 150 Z"
+            fill="rgba(167,139,250,0.10)"
+          />
+        ) : (
+          <motion.path
+            d="M180 150 Q420 90 640 130 Q900 70 1180 120 Q980 160 760 150 Q460 190 180 150 Z"
+            fill="rgba(167,139,250,0.12)"
+            initial={false}
+            animate={{ opacity: [0.08, vivid ? 0.22 : 0.15, 0.08] }}
+            transition={{ duration: vivid ? 4 : 7, repeat: Infinity, ease: 'easeInOut' }}
+          />
+        ))}
+    </g>
+  );
 }
 
 // ---------------------------------------------------------------------------
 // Vollbild-Szene. Wird in App.tsx ausschliesslich im full-Modus gemountet.
 // ---------------------------------------------------------------------------
 export function ObservatoryWorldCanvas() {
-  const { profile, atlasCards, observatoryCards, lastReward } = useSensory();
+  const { profile, atlasCards, observatoryCards, lastReward, state } = useSensory();
   const mode = profile.mode;
   const calm = mode === 'calm';
   const vivid = mode === 'vivid';
+
+  // @req REQ-BEL-07 — gesammelte Diorama-Relikte erscheinen permanent in der Szene.
+  const relicIds = useMemo(() => state.relicCollection, [state.relicCollection]);
 
   // Sichtbare Modulstufen (0-3) fuer die Szene.
   const levels = useMemo<ObservatoryLevels>(() => {
@@ -177,11 +360,13 @@ export function ObservatoryWorldCanvas() {
     [observatoryCards],
   );
 
-  // @req REQ-BEL-04 — Energie-Puls: Schritt-Abschluss oder Modul-Ausbau fuehrt
-  // zu einem sichtbaren Energie-Impuls in der Welt (nicht in calm). Kein Pulse
-  // beim initialen Mount; Referenzen werden mit den Anfangswerten initialisiert.
+  // @req REQ-BEL-04 / REQ-BEL-07 — Energie-Puls: Schritt-Abschluss, Modul-Ausbau
+  // oder Relikt-Fund fuehrt zu einem sichtbaren Energie-Impuls in der Welt
+  // (nicht in calm). Kein Pulse beim initialen Mount; Referenzen werden mit
+  // den Anfangswerten initialisiert.
   const prevRewardIdRef = useRef<string | null>(lastReward?.id ?? null);
   const prevLevelSumRef = useRef<number>(levelSum);
+  const prevRelicCountRef = useRef<number>(relicIds.length);
   const pulseCounterRef = useRef(0);
   const [pulse, setPulse] = useState<PulseState | null>(null);
 
@@ -189,8 +374,10 @@ export function ObservatoryWorldCanvas() {
     const rewardId = lastReward?.id ?? null;
     const prevRewardId = prevRewardIdRef.current;
     const prevSum = prevLevelSumRef.current;
+    const prevRelics = prevRelicCountRef.current;
     prevRewardIdRef.current = rewardId;
     prevLevelSumRef.current = levelSum;
+    prevRelicCountRef.current = relicIds.length;
     if (rewardId !== prevRewardId && rewardId !== null) {
       pulseCounterRef.current += 1;
       setPulse({ type: 'step', key: pulseCounterRef.current });
@@ -199,14 +386,28 @@ export function ObservatoryWorldCanvas() {
     if (levelSum > prevSum) {
       pulseCounterRef.current += 1;
       setPulse({ type: 'upgrade', key: pulseCounterRef.current });
+      return;
     }
-  }, [lastReward?.id, levelSum]);
+    if (relicIds.length > prevRelics) {
+      pulseCounterRef.current += 1;
+      setPulse({ type: 'relic', key: pulseCounterRef.current });
+    }
+  }, [lastReward?.id, levelSum, relicIds.length]);
 
-  const pulseStroke = pulse?.type === 'upgrade' ? '#FCD34D' : '#38BDF8';
+  const pulseStroke =
+    pulse?.type === 'upgrade' ? '#FCD34D' : pulse?.type === 'relic' ? '#C4B5FD' : '#38BDF8';
   const pulseGlowStroke =
-    pulse?.type === 'upgrade' ? 'rgba(245,158,11,0.22)' : 'rgba(56,189,248,0.22)';
+    pulse?.type === 'upgrade'
+      ? 'rgba(245,158,11,0.22)'
+      : pulse?.type === 'relic'
+        ? 'rgba(167,139,250,0.22)'
+        : 'rgba(56,189,248,0.22)';
   const pulseFlashFill =
-    pulse?.type === 'upgrade' ? 'url(#dome-flash-amber)' : 'url(#dome-flash)';
+    pulse?.type === 'upgrade'
+      ? 'url(#dome-flash-amber)'
+      : pulse?.type === 'relic'
+        ? 'url(#dome-flash-violet)'
+        : 'url(#dome-flash)';
 
   // Stern-Opacity nach Reiz-Stufe (calm: 0.35-0.5, balanced: mittel, vivid: funkeln).
   const starOpacity = (s: StarPoint): number => {
@@ -306,6 +507,10 @@ export function ObservatoryWorldCanvas() {
           <radialGradient id="dome-flash-amber" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="rgba(245,158,11,0.55)" />
             <stop offset="100%" stopColor="rgba(245,158,11,0)" />
+          </radialGradient>
+          <radialGradient id="dome-flash-violet" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="rgba(167,139,250,0.55)" />
+            <stop offset="100%" stopColor="rgba(167,139,250,0)" />
           </radialGradient>
         </defs>
 
@@ -903,6 +1108,9 @@ export function ObservatoryWorldCanvas() {
             />
           </g>
         )}
+
+        {/* (l) Diorama-Relikte — permanent sichtbar, nach allem anderen platziert */}
+        <RelicDioramaLayer ownedIds={relicIds} calm={calm} vivid={vivid} />
       </svg>
     </div>
   );

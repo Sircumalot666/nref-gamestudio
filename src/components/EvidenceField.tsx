@@ -3,7 +3,9 @@ import { useState } from 'react';
 import { PenLine, HardDriveDownload, Check } from 'lucide-react';
 import { useSensory } from '../context/SensoryContext.tsx';
 
-export function EvidenceField() {
+// game=true (full-Modus): knappe Spiel-Sprache ohne Erlaeuterungs-Prosa.
+// game=false (thesis): exakt die bisherige Formulierung (v1.0 unveraendert).
+export function EvidenceField({ game = false }: { game?: boolean }) {
   const { visibleStep, recordEvidence } = useSensory();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
@@ -24,7 +26,7 @@ export function EvidenceField() {
           className="inline-flex items-center gap-1.5 text-[11px] tracking-wide text-[#94A3B8] transition-colors hover:text-[#F1F5F9]"
         >
           <PenLine className="h-3 w-3" strokeWidth={2} />
-          {hasProof ? 'Beleg bearbeiten' : 'Beleg notieren'} (freiwillig)
+          {hasProof ? 'Beleg bearbeiten' : game ? 'Beleg notieren' : 'Beleg notieren (freiwillig)'}
         </button>
       )}
 
@@ -42,7 +44,9 @@ export function EvidenceField() {
           <div className="mt-2 flex items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1 text-[10px] text-[#94A3B8]">
               <HardDriveDownload className="h-3 w-3" strokeWidth={2} />
-              Persönliches Missions-Log · Lokal gespeichert, freiwillig (ohne Punkteeinfluss).
+              {game
+                ? 'Missions-Log · rein lokal'
+                : 'Persönliches Missions-Log · Lokal gespeichert, freiwillig (ohne Punkteeinfluss).'}
             </span>
             <div className="flex items-center gap-2">
               <button

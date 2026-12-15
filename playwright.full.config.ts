@@ -1,9 +1,12 @@
+// Eigene Config fuer die Full-Mode-Abnahme (NACHTWACHE): anderer Port, kein
+// Server-Reuse, nur der Nightwatch-Spec. Vor dem Lauf MUSS der Dist mit
+// VITE_APP_MODE=full gebaut worden sein (npm run preview serviert dist/).
+
 import { defineConfig, devices } from '@playwright/test';
 
-// Eigener Config-Lauf fuer den `full`-Build (Port 4174, frischer Preview-Server).
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: /sprint(5-full|6|7|8)\.spec\.ts$/,
+  testMatch: /nightwatch-full/,
   fullyParallel: false,
   reporter: 'list',
   use: {

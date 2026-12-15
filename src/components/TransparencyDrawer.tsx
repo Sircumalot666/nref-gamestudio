@@ -7,8 +7,8 @@ function pct(n: number): string {
   return `${Math.round(n * 100)} %`;
 }
 
-function num(n: number): string {
-  return n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
+function num(n: number, digits = 2): string {
+  return n.toLocaleString('de-DE', { maximumFractionDigits: digits });
 }
 
 function Row({
@@ -34,7 +34,8 @@ function Row({
 }
 
 export function TransparencyDrawer() {
-  const { transparencyOpen, closeTransparency, rewardTransparency, points } = useSensory();
+  const { transparencyOpen, closeTransparency, rewardTransparency, points, buildMode, reactorView } =
+    useSensory();
   const t = rewardTransparency;
 
   // Degressionsposition zwischen vollem Ertrag (1) und Floor.
@@ -136,6 +137,39 @@ export function TransparencyDrawer() {
             <div className="mt-4 rounded-2xl border border-[rgba(148,163,184,0.12)] bg-[#1A2234]/60 p-4">
               <Row label="Fokus-Energie gesamt" value={num(points)} testId="tp-points" />
             </div>
+
+            {/* @req REQ-BEL-06 — Reaktor-Chancen offen einsehbar (nur full). */}
+            {buildMode === 'full' && (
+              <div
+                className="mt-4 rounded-2xl border border-[rgba(245,158,11,0.18)] bg-[rgba(245,158,11,0.04)] p-4"
+                data-testid="tp-reactor"
+              >
+                <p className="text-[11px] tracking-[0.2em] text-[#94A3B8] uppercase">
+                  Signal-Dekoder · offene Chancen
+                </p>
+                <div className="mt-2">
+                  {reactorView.chances.map((chance) => (
+                    <Row
+                      key={chance.rarity}
+                      label={`Raritaet ${chance.rarity}`}
+                      value={`${pct(chance.probability)} · Duplikat +${num(
+                        reactorView.duplicateEnergy[chance.rarity],
+                        0,
+                      )}`}
+                      testId={`tp-reactor-${chance.rarity}`}
+                    />
+                  ))}
+                  <Row
+                    label="Energie-Kerne"
+                    value={num(reactorView.cores, 0)}
+                    testId="tp-reactor-cores"
+                  />
+                </div>
+                <p className="mt-2 text-[10px] leading-snug text-[#94A3B8]">
+                  Keine Nieten: Jeder Kern bringt garantiert ein neues Relikt oder Duplikat-Energie.
+                </p>
+              </div>
+            )}
 
             <p className="mt-4 text-[11px] leading-relaxed text-[#94A3B8]">
               Offengelegt und verbindlich: keine versteckten Regeln, keine Bestrafung und keine

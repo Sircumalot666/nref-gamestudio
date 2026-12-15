@@ -1,0 +1,79 @@
+// SceneRenderer — Layer-Orchestrierung, Letterbox 1600x900, DPR-Cap 2,
+// Screenshake und Clip auf die virtuelle Buehne.
+
+import { VIEW_H, VIEW_W, GW_COLORS } from '../../config/jamParameters.ts';
+import type { RenderState, SimView } from '../simTypes.ts';
+import { MountainLayer } from './layers/MountainLayer.ts';
+import { DomeLayer } from './layers/DomeLayer.ts';
+import { CoreLayer } from './layers/CoreLayer.ts';
+import { TransportLayer } from './layers/TransportLayer.ts';
+import { AnchorUiLayer } from './layers/AnchorUiLayer.ts';
+
+export class SceneRenderer {
+  private mountains = new MountainLayer();
+  private dome = new DomeLayer();
+  private core = new CoreLayer();
+  private transport = new TransportLayer();
+  private anchors = new AnchorUiLayer();
+  private view: SimView = { scale: 1, ox: 0, oy: 0, w: VIEW_W, h: VIEW_H };
+  private dpr = 1;
+
+  layout(view: SimView, dpr: number): void {
+    this.view = view;
+    this.dpr = dpr;
+  }
+
+  render(ctx: CanvasRenderingContext2D, rs: RenderState): void {
+    const { view, dpr } = this;
+
+    // Balken/Grundflaeche im Geraetraum.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = GW_COLORS.bgVoid;
+    ctx.fillRect(0, 0, Math.ceil(view.w * dpr), Math.ceil(view.h * dpr));
+
+    // Screenshake (Betrag je Reiz-Modus, im Renderer gedampft).
+    const mag = rs.shakeMag;
+    const shx = mag > 0 ? Math.sin(rs.nowMs / 24) * mag : 0;
+    const shy = mag > 0 ? Math.cos(rs.nowMs / 31) * mag * 0.6 : 0;
+
+    ctx.setTransform(
+      dpr * view.scale,
+      0,
+      0,
+      dpr * view.scale,
+      dpr * (view.ox + shx * view.scale),
+      dpr * (view.oy + shy * view.scale),
+    );
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(shx > 0 ? -shx : 0, 0, VIEW_W, VIEW_H);
+    ctx.clip();
+
+    this.dome.draw(ctx, rs);
+    this.mountains.draw(ctx, rs);
+    this.core.draw(ctx, rs);
+    this.transport.draw(ctx, rs);
+    rs.pool.draw(ctx, rs.nowMs, {
+      accent: GW_COLORS.accent,
+      reward: GW_COLORS.reward,
+      textSecondary: GW_COLORS.textSecondary,
+    });
+    this.anchors.draw(ctx, rs);
+
+    ctx.restore();
+
+    if (rs.debugVisible) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.font = '12px ui-monospace, monospace';
+      ctx.fillStyle = GW_COLORS.textSecondary;
+      ctx.textAlign = 'left';
+      const lines = [
+        `fps ${rs.fps}`,
+        `sterne ${rs.stars.length} · drohnen ${rs.drones.length} · rotten ${rs.motes.length}`,
+        `stufe ${rs.ignitionStage} · kombostufe ${rs.comboStep}`,
+      ];
+      lines.forEach((line, i) => ctx.fillText(line, 12 * dpr, (18 + i * 16) * dpr));
+    }
+  }
+}

@@ -74,11 +74,11 @@ export function FocusSessionControl() {
             ))}
           </div>
 
-          <p className="mt-4 text-[12px] text-[#94A3B8]">
-            {buildMode === 'full'
-              ? 'Aktiviert das Ablenkungsschild: Orbit-Signale und Funksprueche bleiben waehrend der Mission vom Deck.'
-              : 'Ablenkungsschild (freiwillig, sitzungsweise): blendet Inbox und Aktivitaetsstrom aus.'}
-          </p>
+          {buildMode !== 'full' && (
+            <p className="mt-4 text-[12px] text-[#94A3B8]">
+              Ablenkungsschild (freiwillig, sitzungsweise): blendet Inbox und Aktivitaetsstrom aus.
+            </p>
+          )}
           <div className="mt-2 flex items-center justify-between gap-3">
             <button
               type="button"
