@@ -29,6 +29,14 @@ import {
   getTransparencySnapshot,
   type TransparencySnapshot,
 } from './rewardEngine.ts';
+import {
+  startFocusSession,
+  toggleShield,
+  endFocusSession,
+  evaluateSession,
+  type FocusSessionState,
+  type SessionEvaluation,
+} from './focusSessionEngine.ts';
 
 // ---------------------------------------------------------------------------
 // Typen
@@ -39,6 +47,9 @@ export interface Step {
   title: string;
   completed: boolean;
   estimateMinutes?: number;
+  // @req REQ-ERF-03 — freiwilliger lokaler Beleg, ohne Bonuskopplung.
+  evidenceNote?: string;
+  evidenceRecordedAt?: number;
 }
 
 export interface MainGoal {
@@ -53,7 +64,9 @@ export interface BrainDumpEntry {
   id: string;
   text: string;
   created: number;
-  status: 'inbox' | 'triaged' | 'done';
+  status: 'inbox' | 'triaged' | 'adopted' | 'done';
+  // @req REQ-ERF-02 — optionale Frist; Verstreichen fuehrt zu sanfter Wiederansicht.
+  dueAt?: number;
 }
 
 export interface EmergencyTask {
@@ -88,6 +101,9 @@ export interface TaskEngineState {
   // @req REQ-FOK-01
   focusMode: boolean;
   focusSessionMinutes: number;
+  // @req REQ-FOK-02 — zeitgeschaetzte Sitzung mit freiwilligem Ablenkungsschild.
+  focusSession: FocusSessionState | null;
+  lastSessionEvaluation: SessionEvaluation | null;
   // @req REQ-ERF-01
   brainDumpInbox: BrainDumpEntry[];
   // @req REQ-NOT-01
@@ -152,6 +168,9 @@ export function createInitialState(buildMode: BuildMode = 'thesis'): TaskEngineS
     // @req REQ-FOK-01
     focusMode: false,
     focusSessionMinutes: FOCUS_SESSION_MINUTES,
+    // @req REQ-FOK-02
+    focusSession: null,
+    lastSessionEvaluation: null,
     // @req REQ-ERF-01
     brainDumpInbox: [],
     // @req REQ-NOT-01
@@ -260,6 +279,50 @@ export function exitFocusMode(state: TaskEngineState): TaskEngineState {
   return { ...state, focusMode: false, mode: 'ready' };
 }
 
+// ---------------------------------------------------------------------------
+// Zeitgeschaetzte Fokussitzung (REQ-FOK-02) — freiwilliges Schild, Bonus ohne Strafe
+// ---------------------------------------------------------------------------
+
+/** @req REQ-FOK-02 — Startet eine Sitzung mit Schaetzung; Schild sitzungsweise freiwillig. */
+export function startTimedFocusSession(
+  state: TaskEngineState,
+  estimatedMinutes: number,
+  shieldActive: boolean,
+  now: number,
+): TaskEngineState {
+  if (getActiveMainGoal(state) === null) return state;
+  return {
+    ...state,
+    focusMode: true,
+    mode: 'focussing',
+    focusSession: startFocusSession({ estimatedMinutes, shieldActive, now }),
+  };
+}
+
+/** @req REQ-FOK-02 — Schild hin- und herschalten (nur laufende Sitzung). */
+export function toggleFocusShield(state: TaskEngineState): TaskEngineState {
+  if (!state.focusSession) return state;
+  return { ...state, focusSession: toggleShield(state.focusSession) };
+}
+
+/**
+ * @req REQ-FOK-02 — Ruhige Abschluss-Auswertung: Schaetzbonus additiv bei Treffsicherheit;
+ * UEberschreitung fuehrt NIEMALS zu Abzug oder Sanktion (penalized ist strukturell false).
+ */
+export function concludeFocusSession(state: TaskEngineState, now: number): TaskEngineState {
+  if (!state.focusSession) return state;
+  const ended = endFocusSession(state.focusSession, now);
+  const evaluation = evaluateSession(ended, now);
+  return {
+    ...state,
+    focusSession: ended,
+    lastSessionEvaluation: evaluation,
+    points: state.points + evaluation.bonusPoints,
+    focusMode: false,
+    mode: 'ready',
+  };
+}
+
 function dateKeyOf(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
@@ -355,6 +418,7 @@ export function getRewardTransparency(state: TaskEngineState): TransparencySnaps
 export function captureBrainDump(
   state: TaskEngineState,
   text: string,
+  opts: { dueAt?: number } = {},
 ): TaskEngineState {
   const trimmed = text.trim();
   if (trimmed.length === 0) {
@@ -365,6 +429,7 @@ export function captureBrainDump(
     text: trimmed,
     created: Date.now(),
     status: 'inbox',
+    ...(opts.dueAt !== undefined ? { dueAt: opts.dueAt } : {}),
   };
   return { ...state, brainDumpInbox: [...state.brainDumpInbox, entry] };
 }
@@ -380,6 +445,111 @@ export function triageBrainDump(
       e.id === id ? { ...e, status: 'triaged' as const } : e,
     ),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Ueberfaelligkeit (REQ-ERF-02) — sanfte Wiederansicht, niemals Bestrafung
+// ---------------------------------------------------------------------------
+
+/**
+ * @req REQ-ERF-02 — Inbox-Eintraege mit verstrichener Frist (aelteste zuerst).
+ * Nur Status 'inbox' zaehlt; ohne dueAt/zukunftige Frist/anderer Status nie ueberfaellig.
+ */
+export function getOverdueInboxItems(state: TaskEngineState, now: number): BrainDumpEntry[] {
+  return state.brainDumpInbox
+    .filter((e) => e.status === 'inbox' && e.dueAt !== undefined && e.dueAt < now)
+    .sort((a, b) => (a.dueAt as number) - (b.dueAt as number));
+}
+
+/**
+ * @req REQ-ERF-02 — Ein-Klick-UEbernahme: wandert als naechsten offenen Schritt ins aktive
+ * Hauptziel (oder begruendet ein neues); Originaltext bleibt erhalten, keine Strafe.
+ */
+export function adoptInboxItem(state: TaskEngineState, id: string): TaskEngineState {
+  const entry = state.brainDumpInbox.find((e) => e.id === id);
+  if (!entry || entry.status !== 'inbox') return state;
+  const boxed = state.brainDumpInbox.map((e) =>
+    e.id === id ? { ...e, status: 'adopted' as const } : e,
+  );
+  const goal = getActiveMainGoal(state);
+  if (goal) {
+    const step: Step = { id: nextId('step'), title: entry.text, completed: false };
+    const steps = [...goal.steps, step];
+    const updatedGoal: MainGoal = {
+      ...goal,
+      steps,
+      activeStepId: goal.activeStepId ?? step.id,
+      completed: false,
+    };
+    return {
+      ...state,
+      brainDumpInbox: boxed,
+      mainGoals: state.mainGoals.map((g) => (g.id === goal.id ? updatedGoal : g)),
+    };
+  }
+  return setActiveMainGoal({ ...state, brainDumpInbox: boxed }, entry.text, [entry.text]);
+}
+
+// ---------------------------------------------------------------------------
+// Lokale Belege (REQ-ERF-03) — freiwillig, rein lokal, ohne Bonuskopplung
+// ---------------------------------------------------------------------------
+
+/**
+ * @req REQ-ERF-03 — Freiwillige Belegnotiz am aktiven Schritt, rein lokal persistiert.
+ * Explizit KEINE Punkte-Aenderung (weder Bonus noch Abzug); leere Notizen werden ignoriert.
+ */
+export function recordEvidenceOnActiveStep(
+  state: TaskEngineState,
+  note: string,
+): TaskEngineState {
+  const goal = getActiveMainGoal(state);
+  if (!goal || !goal.activeStepId) return state;
+  const trimmed = note.trim();
+  if (trimmed.length === 0) return state;
+  const stamp = Date.now();
+  return {
+    ...state,
+    mainGoals: state.mainGoals.map((g) =>
+      g.id !== goal.id
+        ? g
+        : {
+            ...g,
+            steps: g.steps.map((s) =>
+              s.id === goal.activeStepId
+                ? { ...s, evidenceNote: trimmed, evidenceRecordedAt: s.evidenceRecordedAt ?? stamp }
+                : s,
+            ),
+          },
+    ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Asynchroner Aktivitaetsstrom (REQ-SOZ-01) — Body Doubling, geringe Mutualitaet
+// ---------------------------------------------------------------------------
+
+export interface ActivitySample {
+  id: string;
+  actor: string;
+  verb: string;
+  topic: string;
+  agoHours: number;
+  kind: 'sample';
+}
+
+export const ACTIVITY_DISCLAIMER = 'Synthetische Beispieldaten (Demonstrationsbetrieb)';
+
+/** @req REQ-SOZ-01 — Festgesetzte Beispieldaten; Praesenz ohne Leistungserwartung. */
+export const SYNTHETIC_ACTIVITY_FEED: ActivitySample[] = [
+  { id: 'feed_1', actor: 'Samira', verb: 'hat begonnen', topic: 'Literatur-Review', agoHours: 3, kind: 'sample' },
+  { id: 'feed_2', actor: 'Ben', verb: 'ordnet nebenbei', topic: 'Versuchsdaten', agoHours: 7, kind: 'sample' },
+  { id: 'feed_3', actor: 'Marlene', verb: 'bleibt bei', topic: 'Abstract-Feinschliff', agoHours: 11, kind: 'sample' },
+  { id: 'feed_4', actor: 'Ilja', verb: 'notiert fuer später', topic: 'Diagrammfarben', agoHours: 26, kind: 'sample' },
+];
+
+/** @req REQ-SOZ-01 — thesis liefert Samples; full bleibt inhaltsleer (keine Fake-Daten). */
+export function getActivityFeed(state: TaskEngineState): ActivitySample[] {
+  return state.buildMode === 'thesis' ? SYNTHETIC_ACTIVITY_FEED : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -482,9 +652,17 @@ export interface TaskEngine {
   setActiveMainGoal(title: string, rawSteps: (string | Step)[]): void;
   enterFocusMode(): void;
   exitFocusMode(): void;
+  // @req REQ-FOK-02
+  startTimedFocusSession(estimatedMinutes: number, shieldActive: boolean): void;
+  toggleFocusShield(): void;
+  concludeFocusSession(): void;
   completeActiveStep(): void;
   captureBrainDump(text: string): void;
   triageBrainDump(id: string): void;
+  // @req REQ-ERF-02
+  adoptInboxItem(id: string): void;
+  // @req REQ-ERF-03
+  recordEvidence(note: string): void;
   enterEmergencyMode(): void;
   completeEmergencyTask(): void;
   exitEmergencyMode(): void;
@@ -520,9 +698,18 @@ export function createTaskEngine(
     setActiveMainGoal: (title, rawSteps) => commit(setActiveMainGoal(state, title, rawSteps)),
     enterFocusMode: () => commit(enterFocusMode(state)),
     exitFocusMode: () => commit(exitFocusMode(state)),
+    // @req REQ-FOK-02
+    startTimedFocusSession: (minutes, shield) =>
+      commit(startTimedFocusSession(state, minutes, shield, now())),
+    toggleFocusShield: () => commit(toggleFocusShield(state)),
+    concludeFocusSession: () => commit(concludeFocusSession(state, now())),
     completeActiveStep: () => commit(completeActiveStep(state, { rng, now: now() })),
     captureBrainDump: (text) => commit(captureBrainDump(state, text)),
     triageBrainDump: (id) => commit(triageBrainDump(state, id)),
+    // @req REQ-ERF-02
+    adoptInboxItem: (id) => commit(adoptInboxItem(state, id)),
+    // @req REQ-ERF-03
+    recordEvidence: (note) => commit(recordEvidenceOnActiveStep(state, note)),
     enterEmergencyMode: () => commit(enterEmergencyMode(state)),
     completeEmergencyTask: () => commit(completeEmergencyTask(state)),
     exitEmergencyMode: () => commit(exitEmergencyMode(state)),
@@ -531,4 +718,10 @@ export function createTaskEngine(
 
 // Validitätshelfer für UI / Tests
 export { clampNumeric };
-export type { SensoryMode, BuildMode, TransparencySnapshot };
+export type {
+  SensoryMode,
+  BuildMode,
+  TransparencySnapshot,
+  FocusSessionState,
+  SessionEvaluation,
+};

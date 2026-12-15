@@ -9,6 +9,8 @@ import { FocusStage } from './components/FocusStage.tsx';
 import { BrainDumpInbox } from './components/BrainDumpInbox.tsx';
 import { EmergencyOverlay } from './components/EmergencyOverlay.tsx';
 import { TransparencyDrawer } from './components/TransparencyDrawer.tsx';
+import { OverdueStrip } from './components/OverdueStrip.tsx';
+import { ActivityStream } from './components/ActivityStream.tsx';
 import { useSensory } from './context/SensoryContext.tsx';
 
 function BackgroundLayer() {
@@ -62,12 +64,16 @@ export default function App() {
 
       <div className="flex min-h-screen flex-col">
         <TopBar />
-        <main className="flex flex-1 items-center justify-center px-4 py-8">
-          <FocusStage />
+        <main className="flex flex-1 items-start justify-center px-4 py-8">
+          <div className="flex w-full max-w-6xl items-start gap-6">
+            <FocusStage className="min-w-0 flex-1" />
+            <ActivityStream />
+          </div>
         </main>
       </div>
 
       <BrainDumpInbox />
+      <OverdueStrip />
       <EmergencyOverlay />
       <TransparencyDrawer />
     </div>

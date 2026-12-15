@@ -39,6 +39,9 @@ export interface DesignParametersSchema {
     baseRewardPoints: NumericParameter;
     variableBonusProbability: NumericParameter;
     variableBonusMultiplier: NumericParameter;
+    // @req REQ-FOK-02 — Schaetzbonus und Toleranz (ohne Zeitstrafe).
+    estimationAccuracyBonusPoints: NumericParameter;
+    estimationTolerancePercent: NumericParameter;
   };
 }
 
@@ -83,3 +86,9 @@ export const REWARD_DEGRESSIVE_FLOOR = DEGRESSIVE_FLOOR_MULTIPLIER.default;
 export const BASE_REWARD_POINTS = designParameters.parameters.baseRewardPoints.default;
 export const VARIABLE_BONUS_PROBABILITY = designParameters.parameters.variableBonusProbability.default;
 export const VARIABLE_BONUS_MULTIPLIER = designParameters.parameters.variableBonusMultiplier.default;
+
+// @req REQ-FOK-02 — Schaetzbonus-Punkte und Toleranzband (Prozent der Schaetzung).
+export const ESTIMATION_ACCURACY_BONUS_POINTS =
+  designParameters.parameters.estimationAccuracyBonusPoints.default;
+export const ESTIMATION_TOLERANCE_PERCENT =
+  designParameters.parameters.estimationTolerancePercent.default;

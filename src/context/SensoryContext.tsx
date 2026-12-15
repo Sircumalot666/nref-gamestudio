@@ -17,11 +17,17 @@ import {
   getActiveMainGoal,
   getVisibleStep,
   getRewardTransparency,
+  getOverdueInboxItems,
+  getActivityFeed,
+  ACTIVITY_DISCLAIMER,
+  type ActivitySample,
   type BrainDumpEntry,
   type EmergencyTask,
+  type FocusSessionState,
   type MainGoal,
   type RewardEvent,
   type SensoryMode,
+  type SessionEvaluation,
   type Step,
   type TaskEngine,
   type TaskEngineState,
@@ -98,6 +104,20 @@ interface SensoryContextValue {
   transparencyOpen: boolean;
   openTransparency: () => void;
   closeTransparency: () => void;
+  // @req REQ-ERF-02 — sanft wiedergekehrte Eintraege (Ruhe-Violett).
+  overdueInbox: BrainDumpEntry[];
+  adoptInbox: (id: string) => void;
+  // @req REQ-ERF-03 — freiwilliger lokaler Beleg.
+  recordEvidence: (note: string) => void;
+  // @req REQ-FOK-02 — Sitzungssteuerung.
+  focusSession: FocusSessionState | null;
+  lastSessionEvaluation: SessionEvaluation | null;
+  startTimedSession: (minutes: number, shield: boolean) => void;
+  toggleShield: () => void;
+  concludeSession: () => void;
+  // @req REQ-SOZ-01 — asynchroner Aktivitaetsstrom (Samples).
+  activityFeed: ActivitySample[];
+  activityDisclaimer: string;
   setSensoryMode: (mode: SensoryMode) => void;
   setMainGoal: (title: string, steps: string[]) => void;
   enterFocusMode: () => void;
@@ -163,6 +183,35 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
     transparencyOpen,
     openTransparency: () => setTransparencyOpen(true),
     closeTransparency: () => setTransparencyOpen(false),
+    // @req REQ-ERF-02
+    overdueInbox: getOverdueInboxItems(state, Date.now()),
+    adoptInbox: (id) => {
+      engine.adoptInboxItem(id);
+      forceRender();
+    },
+    // @req REQ-ERF-03
+    recordEvidence: (note) => {
+      engine.recordEvidence(note);
+      forceRender();
+    },
+    // @req REQ-FOK-02
+    focusSession: state.focusSession,
+    lastSessionEvaluation: state.lastSessionEvaluation,
+    startTimedSession: (minutes, shield) => {
+      engine.startTimedFocusSession(minutes, shield);
+      forceRender();
+    },
+    toggleShield: () => {
+      engine.toggleFocusShield();
+      forceRender();
+    },
+    concludeSession: () => {
+      engine.concludeFocusSession();
+      forceRender();
+    },
+    // @req REQ-SOZ-01
+    activityFeed: getActivityFeed(state),
+    activityDisclaimer: ACTIVITY_DISCLAIMER,
     setSensoryMode: (mode) => {
       engine.setSensoryMode(mode);
       forceRender();

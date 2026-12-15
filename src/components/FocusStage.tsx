@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { CircleCheck, Play, CircleStop, Target } from 'lucide-react';
 import { OrbitalProgress } from './OrbitalProgress.tsx';
 import { RewardFeedback } from './RewardFeedback.tsx';
+import { FocusSessionControl } from './FocusSessionControl.tsx';
+import { EvidenceField } from './EvidenceField.tsx';
 import { useSensory } from '../context/SensoryContext.tsx';
 import { cn } from '../lib/utils.ts';
 
@@ -77,6 +79,8 @@ export function FocusStage({ className }: { className?: string }) {
                     <CircleCheck className="h-4 w-4" strokeWidth={2.25} />
                     Schritt abschließen
                   </button>
+
+                  <EvidenceField />
                 </motion.div>
               ) : (
                 <motion.div
@@ -129,6 +133,7 @@ export function FocusStage({ className }: { className?: string }) {
             </div>
 
             <RewardFeedback />
+            <FocusSessionControl />
           </div>
         </div>
       </div>

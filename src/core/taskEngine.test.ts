@@ -17,12 +17,21 @@ import {
   loadState,
   persistState,
   getRewardTransparency,
+  getOverdueInboxItems,
+  adoptInboxItem,
+  recordEvidenceOnActiveStep,
+  getActivityFeed,
+  SYNTHETIC_ACTIVITY_FEED,
+  startTimedFocusSession,
+  toggleFocusShield,
+  concludeFocusSession,
   type TaskEngineState,
 } from './taskEngine';
 import {
   REWARD_DEGRESSIVE_START,
   REWARD_DEGRESSIVE_FLOOR,
   BASE_REWARD_POINTS,
+  ESTIMATION_ACCURACY_BONUS_POINTS,
 } from '../config/designParameters.ts';
 
 class MemoryStorage {
@@ -306,5 +315,104 @@ describe('REQ-BEL integration in taskEngine', () => {
     expect(snap.degressionStage).toBe(2);
     expect(snap.currentMultiplier).toBe(1);
     expect(snap.expectedCore).toBe(BASE_REWARD_POINTS);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Sprint 3 — REQ-FOK-02 / REQ-ERF-02 / REQ-ERF-03 / REQ-SOZ-01
+// ---------------------------------------------------------------------------
+describe('Sprint 3 integration', () => {
+  const T0 = Date.UTC(2026, 5, 1, 9, 0, 0);
+  const MIN = 60000;
+
+  function goalState(): TaskEngineState {
+    return setActiveMainGoal(createInitialState(), 'Ziel', ['A']);
+  }
+
+  function boxState(): TaskEngineState {
+    const base = goalState();
+    const mk = (id: string, text: string, dueAt?: number, status: 'inbox' | 'triaged' = 'inbox') => ({
+      id,
+      text,
+      created: T0 - 3600000,
+      status,
+      ...(dueAt !== undefined ? { dueAt } : {}),
+    });
+    return {
+      ...base,
+      brainDumpInbox: [
+        mk('old', 'Alter Gedanke', T0 - 90 * MIN),
+        mk('mid', 'Mittlerer Gedanke', T0 - 30 * MIN),
+        mk('future', 'ZukuENFTIGER Gedanke', T0 + 30 * MIN),
+        mk('nofirst', 'Gedanke ohne Frist'),
+        mk('tri', 'Bearbeiteter Gedanke', T0 - 60 * MIN, 'triaged'),
+      ],
+    };
+  }
+
+  it('filtert Ueberfaellige sauber und sortiert aelteste zuerst', () => {
+    const items = getOverdueInboxItems(boxState(), T0);
+    expect(items.map((e) => e.text)).toEqual(['Alter Gedanke', 'Mittlerer Gedanke']);
+  });
+
+  it('nimmt Ueberfaellige per Ein-Klick ins aktive Ziel auf', () => {
+    const state = boxState();
+    const adopted = adoptInboxItem(state, 'mid');
+    expect(adopted.brainDumpInbox.find((e) => e.id === 'mid')!.status).toBe('adopted');
+    const goal = getActiveMainGoal(adopted)!;
+    expect(goal.steps.some((s) => s.title === 'Mittlerer Gedanke')).toBe(true);
+    expect(getVisibleStep(adopted)!.title).toBe('A');
+  });
+
+  it('begruendet ohne aktives Ziel ein neues (kein Zwang, keine Strafe)', () => {
+    const bare = adoptInboxItem(createInitialState(), 'irgendwas');
+    expect(bare.mainGoals.length).toBe(0);
+    const seeded = { ...createInitialState(), brainDumpInbox: boxState().brainDumpInbox };
+    const adopted = adoptInboxItem({ ...seeded, activeMainGoalId: null, mainGoals: [] }, 'old');
+    expect(adopted.mainGoals.length).toBe(1);
+    expect(adopted.mainGoals[0].title).toBe('Alter Gedanke');
+  });
+
+  it('speichert Belege rein lokal und beruehrt Punkte nicht', () => {
+    const state = goalState();
+    const before = state.points;
+    const withProof = recordEvidenceOnActiveStep(state, 'Screenshot in Ablage');
+    const step = getActiveMainGoal(withProof)!.steps[0];
+    expect(step.evidenceNote).toBe('Screenshot in Ablage');
+    expect(step.evidenceRecordedAt).toBeTruthy();
+    expect(withProof.points).toBe(before);
+    expect(recordEvidenceOnActiveStep(state, '   ')).toBe(state);
+  });
+
+  it('liefert klar gekennzeichnete Beispiel-Daten nur im Thesis-Modus', () => {
+    const feed = getActivityFeed(createInitialState('thesis'));
+    expect(feed.length).toBe(SYNTHETIC_ACTIVITY_FEED.length);
+    expect(feed.every((f) => f.kind === 'sample')).toBe(true);
+    expect(getActivityFeed(createInitialState('full'))).toEqual([]);
+  });
+
+  it('gutschriftet Schaetzbonus additiv bei Treffsicherheit', () => {
+    let state = goalState();
+    state = startTimedFocusSession(state, 25, true, T0);
+    expect(state.focusMode).toBe(true);
+    expect(state.focusSession!.shieldActive).toBe(true);
+    state = concludeFocusSession(state, T0 + 24 * MIN);
+    expect(state.lastSessionEvaluation!.estimateAccurate).toBe(true);
+    expect(state.points).toBe(ESTIMATION_ACCURACY_BONUS_POINTS);
+    expect(state.focusMode).toBe(false);
+  });
+
+  it('belohnt UEberschreitung nicht, bestraft sie aber ebenso wenig', () => {
+    let state = goalState();
+    state = startTimedFocusSession(state, 25, false, T0);
+    state = toggleFocusShield(state);
+    expect(state.focusSession!.shieldActive).toBe(true);
+    state = concludeFocusSession(state, T0 + 40 * MIN);
+    const ev = state.lastSessionEvaluation!;
+    expect(ev.deltaMinutes).toBeGreaterThan(0);
+    expect(ev.estimateAccurate).toBe(false);
+    expect(ev.bonusPoints).toBe(0);
+    expect(ev.penalized).toBe(false);
+    expect(state.points).toBe(0);
   });
 });
