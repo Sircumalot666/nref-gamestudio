@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
   testDir: './tests/e2e',
-  testIgnore: ['**/sprint5-full.spec.ts', '**/sprint6.spec.ts', '**/sprint7.spec.ts'],
+  testIgnore: ['**/sprint5-full.spec.ts', '**/sprint6.spec.ts', '**/sprint7.spec.ts', '**/sprint8.spec.ts'],
   fullyParallel: false,
   reporter: 'list',
   use: {

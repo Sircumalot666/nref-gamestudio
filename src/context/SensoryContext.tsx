@@ -23,9 +23,12 @@ import {
   getAtlasView,
   getExpeditionView,
   getRouteOverview,
+  getBaseYieldView,
+  getOrbitDebris,
   ACTIVITY_DISCLAIMER,
   type ActivitySample,
   type AtlasCard,
+  type BaseYieldView,
   type ExpeditionMeter,
   type ObservatoryCard,
   type RouteChip,
@@ -42,6 +45,7 @@ import {
   type TaskEngineState,
   type TransparencySnapshot,
 } from '../core/taskEngine.ts';
+import { isAudioEnabled, setAudioEnabled } from '../core/gameSfx.ts';
 import type { BuildMode } from '../config/designParameters.ts';
 
 export interface SensoryProfile {
@@ -130,6 +134,17 @@ interface SensoryContextValue {
   // @req REQ-BEL-04 — Sternwarte (full).
   observatoryCards: ObservatoryCard[];
   upgradeObs: (moduleId: string) => void;
+  // @req REQ-BEL-05 (full) — passiver Basis-Ertrag: Live-Snapshot + Sammeln.
+  getBaseYieldSnapshot: (now?: number) => BaseYieldView;
+  collectBaseYieldAction: () => number;
+  // @req REQ-ERF-04 (full) — Space Debris im Orbit.
+  orbitDebris: BrainDumpEntry[];
+  salvageDebrisAction: (id: string) => void;
+  // @req REQ-ZIEL-01 (full) — eigene Etappenziele direkt an die Mission anhaengen.
+  addStepAction: (title: string) => void;
+  // @req REQ-REI-02 — Audio-Toggle (Standard AUS; calm strukturell stumm).
+  audioEnabled: boolean;
+  setAudioEnabledAction: (enabled: boolean) => void;
   // @req REQ-SOZ-02 — Sternenatlas & Expedition (full).
   atlasCards: AtlasCard[];
   expedition: ExpeditionMeter;
@@ -183,16 +198,18 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
   const engine = engineRef.current;
 
   // @req REQ-REI-01 — synthetische Beispieldaten in thesis (kein leerer Zustand).
+  // full: bewusst KEINE Dummy-Mission — Nutzer legen eigene Routen an.
   const [, forceRender] = useReducer((n: number) => n + 1, 0);
   const [transparencyOpen, setTransparencyOpen] = useState(false);
   const [chronicleOpen, setChronicleOpen] = useState(false);
+  const [audioEnabled, setAudioEnabledState] = useState(() => isAudioEnabled());
 
   useEffect(() => {
-    if (engine.getState().mainGoals.length === 0) {
+    if (buildMode === 'thesis' && engine.getState().mainGoals.length === 0) {
       engine.setActiveMainGoal(SAMPLE_GOAL.title, SAMPLE_GOAL.steps);
       forceRender();
     }
-  }, [engine]);
+  }, [engine, buildMode]);
 
   // Wert wird bei jedem (forced) Render frisch abgeleitet.
   const state = engine.getState();
@@ -248,6 +265,30 @@ export function SensoryProvider({ children }: { children: ReactNode }) {
     upgradeObs: (moduleId) => {
       engine.upgradeModule(moduleId);
       forceRender();
+    },
+    // @req REQ-BEL-05 (full) — Live-Snapshot ohne Seiteneffekt + additives Sammeln.
+    getBaseYieldSnapshot: (now) => getBaseYieldView(engine.getState(), now ?? Date.now()),
+    collectBaseYieldAction: () => {
+      const granted = engine.collectBaseYield();
+      forceRender();
+      return granted;
+    },
+    // @req REQ-ERF-04 (full)
+    orbitDebris: getOrbitDebris(state),
+    salvageDebrisAction: (id) => {
+      engine.salvageDebris(id);
+      forceRender();
+    },
+    // @req REQ-ZIEL-01 (full)
+    addStepAction: (title) => {
+      engine.addStepToActiveGoal(title);
+      forceRender();
+    },
+    // @req REQ-REI-02 — Audio-Toggle lokal persistiert.
+    audioEnabled,
+    setAudioEnabledAction: (enabled) => {
+      setAudioEnabled(enabled);
+      setAudioEnabledState(enabled);
     },
     // @req REQ-SOZ-02
     atlasCards: getAtlasView(state),

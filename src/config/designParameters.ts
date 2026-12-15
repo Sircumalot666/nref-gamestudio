@@ -47,8 +47,13 @@ export interface DesignParametersSchema {
     observatoryUpgradeCostBase: NumericParameter;
     observatoryUpgradeCostGrowth: NumericParameter;
     // @req REQ-SOZ-02 — Gemeinschaftsexpedition (nur full).
-    expeditionCommunityTarget: NumericParameter;
+       expeditionCommunityTarget: NumericParameter;
     expeditionSimulatedCommunityBase: NumericParameter;
+    // @req REQ-BEL-05 — Passiver Basis-Ertrag (nur full).
+    baseYieldPerMinutePerLevel: NumericParameter;
+    baseYieldMaxStoreMinutes: NumericParameter;
+    // @req REQ-ERF-04 — Schrott-Token je verwertetem Debris-Fragment (nur full).
+    debrisSalvageBonus: NumericParameter;
   };
 }
 
@@ -113,3 +118,13 @@ export const EXPEDITION_COMMUNITY_TARGET =
   designParameters.parameters.expeditionCommunityTarget.default;
 export const EXPEDITION_SIMULATED_COMMUNITY_BASE =
   designParameters.parameters.expeditionSimulatedCommunityBase.default;
+
+// @req REQ-BEL-05 — Passiver Basis-Ertrag: Energie pro Minute je Modul-Stufe und
+// faire Speicher-Kappe in Minuten (kein Verfall, nur Inflations-Stopp).
+export const BASE_YIELD_PER_MINUTE_PER_LEVEL =
+  designParameters.parameters.baseYieldPerMinutePerLevel.default;
+export const BASE_YIELD_MAX_STORE_MINUTES =
+  designParameters.parameters.baseYieldMaxStoreMinutes.default;
+
+// @req REQ-ERF-04 — Fixer, transparenter Schrott-Token beim Verwerten eines Fragments.
+export const DEBRIS_SALVAGE_BONUS = designParameters.parameters.debrisSalvageBonus.default;

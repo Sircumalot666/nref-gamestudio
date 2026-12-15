@@ -1,8 +1,12 @@
 // @req REQ-ERF-02
+// @req REQ-REI-01
 import { Timer, CornerDownLeft } from 'lucide-react';
 import { useSensory } from '../context/SensoryContext.tsx';
+import { cn } from '../lib/utils.ts';
 
-export function OverdueStrip() {
+// docked=false (thesis): fixierte Leiste ueber der Inbox, 1:1 wie zuvor.
+// docked=true (full): normale Zeile im unteren HUD-Dock (kein fixed).
+export function OverdueStrip({ docked = false }: { docked?: boolean }) {
   const { overdueInbox, adoptInbox, focusMode, focusSession, profile } = useSensory();
   const shieldUp = !!focusSession && focusSession.status === 'running' && focusSession.shieldActive;
 
@@ -11,10 +15,19 @@ export function OverdueStrip() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-[132px] z-20 px-4"
+      className={cn(
+        docked
+          ? 'relative z-10 mb-2'
+          : 'pointer-events-none fixed inset-x-0 bottom-[132px] z-20 px-4',
+      )}
       data-testid="overdue-strip"
     >
-      <div className="pointer-events-auto mx-auto w-full max-w-2xl rounded-2xl border border-[rgba(167,139,250,0.28)] bg-[#121826]/92 p-3 backdrop-blur-md">
+      <div
+        className={cn(
+          'pointer-events-auto mx-auto w-full rounded-2xl border border-[rgba(167,139,250,0.28)] p-3 backdrop-blur-md',
+          docked ? 'bg-[#121826]/70' : 'max-w-2xl bg-[#121826]/92',
+        )}
+      >
         <p className="mb-2 flex items-center gap-2 px-1 text-[11px] tracking-[0.2em] text-[#C4B5FD] uppercase">
           <Timer className="h-3.5 w-3.5 text-[#A78BFA]" strokeWidth={2} />
           Sanft zurueck — Fristen verstrichen, alles gut

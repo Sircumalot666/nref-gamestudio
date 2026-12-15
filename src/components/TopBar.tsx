@@ -10,11 +10,13 @@ import { cn } from '../lib/utils.ts';
 export function TopBar({ className }: { className?: string }) {
   const { emergencyMode, enterEmergencyMode, points, openTransparency, buildMode, openChronicle } =
     useSensory();
+  const full = buildMode === 'full';
 
   return (
     <header
       className={cn(
         'flex items-center justify-between gap-4 border-b border-[rgba(148,163,184,0.12)] px-6 py-4 backdrop-blur-sm',
+        full && 'bg-[#121826]/45',
         className,
       )}
     >
@@ -24,11 +26,13 @@ export function TopBar({ className }: { className?: string }) {
         </span>
         <div className="leading-tight">
           <p className="text-[13px] font-semibold tracking-[0.22em] text-[#F1F5F9] uppercase">
-            NREF Observatorium
+            {full ? 'Astral-Observatorium' : 'NREF Observatorium'}
           </p>
-          <p className="text-[11px] tracking-wide text-[#94A3B8]">
-            Calm Observatory / Tactical Atelier
-          </p>
+          {!full && (
+            <p className="text-[11px] tracking-wide text-[#94A3B8]">
+              Calm Observatory / Tactical Atelier
+            </p>
+          )}
         </div>
       </div>
 

@@ -21,7 +21,7 @@ export function RouteSwitcher() {
 
   return (
     <div
-      className="mb-4 rounded-2xl border border-[rgba(148,163,184,0.12)] bg-[#121826]/70 px-4 py-3 backdrop-blur-sm"
+      className="mb-4 rounded-2xl border border-[rgba(148,163,184,0.10)] bg-[#121826]/55 px-4 py-3 backdrop-blur-md"
       data-testid="route-switcher"
     >
       <div className="flex items-center justify-between gap-3">
@@ -101,7 +101,7 @@ export function RouteSwitcher() {
                     setSteps('');
                     setCreating(false);
                   }}
-                  className="mt-3 rounded-xl border border-[rgba(148,163,184,0.14)] bg-[#1A2234]/60 p-3"
+                  className="mt-3 rounded-xl border border-[rgba(148,163,184,0.10)] bg-[#121826]/55 p-3 backdrop-blur-md"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <input
@@ -115,7 +115,7 @@ export function RouteSwitcher() {
                     <input
                       value={steps}
                       onChange={(e) => setSteps(e.target.value)}
-                      placeholder="Schritte, kommasepariert"
+                      placeholder="Etappenziele, kommasepariert"
                       data-testid="route-steps-input"
                       className="min-w-[220px] flex-[2] bg-transparent text-[13px] text-[#F1F5F9] placeholder:text-[#94A3B8] focus:outline-none"
                     />

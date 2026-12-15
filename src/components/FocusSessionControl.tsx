@@ -1,4 +1,5 @@
 // @req REQ-FOK-02
+// @req REQ-REI-01
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Timer, ShieldCheck, Play, CircleStop, CircleCheck } from 'lucide-react';
@@ -17,6 +18,7 @@ function fmtClock(minutes: number): string {
 
 export function FocusSessionControl() {
   const {
+    buildMode,
     focusSession,
     lastSessionEvaluation,
     startTimedSession,
@@ -48,7 +50,7 @@ export function FocusSessionControl() {
     >
       <p className="mb-4 flex items-center gap-2 text-[11px] tracking-[0.2em] text-[#94A3B8] uppercase">
         <Timer className="h-3.5 w-3.5 text-[#38BDF8]" strokeWidth={2} />
-        Zeitfenster-Protokoll
+        {buildMode === 'full' ? 'Fokus-Mission' : 'Zeitfenster-Protokoll'}
       </p>
 
       {!running && (
@@ -73,7 +75,9 @@ export function FocusSessionControl() {
           </div>
 
           <p className="mt-4 text-[12px] text-[#94A3B8]">
-            Ablenkungsschild (freiwillig, sitzungsweise): blendet Inbox und Aktivitaetsstrom aus.
+            {buildMode === 'full'
+              ? 'Aktiviert das Ablenkungsschild: Orbit-Signale und Funksprueche bleiben waehrend der Mission vom Deck.'
+              : 'Ablenkungsschild (freiwillig, sitzungsweise): blendet Inbox und Aktivitaetsstrom aus.'}
           </p>
           <div className="mt-2 flex items-center justify-between gap-3">
             <button

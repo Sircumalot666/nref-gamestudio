@@ -63,10 +63,10 @@ export function StarAtlasPanel() {
             <li
               key={card.id}
               className={cn(
-                'rounded-2xl border p-3',
+                'rounded-2xl border p-3 backdrop-blur-md',
                 card.discovered
-                  ? 'border-[rgba(56,189,248,0.35)] bg-[rgba(56,189,248,0.06)]'
-                  : 'border-[rgba(148,163,184,0.12)] bg-[#1A2234]/50',
+                  ? 'border-[rgba(56,189,248,0.30)] bg-[rgba(56,189,248,0.06)]'
+                  : 'border-[rgba(148,163,184,0.10)] bg-[#121826]/55',
               )}
               data-testid={`atlas-tile-${card.id}`}
             >
@@ -107,7 +107,7 @@ export function StarAtlasPanel() {
           ))}
         </ul>
         <p className="mt-2 text-[10px] text-[#94A3B8]">
-          Verzeichnete Sektoren bleiben dauerhaft — kein Verfall.
+          Einmal kartiert, fuer immer auf deiner Karte.
         </p>
       </section>
 
@@ -115,7 +115,7 @@ export function StarAtlasPanel() {
           Gemeinschafts-Expedition — kollektiver Fortschritt, kein Ranking
           --------------------------------------------------------------- */}
       <section
-        className="rounded-2xl border border-[rgba(148,163,184,0.12)] bg-[#1A2234]/50 p-3"
+        className="rounded-2xl border border-[rgba(148,163,184,0.10)] bg-[#121826]/55 p-3 backdrop-blur-md"
         data-testid="expedition-box"
       >
         <p className="flex items-center gap-2 text-[11px] tracking-[0.2em] text-[#94A3B8] uppercase">
@@ -144,8 +144,8 @@ export function StarAtlasPanel() {
         </div>
 
         <p className="mt-2 text-[10px] leading-snug text-[#94A3B8]">
-          Enthaelt simulierte Beitraege der Sternwarten-Stroms (Demonstration). Keine
-          Einzel-Rankings, keine Namen, keine Inaktivitaets-Sichtbarkeit.
+          Der Sammelbecken-Fortschritt enthaelt simulierte Beitraege der Sternenflotte (Demo).
+          Keine Einzel-Rankings, keine Namen, keine Abwesenheits-Anzeige.
         </p>
 
         <div className="mt-3 flex items-center justify-between gap-2">

@@ -1,16 +1,21 @@
 // @req REQ-BEL-04
+// @req REQ-BEL-05
 //
 // Pure TypeScript Sternwarten-Engine (Sprint 5, Target B `full`).
-// Schutzregeln laut specs/sprint-5-observatory-world.md:
+// Schutzregeln laut specs/sprint-5-observatory-world.md und sprint-8-game-reboot-core.md:
 //  - KEIN Gebaeudeverfall: es existiert keine Funktion, die Stufen senkt; keine Wanduhr.
 //  - KEINE kuenstlichen Wartezeiten: Upgrades wirken sofort.
 //  - Transparente Kosten: Formel oeffentlich, Parameter nur aus designParameters.ts.
 //  - Passiver Efekt pro Stufe vor Kauf einsehbar (Modulkatalog unten).
+//  - REQ-BEL-05: Passiver Ertrag ist rein additiv, ohne Verfall; die Speicher-Kappe
+//    stoppt nur die Inflation, sie nimmt NIE etwas bereits Angelaufenes weg.
 
 import {
   OBSERVATORY_MAX_MODULE_LEVEL,
   OBSERVATORY_UPGRADE_COST_BASE,
   OBSERVATORY_UPGRADE_COST_GROWTH,
+  BASE_YIELD_PER_MINUTE_PER_LEVEL,
+  BASE_YIELD_MAX_STORE_MINUTES,
 } from '../config/designParameters.ts';
 
 export type ObservatoryModuleId = 'telescope' | 'astrolabe' | 'relay' | 'biosphere';
@@ -125,4 +130,68 @@ export function raiseLevel(
   const current = levels[moduleId] ?? 0;
   if (current >= getMaxModuleLevel()) return levels;
   return { ...levels, [moduleId]: current + 1 };
+}
+
+// ---------------------------------------------------------------------------
+// Passiver Basis-Ertrag (REQ-BEL-05) — additiv, transparent, ohne Verfall
+// ---------------------------------------------------------------------------
+
+/** @req REQ-BEL-05 — Energie/Minute einer einzelnen Modul-Stufe (linear, transparent). */
+export function getModuleYieldPerMinute(level: number): number {
+  return BASE_YIELD_PER_MINUTE_PER_LEVEL * Math.max(0, level);
+}
+
+/**
+ * @req REQ-BEL-05 — Deterministische Gesamt-Rate: perLevel * Summe aller Stufen.
+ * Stufe 0 traegt nichts bei; die Rate kann strukturell nur steigen (No-Decay).
+ */
+export function getPassiveYieldPerMinute(levels: ObservatoryLevels): number {
+  const sum = OBSERVATORY_MODULE_IDS.reduce(
+    (acc, id) => acc + (levels[id] ?? 0),
+    0,
+  );
+  return getModuleYieldPerMinute(sum);
+}
+
+/**
+ * @req REQ-BEL-05 — Faire Speicher-Kappe: rate * maxStoreMinutes. Bei Rate 0 ist
+ * auch der Speicher 0 (nichts gebaut, nichts angelaufen). Die Kappe begrenzt NUR
+ * das Weitere-Anwachsen; bereits angeladener Betrag wird nie weggenommen.
+ */
+export function getBaseYieldMaxStore(ratePerMinute: number): number {
+  return Math.max(0, ratePerMinute) * BASE_YIELD_MAX_STORE_MINUTES;
+}
+
+export interface BaseYieldSettlement {
+  /** Neuer angelaufener (uncollecteder) Betrag, immer >= Eingangs-`accrued`. */
+  accrued: number;
+  /** Neuer Tick-Zeitstempel (immer `now`). */
+  lastTickAt: number;
+  /** Aktuell gueltige Speicher-Kappe. */
+  maxStore: number;
+  /** Verstrichene Minuten seit dem letzten Tick (0 bei lazy-Init). */
+  elapsedMinutes: number;
+}
+
+/**
+ * @req REQ-BEL-05 — Settlement: rechnet den angelaufenen Ertrag bis `now` fort.
+ *  - `lastTickAt <= 0` gilt als lazy-Init (frischer/alter Spielstand): elapsed = 0,
+ *    es wird NICHT rueckwirkend angerechnet — kein Inflations-Sprung beim ersten Oeffnen.
+ *  - Monotonie: das Ergebnis ist NIEMALS kleiner als der Eingangs-`accrued`
+ *    (kein Decay, keine Wegnahme, auch nicht bei Operator-Parameterwechsel).
+ *  - Kappe: `accrued` waechst hoechstens bis `maxStore` und bleibt dort ruhig stehen.
+ */
+export function settleBaseYield(
+  accrued: number,
+  ratePerMinute: number,
+  lastTickAt: number,
+  now: number,
+): BaseYieldSettlement {
+  const safeAccrued = Number.isFinite(accrued) ? Math.max(accrued, 0) : 0;
+  const maxStore = getBaseYieldMaxStore(ratePerMinute);
+  const elapsedMinutes =
+    lastTickAt > 0 && now > lastTickAt ? (now - lastTickAt) / 60000 : 0;
+  const grown = safeAccrued + Math.max(0, ratePerMinute) * elapsedMinutes;
+  const capped = Math.min(grown, Math.max(maxStore, safeAccrued));
+  return { accrued: capped, lastTickAt: now, maxStore, elapsedMinutes };
 }

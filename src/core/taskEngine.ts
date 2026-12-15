@@ -18,6 +18,7 @@ import {
   BASE_REWARD_POINTS,
   VARIABLE_BONUS_PROBABILITY,
   VARIABLE_BONUS_MULTIPLIER,
+  DEBRIS_SALVAGE_BONUS,
   clampNumeric,
   isValidSensoryMode,
   type BuildMode,
@@ -45,6 +46,9 @@ import {
   getUpgradeCost,
   getMaxModuleLevel,
   getModuleDefinition,
+  getPassiveYieldPerMinute,
+  getModuleYieldPerMinute,
+  settleBaseYield,
   type ObservatoryLevels,
   type ObservatoryModuleId,
 } from './observatoryEngine.ts';
@@ -145,6 +149,9 @@ export interface TaskEngineState {
   lastReward: RewardEvent | null;
   // @req REQ-BEL-04 — Sternwarten-Ausbau (nur full sichtbar, immer persistiert).
   observatoryLevels: ObservatoryLevels;
+  // @req REQ-BEL-05 — Passiver Basis-Ertrag: angelaufener Betrag + letzter Settlement-Tick.
+  baseYieldAccrued: number;
+  baseYieldLastTickAt: number;
   // @req REQ-SOZ-02 — permanenter Sternenatlas + kooperative Expedition.
   discoveredSectors: string[];
   expeditionPending: number;
@@ -228,6 +235,10 @@ export function createInitialState(buildMode: BuildMode = 'thesis'): TaskEngineS
     lastReward: null,
     // @req REQ-BEL-04
     observatoryLevels: createObservatoryLevels(),
+    // @req REQ-BEL-05 — lazy-Init: 0/0 bedeutet "noch kein Tick", erstes Settlement
+    // rechnet nichts rueckwirkend an (kein Inflations-Sprung bei frischem Stand).
+    baseYieldAccrued: 0,
+    baseYieldLastTickAt: 0,
     // @req REQ-SOZ-02
     discoveredSectors: [],
     expeditionPending: 0,
@@ -470,13 +481,22 @@ export function concludeFocusSession(state: TaskEngineState, now: number): TaskE
 /**
  * @req REQ-BEL-04 — Upgrade: validiert, zieht exakte Kosten ab, hebt Stufe um 1.
  * Bei Ablehnung (zu wenig Energie, Cap, unbekanntes Modul) bleibt ALLES unveraendert.
+ * @req REQ-BEL-05 — AK-YIELD-06: vor dem Stufensprung wird der Ertrag mit der ALTEN
+ * Rate korrekt angerechnet (Settlement), danach laeuft er mit der NEUEN Rate weiter.
  */
 export function upgradeObservatoryModule(
   state: TaskEngineState,
   moduleId: string,
+  now: number = Date.now(),
 ): TaskEngineState {
   const check = checkUpgrade(state.observatoryLevels, moduleId, state.points);
   if (!check.ok) return state;
+  const settled = settleBaseYield(
+    state.baseYieldAccrued,
+    getPassiveYieldPerMinute(state.observatoryLevels),
+    state.baseYieldLastTickAt,
+    now,
+  );
   const raised = raiseLevel(state.observatoryLevels, moduleId as ObservatoryModuleId);
   const def = getModuleDefinition(moduleId as ObservatoryModuleId);
   // @req REQ-ERF-03 — Positiv-Chronik: Modul-Ausbau verzeichnen.
@@ -484,11 +504,13 @@ export function upgradeObservatoryModule(
     ...state,
     points: state.points - check.cost,
     observatoryLevels: raised,
+    baseYieldAccrued: settled.accrued,
+    baseYieldLastTickAt: settled.lastTickAt,
     chronicle: recordChronicle(
       state.chronicle,
       'module_upgraded',
       `${def?.name ?? moduleId} Stufe ${(raised[moduleId as ObservatoryModuleId] ?? 0)}`,
-      Date.now(),
+      now,
     ),
   };
 }
@@ -517,6 +539,150 @@ export function getObservatoryCards(state: TaskEngineState): ObservatoryCard[] {
       nextEffect: def.levelEffects[Math.min(level, def.levelEffects.length - 1)] ?? '',
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Passiver Basis-Ertrag (REQ-BEL-05) — einsammelbar, ohne Verfall, mit Kappe
+// ---------------------------------------------------------------------------
+
+export interface BaseYieldView {
+  /** Aktuelle Gesamt-Rate in Energie/Minute (transparent im HUD sichtbar). */
+  ratePerMinute: number;
+  /** Angelaufener, einsammelbarer Betrag (bis `now` fortgerechnet). */
+  accrued: number;
+  /** Faire Speicher-Kappe (rate * maxStoreMinutes); Ertrag bleibt darueber stehen. */
+  maxStore: number;
+  /** Fuellstand 0..1 fuer den Sammel-Kern. */
+  fillFraction: number;
+  /** Beitrag dieses Modul-Stufen-Sprungs (UI-Kachel). */
+  moduleYieldPerMinute: number;
+}
+
+/**
+ * @req REQ-BEL-05 — Sicht auf den passiven Ertrag OHNE Seiteneffekt (reine Projection).
+ * UI und Tests sehen identische Werte; das Settlement bleibt rein.
+ */
+export function getBaseYieldView(state: TaskEngineState, now: number): BaseYieldView {
+  const rate = getPassiveYieldPerMinute(state.observatoryLevels);
+  const settled = settleBaseYield(state.baseYieldAccrued, rate, state.baseYieldLastTickAt, now);
+  const capForFraction = Math.max(settled.maxStore, 1);
+  return {
+    ratePerMinute: rate,
+    accrued: settled.accrued,
+    maxStore: settled.maxStore,
+    fillFraction: Math.min(1, settled.accrued / capForFraction),
+    moduleYieldPerMinute: getModuleYieldPerMinute(1),
+  };
+}
+
+function roundEnergy(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * @req REQ-BEL-05 — Ertrag einsammeln: reiner additiver Gutschrift-Vorgang.
+ * Gibt den gutgeschriebenen Betrag zurueck (0 = harmloser No-Op, keine Strafe,
+ * keine Chronik-Spam); `accrued` resetted, `lastTickAt` auf jetzt.
+ */
+export function collectBaseYield(
+  state: TaskEngineState,
+  now: number,
+): { state: TaskEngineState; granted: number } {
+  const rate = getPassiveYieldPerMinute(state.observatoryLevels);
+  const settled = settleBaseYield(state.baseYieldAccrued, rate, state.baseYieldLastTickAt, now);
+  const granted = roundEnergy(settled.accrued);
+  if (granted <= 0) {
+    return {
+      state: { ...state, baseYieldAccrued: 0, baseYieldLastTickAt: now },
+      granted: 0,
+    };
+  }
+  return {
+    state: {
+      ...state,
+      points: state.points + granted,
+      baseYieldAccrued: 0,
+      baseYieldLastTickAt: now,
+      // @req REQ-ERF-03 — Positiv-Chronik: geborgener Ertrag (gerundet, deterministisch).
+      chronicle: recordChronicle(
+        state.chronicle,
+        'base_yield_collected',
+        `Basis-Reaktor: +${granted.toLocaleString('de-DE', { maximumFractionDigits: 2 })} Energie geborgen`,
+        now,
+      ),
+    },
+    granted,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Eigene Missions-Schritte (REQ-ZIEL-01, full-Erweiterung)
+// ---------------------------------------------------------------------------
+
+/**
+ * @req REQ-ZIEL-01 (full) — Eigenen Schritt direkt an die AKTIVE Route anhaengen;
+ * ohne aktive Route wirkungslos (keine implizite Neugruendung, keine Strafe).
+ * Der neue Schritt ist offen und rueckt erst nach den bestehenden offen Schritten vor.
+ */
+export function addStepToActiveGoal(
+  state: TaskEngineState,
+  title: string,
+): TaskEngineState {
+  const goal = getActiveMainGoal(state);
+  const trimmed = title.trim();
+  if (!goal || trimmed.length === 0) return state;
+  const step: Step = { id: nextId('step'), title: trimmed, completed: false };
+  return {
+    ...state,
+    mainGoals: state.mainGoals.map((g) =>
+      g.id !== goal.id
+        ? g
+        : {
+            ...g,
+            steps: [...g.steps, step],
+            activeStepId: g.activeStepId ?? step.id,
+            completed: false,
+          },
+    ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Space Debris (REQ-ERF-04) — uebernehmen oder verwerten, nie bestrafend
+// ---------------------------------------------------------------------------
+
+/**
+ * @req REQ-ERF-04 — Fragment als Schrott verwerten: verlaesst den Orbit als 'done',
+ * ein kleiner fixer Token (debrisSalvageBonus) wird additiv gutgeschrieben.
+ * Kein Zufall, keine Frist-Kopplung, keine Wegnahme irgendwo anders.
+ */
+export function salvageBrainDumpEntry(
+  state: TaskEngineState,
+  id: string,
+  now: number = Date.now(),
+): TaskEngineState {
+  const entry = state.brainDumpInbox.find((e) => e.id === id);
+  if (!entry || entry.status !== 'inbox') return state;
+  const boxed = state.brainDumpInbox.map((e) =>
+    e.id === id ? { ...e, status: 'done' as const } : e,
+  );
+  return {
+    ...state,
+    brainDumpInbox: boxed,
+    points: state.points + DEBRIS_SALVAGE_BONUS,
+    // @req REQ-ERF-03 — Positiv-Chronik: Verwertung verzeichnen.
+    chronicle: recordChronicle(
+      state.chronicle,
+      'debris_salvaged',
+      `Truemmer verwertet: ${entry.text}`,
+      now,
+    ),
+  };
+}
+
+/** @req REQ-ERF-04 — Orbit-Besatzung: alle Inbox-Eintraege als schwebende Fragmente. */
+export function getOrbitDebris(state: TaskEngineState): BrainDumpEntry[] {
+  return state.brainDumpInbox.filter((e) => e.status === 'inbox');
 }
 
 // ---------------------------------------------------------------------------
@@ -927,6 +1093,12 @@ export interface TaskEngine {
   recordEvidence(note: string): void;
   // @req REQ-BEL-04
   upgradeModule(moduleId: string): void;
+  // @req REQ-BEL-05 (full) — passiven Basis-Ertrag einsammeln; Rueckgabe = Gutgeschriebenes.
+  collectBaseYield(): number;
+  // @req REQ-ZIEL-01 (full) — eigenen Schritt an die aktive Route anhaengen.
+  addStepToActiveGoal(title: string): void;
+  // @req REQ-ERF-04 (full) — Debris-Fragment als Schrott verwerten.
+  salvageDebris(id: string): void;
   // @req REQ-SOZ-02
   discoverSector(sectorId: string): void;
   depositExpedition(): void;
@@ -985,7 +1157,17 @@ export function createTaskEngine(
     // @req REQ-ERF-03
     recordEvidence: (note) => commit(recordEvidenceOnActiveStep(state, note)),
     // @req REQ-BEL-04
-    upgradeModule: (moduleId) => commit(upgradeObservatoryModule(state, moduleId)),
+    upgradeModule: (moduleId) => commit(upgradeObservatoryModule(state, moduleId, now())),
+    // @req REQ-BEL-05 (full)
+    collectBaseYield: () => {
+      const result = collectBaseYield(state, now());
+      commit(result.state);
+      return result.granted;
+    },
+    // @req REQ-ZIEL-01 (full)
+    addStepToActiveGoal: (title) => commit(addStepToActiveGoal(state, title)),
+    // @req REQ-ERF-04 (full)
+    salvageDebris: (id) => commit(salvageBrainDumpEntry(state, id, now())),
     // @req REQ-SOZ-02
     discoverSector: (sectorId) => commit(discoverSkySector(state, sectorId)),
     depositExpedition: () => commit(depositExpeditionContribution(state)),

@@ -3,6 +3,7 @@
 // @req REQ-FOK-01
 // @req REQ-ERF-01
 // @req REQ-NOT-01
+// @req REQ-BEL-04
 import { motion } from 'framer-motion';
 import { TopBar } from './components/TopBar.tsx';
 import { FocusStage } from './components/FocusStage.tsx';
@@ -11,16 +12,10 @@ import { EmergencyOverlay } from './components/EmergencyOverlay.tsx';
 import { TransparencyDrawer } from './components/TransparencyDrawer.tsx';
 import { OverdueStrip } from './components/OverdueStrip.tsx';
 import { ActivityStream } from './components/ActivityStream.tsx';
-import { ObservatoryDeck } from './components/ObservatoryDeck.tsx';
+import { ObservatoryWorldCanvas } from './components/ObservatoryWorldCanvas.tsx';
 import { RouteSwitcher } from './components/RouteSwitcher.tsx';
-import { ChronicleDrawer } from './components/ChronicleDrawer.tsx';
-
-// @req REQ-BEL-04 — full: Sternwarten-Deck; thesis: Aktivitaetsstrom (v1.0 unveraendert).
-function RightRail() {
-  const { buildMode } = useSensory();
-  return buildMode === 'full' ? <ObservatoryDeck /> : <ActivityStream />;
-}
-import { useSensory } from './context/SensoryContext.tsx';
+import { FullGameShell } from './components/game/FullGameShell.tsx';
+import { useSensory, useBuildMode } from './context/SensoryContext.tsx';
 
 function BackgroundLayer() {
   const { profile } = useSensory();
@@ -66,7 +61,10 @@ function BackgroundLayer() {
   );
 }
 
-export default function App() {
+// ---------------------------------------------------------------------------
+// thesis-Modus: exakt das bisherige Layout (v1.0), bit-identisch.
+// ---------------------------------------------------------------------------
+function ThesisStudioLayout() {
   return (
     <div className="relative min-h-screen bg-[#0B0F17] text-[#F1F5F9]">
       <BackgroundLayer />
@@ -78,7 +76,7 @@ export default function App() {
             <RouteSwitcher />
             <div className="flex items-start gap-6">
               <FocusStage className="min-w-0 flex-1" />
-              <RightRail />
+              <ActivityStream />
             </div>
           </div>
         </main>
@@ -88,7 +86,30 @@ export default function App() {
       <OverdueStrip />
       <EmergencyOverlay />
       <TransparencyDrawer />
-      <ChronicleDrawer />
     </div>
   );
+}
+
+// ---------------------------------------------------------------------------
+// full-Modus: atmosphaerische Spielwelt (Sternenhimmel/Observatorium) als
+// fixierter Hintergrund, darueber die Game-Shell mit vier Decks. Alles im
+// Layout-Fluss — kein HUD-Element verdeckt ein anderes.
+// ---------------------------------------------------------------------------
+function FullStudioLayout() {
+  return (
+    <div className="relative min-h-screen bg-[#0B0F17] text-[#F1F5F9]">
+      <ObservatoryWorldCanvas />
+      <FullGameShell />
+      <EmergencyOverlay />
+      <TransparencyDrawer />
+    </div>
+  );
+}
+
+export default function App() {
+  const buildMode = useBuildMode();
+  if (buildMode === 'full') {
+    return <FullStudioLayout />;
+  }
+  return <ThesisStudioLayout />;
 }
