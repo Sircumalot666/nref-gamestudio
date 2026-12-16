@@ -15,10 +15,13 @@ import {
   SAVE_BACKUP_KEY,
   SAVE_KEY,
   SAVE_VERSION_ITER2,
+  SAVE_VERSION_ITER6,
 } from '../config/jamParameters.ts';
 import { hashString } from '../engine/rng.ts';
 import { backfillRelicIdentity } from '../engine/systems/expedition.ts';
 import { workAnchorForMemberId } from '../engine/systems/crewLife.ts';
+import { normalizeAusbauSection } from '../engine/systems/upgrades.ts';
+import { normalizeWerkstattSection } from '../engine/systems/werkstatt.ts';
 import type {
   Coupon,
   CrewMember,
@@ -84,7 +87,10 @@ function reviveTask(raw: unknown): JamTask | null {
   if (typeof r.id !== 'string' || typeof r.label !== 'string' || typeof r.createdAt !== 'number') {
     return null;
   }
+  // Kanonische Feldreihenfolge (Byte-Stabilität des Roundtrips): weight VOR
+  // doneAt — der Builder prägt weight vor dem Abschluss-Zeitstempel.
   const task: JamTask = { id: r.id, label: r.label, createdAt: r.createdAt };
+  if (r.weight === 'big' || r.weight === 'small') task.weight = r.weight; // @req REQ-GJ-47
   if (typeof r.doneAt === 'number') task.doneAt = r.doneAt;
   if (typeof r.dueTs === 'number') task.dueTs = r.dueTs;
   if (typeof r.groupId === 'string') task.groupId = r.groupId;
@@ -500,18 +506,20 @@ function reviveWorld(raw: unknown): WorldMemorySave {
   };
 }
 
-/** v2-Wiederbelebung — konstruktuell vergisst sie alle unbekannten Felder. */
+/** v2/v3-Wiederbelebung — konstruktiv vergisst sie alle unbekannten Felder. */
 function reviveSaveV2(raw: unknown, fbNow: number): JamSaveV2 | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Partial<JamSaveV2>;
-  if (r.v !== SAVE_VERSION_ITER2) return null;
+  // @req REQ-GJ-47..54 — Reader akzeptieren v2 (Iteration 5, lädt unverändert
+  // inkl. Durchbruchszähler) UND v3 (aktueller Writer).
+  if (r.v !== SAVE_VERSION_ITER2 && r.v !== SAVE_VERSION_ITER6) return null;
   if (typeof r.photons !== 'number' || typeof r.sparks !== 'number') return null;
   const foundingRaw = (typeof r.founding === 'object' && r.founding !== null ? r.founding : {}) as Partial<
     JamSaveV2['founding']
   >;
   const plaques = Array.isArray(foundingRaw.plaques) ? foundingRaw.plaques : [];
   return {
-    v: 2,
+    v: SAVE_VERSION_ITER6,
     createdAt: num(r.createdAt, fbNow),
     lastSeenAt: num(r.lastSeenAt, fbNow),
     photons: r.photons,
@@ -540,16 +548,23 @@ function reviveSaveV2(raw: unknown, fbNow: number): JamSaveV2 | null {
     },
     iter2: reviveIter2(r.iter2),
     world: reviveWorld(r.world), // @req REQ-GJ-34..40 — additive Defaults
+    // @req REQ-GJ-41..46 — additive Werkstatt-Sektion (fehlend = Werksdefaults,
+    // Baselinestart 0; historische Abschlüsse zählen bewusst nicht).
+    werkstatt: normalizeWerkstattSection(r.werkstatt),
+    // @req REQ-GJ-47..54 — additive Ausbau-Sektion; fehlt sie GANZ (Alt-Save
+    // Iter 5), erbt der Mute-Schalter den alten settings.muted-Stand.
+    ausbau: normalizeAusbauSection(r.ausbau, r.settings?.muted === true),
   };
 }
 
 /**
- * Migration v1 -> v2: Funken + Photonen 1:1 (verlustfrei, exakte Addition) in
- * das Bauteile-Konto; GEZUENDETE Sterne werden als Gruendungs-Plakette
- * vereinnahmt (nichts verworfen); Leichter-Tag-Flag ergaenzt (inaktiv); alle
- * Meta-Loop-Zustaende beginnen leer; der RNG-Same wird deterministisch aus
- * Alt-Kontextdaten abgeleitet. Die alten Konten bleiben zusaetzlich lesbar —
- * der Alpha-Pfad funktioniert unverändert weiter.
+ * Migration v1 -> aktuelle Version (Writer v3 ab Iteration 6): Funken +
+ * Photonen 1:1 (verlustfrei, exakte Addition) in das Bauteile-Konto; GEZUENDETE
+ * Sterne werden als Gruendungs-Plakette vereinnahmt (nichts verworfen);
+ * Leichter-Tag-Flag ergaenzt (inaktiv); alle Meta-Loop-Zustaende beginnen leer;
+ * der RNG-Same wird deterministisch aus Alt-Kontextdaten abgeleitet. Die alten
+ * Konten bleiben zusaetzlich lesbar — der Alpha-Pfad funktioniert unverändert
+ * weiter. // @req REQ-GJ-29, REQ-GJ-47..54
  */
 export function migrateLegacyToV2(legacy: JamSave): JamSaveV2 {
   const parts = legacy.sparks + legacy.photons;
@@ -560,7 +575,7 @@ export function migrateLegacyToV2(legacy: JamSave): JamSaveV2 {
   };
   const seed = (hashString(`${legacy.createdAt}:${legacy.lastSeenAt}:${legacy.stars.length}`) >>> 0) || 1;
   return {
-    v: 2,
+    v: SAVE_VERSION_ITER6,
     createdAt: legacy.createdAt,
     lastSeenAt: legacy.lastSeenAt,
     photons: legacy.photons,
@@ -589,6 +604,12 @@ export function migrateLegacyToV2(legacy: JamSave): JamSaveV2 {
       rng: { seed, draws: 0 },
     },
     world: reviveWorld(undefined), // @req REQ-GJ-34..40 — Werksdefaults
+    // @req REQ-GJ-41..46 — Werkstatt beginnt STILL bei Baseline 0 (Alt-Saves
+    // erleben die einmalige Durchbruchs-Inszenierung selbst).
+    werkstatt: normalizeWerkstattSection(undefined),
+    // @req REQ-GJ-47..54 — Ausbau werksneu; der alte Mute-Schalter wandert
+    // ehrenvoll in die neue Sektion (Ton-Verhalten bleibt fuehlbar identisch).
+    ausbau: normalizeAusbauSection(undefined, legacy.settings?.muted === true),
   };
 }
 

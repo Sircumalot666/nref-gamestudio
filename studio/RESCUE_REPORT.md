@@ -181,3 +181,153 @@ Lichtdramaturgie, einfache Crew-Pfad-Figuren; echte Sprites (SVG/PNG) erst fuer 
 Malerei, Spirit-City-Posen, illustrierte Relikt-Props.
 Groesster Einzelgewinn: BEWOHNER ZEIGEN — sichtbare Crew-Koerper mit Posen machen die
 kornlose Kulisse zur Wohnung; alles andere ist Veredelung desselben Prinzips.
+
+---
+
+# ITERATION 5 — „DIE WERKSTATT" (@projekt-retter, Schlus Blick „Menschlichkeit")
+
+Datum: 2026-12-16. Preview :4174 HTTP 200 (vorhandener Server genutzt, PID-Angabe plausibel).
+Methodik: Bild-Lesen DIESMAL MOEGLICH (iter5-start.png + 12 eigene Live-Shots ausgewertet);
+Playwright-Fahrten wie mueder Spieler (Kaltstart 3 s, Anlegen, Abschliessen ×3+, 60 s Idle),
+DOM-/Animations-Zensus, MAHN-Grep, Reizmodi-Sweep, Surgical-Polish + Vollbatterie.
+
+## A) Sinnsfragen (Antworten mit Beleg)
+1. **Atmet der Raum?** Kaum. Kaltstart: 0 laufende Animationen; nach erster Interaktion
+   genau EINE (wk-stroll, Okafor pendelt 26 s). 60-s-Idle: DOM-Mutationen 0, keine
+   Second-Life-Signale (kein Dampf, kein Funkeln, kein Drohnenbummeln). Rusty ≙ 9/10,
+   hier 3/10 (Gemaelde + 1 Spaziergaenger). Der einzige grosse Atemzug ist der
+   Einmal-Durchbruch (Bernsteinwechsel + Drohne — pixelbestaetigt, stark!).
+2. **Mahnt er nie?** NEIN — musterhaft. Grep über alle erreichten Flaechen (Init/Fokus/
+   Abschluesse/Idle, inkl. aria/title): 0 Treffer auf due/overdue/miss*/late/streak/
+   penalty/failure/faellig/verpasst/Streak/Deadline/Strafe/Musst/Solltest/Warn.
+   Kein Alarmrot irgendwo; violetter Kanal im Stylesheet vorhanden (A78BFA ×5), friedlich.
+3. **Rusty-Gefühl oder Dashboard?** Nahe am Rusty-Ideal, NICHT Dashboard: ein gemaltes
+   Diorama mit Charakter (Werkzeugwand, Decke, Kuschelhöhle), Copy warm und knapp
+   („Die Werkstatt ruht.", „Wähle etwas, das dich heute weiterbringt."), HUD dünn
+   (links Pane, Mitte Pille, rechts Leichter-Tag + 3 Ruhepunkte). Kein Kartenraster nirgends.
+
+## B) Top-5 „KI-Slop"-Restprobleme (Pixel-Evidenz)
+1. **Abschluss-Stillgeburt (behoben, s.u.):** Normales Erledigen löste GARKEIN sichtbares
+   Feedback aus (Frames +150/+800 ms pixeltreu kalt; floats=0; wk-breathe nie). Ursache:
+   ceremonyUntilMs wurde NUR beim Einmal-Durchbruch gesetzt (werkstatt.ts:126) — die
+   komplette Zeremonie-Maschinerie (Beam/Pop/Floats/Audio, WorkshopScene breathe/sparks)
+   war für Routine-Aufgaben verriegelt. Vision-Bruch: „sofortiges warmes Feedback <1 s"
+   galt faktisch nur jedem 3. Abschluss.
+2. **Schwarzer Balken oben Mitte** (~x640–850/y210–290, randhartes Rechteck über Hüll-
+   struktur): erscheint im Kaltzustand jeder Session, verschwindet erst im Durchbruchsbild.
+   Wirkt wie untexturierte Tote-Lampe/Lade-Slot — hässlichster Einzelfleck, Asset-Reparatur
+   nötig (Quellgrafik), deshalb NICHT mikropolished.
+3. **Vivid unterscheidet sich nicht von balanced:** gleiche Animationsanzahl (1), gleiche
+   Mover (3), kein Salienz-Zuwachs sichtbar. Stufe 3 verspricht „volle Partikel-/Beloh-
+   nungsfeedbacks" — aktuell nur ein anderer Punkte-Füllzustand im Toggle.
+4. **Schaubenster-Interaktivität:** Raum reagiert nur auf Zustandsschwellen; Objekte
+   (Boiler, Werkbank, Radio) sind dekorativ nicht berührbar; keine Nebelgeräusche-prüfbaren
+   Kleinleben. (Acoustic nicht geprueft — Kopfhörer-Lane fehlte im Setup.)
+5. **Sternernte unsichtbar:** Motor pusht bei jedem Abschluss einen Stern in st.stars
+   (JamEngine:1480) samt Slot-Koordinaten — die Werkstatt-UI rendert diese Sammlung
+   NIRGENDS. Die poetischste Langzeit-Mechanik (eigener Aufgabenhimmel) existiert nur im Datenmodell.
+
+## C) Sterilitäts-Scorecard (0=unschuldig … 5=schwer)
+- Unbelebte Architektur: **3** (herrliches Gemälde, aber null Dauerkinetik jenseits 1 Walkers)
+- CAD-Perfektion: **1** (organisch, asymmetrisch, bewohnt wirkend)
+- Vector-Glattheit: **1** (Handillustration trägt; UI-Glas angemessen)
+- Schaufensterlicht: **4** (schön anzusehen, kaum berührbar — Hauptwunde)
+- Geschichtenloser Himmel: **2** (Sternfeld stimmig, aber statisch + Balken-Artefakt)
+- Summe: **11/25** — Kunstrichtung rettet viel; Interaktivität/Atmung ist der Engpass.
+
+## D) Mikro-Polish (ANGEWENDET) + Re-Verify-Zahlen
+**Hebel: Mini-Zeremonie für jeden Abschluss.** registerWerkstattCompletion setzt
+ceremonyUntilMs jetzt bei JEDERM Abschluss: `miniCeremonyMs=900` (neuer Parameter in
+jamParameters.ts, unter warmFeedback.maxMs=1000-Vertrag), Durchbruch behält ceremonyMs=3000.
+Kommentiert @req REQ-GJ-45; Test werkstatt.test.ts Zeile 41 semantisch fortgeschrieben
+(altes Schweigen war kodifizierter Bug, Kommentar erklärt neuen Vertrag).
+Live-Gegenprobe (ride5): ANIMS leer → +250 ms wk-breathe+wk-stroll+wk-bob → +1000 ms
+breathe pünktlich aus → danach 1 Wanderer. Pixel: r5_mini_600.png zeigt Lampe gold,
+Reaktor bernstein, Dachband warm — HEIMKEHR-KUSS pro Aufgabe sichtbar, ohne Überflutung.
+Calm-Gegenprobe (ride6): nach Abschluss [] — absolut still, verfassungskonform.
+**Batterie: tsc 0 Fehler · Vitest 22/22 Dateien, 128/128 Tests · Build OK
+(207,15 kB / gz 62,86 kB, Δ +0,04 kB) · Emoji-Scan 0 Dateien.**
+
+## E) Grösste Resthebel (unangetastet, nach Wirkung)
+1. **Aufgabenhimmel zeigen:** st.stars-Sammlung als sanfte Lichtpunkte am Fenstersim /
+   Deckenband rendern (berechnet liegt vor; reine UI-Arbeit) — macht Langzeit sichtbar.
+2. **Schwarzen Balken reparieren** (Asset-/Maskenursache klären).
+3. **Vivid wirklich salient machen** (Sparkschwelle, Sternfunkeln, Drohnenpatrouille).
+4. **Ambient-Basisatem:** 2–3 Secondary-Motions (Dampfstoß, Kabelleichen, Funkelsterne)
+   würden 3/10 → 6/10 heben, ohne calm zu berühren (gate.motion-gated).
+
+## F) Artefakte dieser Sitzung
+Shots: tests/e2e/screenshots/{iter5-live-idle3s,iter5-live-taskcreated,iter5-live-complete1,
+iter5-live-x3-breakthrough,iter5-live-after3-real,iter5-live-idle-mid2,iter5-live-idle60-final,
+iter5-mode-calm/balanced/vived*,fr_*_pre/fr_p*,r4_f*,r5_mini_*}.png (*vived=vivid benannt).
+Messkorpus: .tmp-rescue/domtext-log.txt (wird mit Skripten aufgeräumt).
+
+---
+
+## Iteration 6 — Rescue-Pass (Projektretter, 16.12.2026)
+
+### Methode
+Fresh-save Full-Build (Port 4174, dist live), Playwright-Lauefaeue ber 5 Sessions
+(Kaltstart, Aufgabe, Werkstueck, Generator, Plattform, Expedition, Kiste, Okafor,
+Idle 90 s vivid, Calm-Beweis). Instrument: data-hotspot/aria-Discovery, Audio-Zaehler
+(AudioContext/Osc/Buffer), fps+WAAPI-Zaehler, Burst-Screenshots. Sehtest vor allen
+visuellen Urteilen (iter6-* + rescue6*-Shots als Bilder geoeffnet).
+
+### Scorecard Raum-Atmosphaere (0-10 je Achse)
+| Achse | Iter 5 (norm. /50) | Iter 6 VOR Patch | NACH Patch |
+|---|---|---|---|
+| Fensterlicht | 2 | 6 (kalt kuehl-slate, warm honiggold; Skylight-Artefakte!) | 6 |
+| Architektur-Tiefe | 2 | 5 (flaches Poster, wenig Parallax/Vordergrund) | 5 |
+| Leben/Bewegung | 2 | 6 (Okafor-Wandel, Drohne, Sternfunkeln; nur 1 Walker) | 6 |
+| Klang | 2 | 6 provisorisch (Cues feuern nachweislich; Gehoerpruefung fehlt) | 6 |
+| Farbwaerme | 3 | 8 (Kalt-zu-Warm-Bogen ist der Held des Raums) | 8 |
+| SUMME | 11/25 ca 22/50 | 31/50 | 32/50 (+1: Kisten-Salienz) |
+
+### Top-5 KI-Slop-Funde
+1. ZOMBIE-OEKONOMIE (kritisch): 12 parallele earnParts()-Zuefluesse (JamEngine
+   L579/746/843/1098/1195/1409/1570/1717/2191/2212/2386) — Legacysysteme
+   (Mottentropf, Trueffer-Ernte, Tippkurve, Settlements) drucken weiter Bauteile,
+   obwohl legacyStation.enabled=false nur die SICHTFLAECHE parkt. Ergebnis:
+   129-137 Bauteile nach ca. 2 min bei Soll 1/Aufgabe. Verletzt GAME_VION §6
+   ("Bauteile entstehen ausschliesslich durch erledigte Aufgaben").
+   -> Eigenes Ticket, NICHT mikrog patchbar.
+2. Kisten-Enhuellung = Modal-Beleg, kein Moment: zentriertes Popup, Szene stark
+   geblurrt, Drahtgitter-SVG-Kiste fremd zur Handillustration, Pager-Dots.
+   Copy dennoch edel ("2 Bauteile fliessen in ..."); Quote transparent
+   (55/45/1-2 im Choosertext — lobenswert, NREF-konform).
+3. Hitbox-Kollision Okafor gegen Werkbank: Rects (216,441,264x270) vs
+   (280,509,288x99) ueberlappen real — Klicks auf Okafors Unterkoerper landen
+   auf der Werkbank (55 Retry-Beweise im Log). Vertrauenskiller.
+4. Chooser-Linger: Projekt-/Expeditions-Scrim bleibt nach Erfolg offen
+   (Einsetzen schliesst nicht) -> ESC-Zwang, Szene blockiert, Formular-Anmutung.
+5. Kaltstart-Buehne unsauber: dunkle Rechteck-Artefakte ueber dem Skylight +
+   blasse Geister-Iconkolumne links (erste 3 s entscheiden — hier rauespert
+   sich die Buehne noch).
+
+Charme-Urteile: OKAFOR — Handwerkerseele, kein Chatbot ("Ich halt dir die
+Stellung."); Frequenz natuerlich, Bubble kurz. KISTE — buchhalterische
+Enhuellung; der Zauber des Auspackens fehlt noch vollstaendig.
+
+### Patches (SELBST eingebaut, alle in src/gamejam/ui/workshop/**)
+| # | Datei:Region | Inhalt | Zeilen netto |
+|---|---|---|---|
+| P1 | HotspotLayer.tsx (aria Plattform-Spot) | Dyn. Label "Fundkiste auf der Plattform oeffnen" wenn cratePending (Prop war deklariert, nie destrukturiert — jetzt genutzt). @req REQ-GJ-50 | +5 |
+| P2 | RoomDressing.tsx (Kisten-SVG) | Marker groesser (0.052x0.042), Stroke 2.2, Drop-Shadow-Amber, Atem-Puls nur bei gateMotion (calm bleibt statisch). @req REQ-GJ-50 | +7 |
+| P3 | RoomDressing.tsx (Props) + WorkshopStage.tsx | gateMotion durchgereicht | +3 |
+
+### Re-Verify (nach Patch)
+- tsc --noEmit -> 0 Fehler
+- vitest run src/gamejam -> 187/187 (30 Dateien, 1.74 s)
+- npm run build (full) -> gruen; gamejam-Chunk 259.80/78.37 kB gz
+  (Baseline 259.47/78.29 -> Delta +0.33/+0.08)
+- Live-Nachmessung: LP-ARIA traegt neuen Text; getAnimations() vivid=4
+  (Puls aktiv), calm zuvor bewiesen 0 (Sensorium-Invariante haelt).
+
+### Rest-Risiken / naechste Hebel (Prioritaet)
+1. OEkonomie-Gate: Engine-Subsysteme bei legacyStation=false OEKO-STILL legen
+   (nicht nur unsichtbar) — groeszter einzelner Hebel fuers Fantasieversprechen.
+2. Ritual-Inszenierung: Auspacken IN der Szene (Deckel hebt auf der Plattform,
+   Bauteile fliegen zum Projektsanker, danach stille Zusammenfassung) statt Modal.
+3. Hitbox-Desambiguierung in layoutConstants.ts (Okafor/Werkbank trennen).
+4. Menschlicher Ohr-Check der Audio-Cues (headless ungehoert).
+5. Skylight-Artefakte im Kaltstart klaeren (Fokusringe? Rendering-Reste?).

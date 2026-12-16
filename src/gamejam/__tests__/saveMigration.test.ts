@@ -3,7 +3,7 @@
 // byte-stabil, unbekannte Felder werden still ignoriert.
 
 import { describe, expect, it } from 'vitest';
-import { SAVE_VERSION_ITER2 } from '../config/jamParameters.ts';
+import { SAVE_VERSION_ITER6 } from '../config/jamParameters.ts';
 import { loadSave, saveSave } from '../persistence/saveAdapter.ts';
 import { JamEngine } from '../engine/JamEngine.ts';
 import { loadInto, makeV2Save, MemStorage, T0 } from './fixtures.ts';
@@ -42,7 +42,7 @@ describe('saveMigration (REQ-GJ-29)', () => {
     const memory = new MemStorage();
     memory.load(legacyRaw());
     const save = loadSave(memory, { now: T0 });
-    expect(save?.v).toBe(SAVE_VERSION_ITER2);
+    expect(save?.v).toBe(SAVE_VERSION_ITER6); // Writer schreibt ab Iteration 6 v3
     expect(save?.parts).toBe(120 + 340.25); // exakt, keine Rundungsverluste
     expect(save?.lifetimeParts).toBe(1500 + 120);
     expect(save?.photons).toBe(340.25); // alte Konten bleiben lesbar

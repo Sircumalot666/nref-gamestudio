@@ -213,6 +213,15 @@ export const crew = {
 /** Savegame-Version ab Iteration 2 (Bauteile-Konto, Plakette, Meta-Loops). */
 export const SAVE_VERSION_ITER2 = 2 as const;
 
+/**
+ * Savegame-Version ab Iteration 6 (lebendige Werkstatt: Ausbau-Ledger,
+ * Drohnen-Ladungskonto, Fundkisten, Relikte, Werkstück, Audio-Gate). Leser
+ * akzeptieren weiterhin v2 (Iteration-5-Alt-Saves laden unverändert inkl.
+ * erhaltenem Durchbruchszähler); der Writer schreibt ab jetzt v3.
+ * @req REQ-GJ-47..54
+ */
+export const SAVE_VERSION_ITER6 = 3 as const;
+
 // @req REQ-GJ-25 — Expedition: Chance VOR Start fix gewürfelt, ruht flug- und
 // galerie-lang; Fund wartet unbegrenzt; KEIN Popup/Push im gesamten Pfad.
 export const expedition = {
@@ -238,6 +247,13 @@ export const forge = {
 export const lightDay = {
   halfFactor: 0.5,
   scopeWhitelist: ['moduleBuild', 'expeditionLaunch', 'blitzCommit'] as const,
+  /**
+   * @req REQ-GJ-44 — Hürden-Faktor des Werkstatt-„Leichten Tags“: multipliziert
+   * die nominale Aufgabenhürde (werkstatt.nominalTaskHurdleMs), sobald der
+   * Kalendertag-Preference aktiv und heute gültig ist. Bewusst SEPARAT von
+   * halfFactor gehalten, damit die beiden Tuningfragen unabhängig bleiben.
+   */
+  hurdleFactor: 0.5,
 } as const;
 
 // @req REQ-GJ-28 — Session-Dämpfer: lange reine Zuschaucherzeit senkt den
@@ -510,6 +526,112 @@ export const world = {
  * Glüh-Wesen (Tier 1–3) ist rein kosmetisch und lehnt sich an den Rang an;
  * hier liegen KEINE Wirtschaftszahlen (Chancen/Werte unveraendert, Ziffer 2).
  */
+
+// --- Iteration 5 „DIE WERKSTATT“ — 1-Raum-Vertikalschnitt (Req-Band 41–46) -----
+// Ausschließliche Heimat aller Werkstatt-Schwellenwerte (Hartregel: keine Magic
+// Numbers in System/Engine). Parken statt Entfernen: das Gate nimmt den
+// Altbestand der SICHTFLÄCHE auf; die Engine bleibt darunter regessionsfest.
+
+/**
+ * @req REQ-GJ-41 — Legacy-Gate: Default AUS parkt die Alt-Vollansicht (Panels,
+ * Stations-Canvas, Weltgedächtnis-Bühne) aus der full-Modus-Komposition. Die
+ * Engine toleriert ausgeschaltete Alt-Subsysteme: neue Werkstatt-Pfade führen
+ * KEINE Alt-Nebenwirkungen aus, solange das Gate geschlossen ist; bestehende
+ * Alt-APIs bleiben unverändert funktionsfähig (Suitenschutz).
+ */
+export const legacyStation = {
+  enabled: false,
+} as const;
+
+/**
+ * @req REQ-GJ-42..46 — Werkstatt-Kernwerte. Designentscheidungen (Startwerte
+ * zum Ausprobieren, GAME_VISION §7), bewusst NUR hier änderbar.
+ */
+export const werkstatt = {
+  /** @req REQ-GJ-46 — Durchbruch nach genau dieser Zahl echter Abschlüsse. */
+  tasksToBreakthrough: 3,
+  /** @req REQ-GJ-44 — Nominalhürde einer Aufgabe (Basis für die Halbierung). */
+  nominalTaskHurdleMs: 600000,
+  /** @req REQ-GJ-42 — Dauer der einmaligen, temporären Zeremonien-Phase. */
+  ceremonyMs: 3000,
+  /**
+   * @req REQ-GJ-45 — Kurzes Aufblitzen JEDES regulären Abschlusses (unterhalb
+   * der warmFeedback-Grenze). Der große Durchbruch behält ceremonyMs.
+   */
+  miniCeremonyMs: 900,
+} as const;
+
+/**
+ * @req REQ-GJ-45 — Warmes Sofort-Feedback: obere Zeitgrenze (Designvertrag),
+ * technisch abgesichert durch SYNCHRONE Completion-Zustellung im selben Tick.
+ */
+export const warmFeedback = {
+  maxMs: 1000,
+} as const;
+
+// --- Iteration 6 „DIE LEBENDIGE WERKSTATT" — Ausbau, Drohne, Kisten -----------
+// Ausschlieszliche Heimat aller neuen Schwellenwerte (Hartregel W8: keine Magic
+// Numbers in Systems/Engine). Namen folgen dem Nutzer-Briefing; der Block der
+// Drohnen-Ziele heisst bewusst `droneOps`, weil `expedition` seit Iteration 2
+// belegt ist (Bauteile-Fluegte mit Galerie) und die beiden Oekonomien getrennt
+// bleiben muessen.
+
+/** @req REQ-GJ-48 — Vier Ausbauprojekte, jedes kostet genau so viele Bauteile. */
+export const upgrades = {
+  partsPerProject: 3,
+} as const;
+
+/**
+ * @req REQ-GJ-47 — Aufgabengewichte: „Kleiner Schritt" und „Großer Brocken"
+ * liefern pauschal je Währung; der Leichte-Tag-Faktor (lightDay.hurdleFactor)
+ * multipliziert den Tagesertrag, mit garantierter Mindestauszahlung 1.
+ */
+export const weights = {
+  small: { parts: 1, charges: 1 },
+  big: { parts: 2, charges: 2 },
+} as const;
+
+/**
+ * @req REQ-GJ-49 — Drohnen-Operationen: drei Ziele mit kurzen Echtzeit-
+ * Fenstern; Ziel 1 ist immer verfügbar, die folgenden
+ * `unlockedByRadioBenchCount` Ziele brauchen den fertigen Funktisch.
+ * `cargoCapacityCharges` deckelt den Ladungslager (Sanfte Sättigung).
+ */
+export const droneOps = {
+  targets: [
+    { id: 'truemerfeld', label: 'Stilles Trümmerfeld', flightTimeMs: 75000 },
+    { id: 'wettersatellit', label: 'Alter Wettersatellit', flightTimeMs: 110000 },
+    { id: 'kometenschweif', label: 'Eis-Kometenschweif', flightTimeMs: 150000 },
+  ] as const,
+  unlockedByRadioBenchCount: 2,
+  cargoCapacityCharges: 6,
+} as const;
+
+/**
+ * @req REQ-GJ-50 — Fundkisten: transparente Klartext-Quote (Prozent Bauteile),
+ * Bonus-Bauteil-Spanne für das LAUFENDE Projekt und die sechs dauerhaften
+ * Relikte (Ziehung aus dem Restpool — Duplikate strukturell unmöglich).
+ */
+export const crates = {
+  partsChancePercent: 55,
+  partBonusMin: 1,
+  partBonusMax: 2,
+  relicIds: ['kompass', 'prisma', 'terrarium', 'sternkarte', 'uhrwerk', 'plaid'] as const,
+} as const;
+
+/** @req REQ-GJ-51 — Werkstück: die Szene sammelt nach dieser Frist selbst ein. */
+export const loosePiece = {
+  autoCollectMs: 8000,
+} as const;
+
+/**
+ * @req REQ-GJ-53 — Audio-Grundstellung des zentralen Mute-Schalters:
+ * standardmaeszig TON AN (false). EIN Gate routet jeden Cue.
+ */
+export const audioDefaults = {
+  muted: false,
+} as const;
+
 // --- Iteration 4 „DIE WELT ERZAEHLT“ — K2 Canvas-Verkoerperung (Req-Band 34–40) --
 // Ausschliessliche Heimat aller neuen Darstellungs-Schwellenwerte (Hartregel).
 

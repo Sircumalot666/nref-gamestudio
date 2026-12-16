@@ -934,3 +934,230 @@ drei Modi gegen die Checkliste „Wohnt hier jemand? Erzählt die Welt, ohne zu 
 - Das Wort „Kalibrierung" ist verboten (UI-Strings, Spec- und Commit-Sprache): unsere Welt ist strukturadaptiv (Barkley), nie leistungs-adaptiv (EndeavorRx-Abgrenzung aus RESEARCH.md §3).
 - ALLE Schwellenwerte ausschließlich in `config/jamParameters.ts`; jede Änderung trägt `// @req REQ-GJ-34..40`.
 - Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+---
+
+## Iteration 5 — DIE WERKSTATT (Bauauftrag · Vertikalschnitt-Reboot)
+
+- **Autor:** `@spec-architect` (Zyklusschritt 3, Bauauftrag)
+- **Datum:** 2026-12-16 · **Branch:** `exp/agent-gamejam`
+- **Quellen:** `studio/GAME_VISION.md` (§5 = bindender Umfang · §6 = Verbotsliste · §7 = Balancing-Ziele), `specs/nref-constitution.md` (Konformitäts-Regeln + Evidenz-/Urteilskategorien), Iter. 1–4 in diesem Dokument (Altbestand), `DESIGN_SYSTEM.md`, `AGENTS.md`
+- **STATUS: FREIGEGEBEN FÜR UMSETZUNG** (Schritt 4: `@engine-dev` → `@ui-artist`)
+- **Codename:** DIE WERKSTATT — aus der Station wird ein Raum: 1 Raum, 1 aktive Aufgabe, 1 großer Durchbruch
+- **Umsetzungsreihenfolge:** W1 → W2 → W3/W4 parallel → W5 → W6 (Inszenierung zuletzt).
+
+**Ziel (2 Sätze):** Der full-Modus wird auf den 1-Raum-Vertikalschnitt „Die Werkstatt“ reduziert: Okafor werkelt an der Werkbank im kühlen Notstromlicht, genau eine echte Aufgabe hält den Fokus, und jeder erledigte Schritt antwortet in unter einer Sekunde mit warmem Licht. Nach drei erledigten Aufgaben springt der Generator einmalig sichtbar auf warmes Bernsteinlicht, die Werkbank erwacht, und die Sammeldrohne startet vor dem Fenster — danach bleibt der Raum dauerhaft warm, ohne je zu mahnen.
+
+### 1. Wirk-Mapping (Abnahmepflicht)
+
+| ADHS-Mechanismus (Evidenz) | Spielmechanik (Iter. 5) | Aufgaben-Kopplung |
+| --- | --- | --- |
+| Delay-Aversion / verkürzter Verstärker-Gradient (Sonuga-Barke; Sagvolden, [Kat. A]) | Warmes Licht-Feedback < 1 s je Schritt-Abschluss; Durchbruch nach 3 Aufgaben als sichtbarer Nahziel-Anker | Auslöser ausschließlich echte Completion-Callbacks; die Welt stillt sich nie selbst |
+| Externalisiertes Gedächtnis / Task-Initiierung (Barkley, [Kat. A]) | Genau 1 aktive Aufgabe im Fokus; optionaler „Leichter Tag“-Schalter (Hürde × 0,5) | Reine Gabe ohne Schuldspruch; null Malus, null Versagens-Label |
+| SDT-Kompetenz / sichtbarer Fortschritt (Deci/Ryan, [Kat. A]) | Raumzustand Notstrom → Bernstein als dauerhaft lesbarer Fortschritt; Werkbank und Drohne als Erinnerungsanker | Kein Verfall, kein Zurücksetzen; 14 Tage Pause verändern nichts (GAME_VISION §7) |
+| Hyperformus-Kaperung / Habituations-Decay (Ashinoff/Abu-Akel, [Kat. B]; Gemeinschaftswissen, [Kat. C]) | Bernstein-Salienz ausschließlich an echte Abschlüsse und den EINEN Durchbruch gekoppelt; null Parallel-Vorankommen | Durchbruch nie ohne echte Aufgabe; calm bleibt statisch-ruhig |
+
+### 2. Zielbild & Loop (das ist der GESAMTE Umfang, GAME_VISION §5)
+
+- **Zielbild:** 1 Raum „Die Werkstatt“: Okafor an der Werkbank, Werkzeugwand, Fenster mit freiem Andockplatz. Startzustand kühles Notstromlicht (Cyan/Slate-Familie); nach dem Durchbruch warmes Bernsteinlicht, aktive Werkbank, Sammeldrohne vor dem Fenster. Stil: warmes handillustriertes Cozy-Sci-Fi à la Rusty's Retirement; Farbwelt lt. `DESIGN_SYSTEM.md` — Grundfläche `#0B0F17` als Rahmen, Bernstein `#F59E0B` nur als Belohnungs-/Durchbruchsalienz. Keine grauen SaaS-Karten, keine selbstgezeichneten Canvas-Kreise.
+- **Loop:** Echte Aufgabe festlegen → genau diese eine im Fokus → Schritt erledigen → sofortiges warmes Feedback < 1 s → nach 3 erledigten Aufgaben DER große Durchbruch (einmalig sichtbar inszeniert) → neue Aufgabe wählen → zufrieden zurück zur echten Arbeit. Der „Leichter Tag“-Schalter ist optional, halbiert die Hürde und enthält keinerlei Schuld- oder Versagenssprache.
+- **OUT OF SCOPE (Verbotsliste):** Multi-Raum-Dashboard/Raumübersicht · Expeditions-/Berg-/Relikt-Thematik (auch Chance-Anzeigen) · Schmiede/Bauteil-Ökonomie · Crew-Anker-Management (Pairing, Mehr-Crew-Wanderleben) · kryptische Zahlencodes und Badge-Zahlenreihen (z. B. `[5][3][1]`) · alles, was ohne echte Aufgabe vorankommt · Prestige, Streaks, Strafen, verpassbare Belohnungen. Alles andere geht auf die Ideenliste, nicht in den Umbau.
+
+### 3. Altbestand: Vollansicht reduzieren (Parken statt Entfernen als Regel)
+
+Sichtbar im full-Modus bleiben nur Werkstatt-Szene + minimales Fokus-HUD (Aufgabe, Leichter-Tag-Schalter, Aufgabenwahl). Alte Module verlassen die Sichtfläche hinter dem Feature-Gate `legacyStation` (Default: aus):
+
+| Altbestand | Entscheidung | Begründung (≤ 2 Sätze) |
+| --- | --- | --- |
+| Expeditions-/Berg-/Relikt-/Vitrinen-Pfad, Schmiede, Bauteil-Ökonomie | parken | Konform getestete Iterationsarbeit bleibt als Erweiterungsreserve nach dem Playtest erhalten. Entfernen brächte keinen neuen Spielwert, nur Churn und Risiko. |
+| Ökonomie-Kern (Sparks, Ertragskurven, Meilensteine, Degression) | parken | §6 verbietet Punktedashboards — die Werkstatt antwortet in Licht, nicht in Zahlen. Der Kern bleibt für eine spätere Rückkehr unverändert konform verfügbar. |
+| Stations-Canvas + Weltgedächtnis (Module, SkyTheatre, Patina/Wear/Sättigung, crewLife, Pairing) | parken | Der Vertikalschnitt braucht einen eigenen kleinen Raum-Renderer; die Station-Systeme kehren mit der Multi-Raum-Erweiterung zurück. Parken hält alle Alt-Suiten unverändert grün. |
+| Alte Vollansichts-Komposition (HUD-Panel-Grid) | entfernen | Diorama-First verlangt die Szene als Mittelpunkt; das Grid ist das Anti-Muster. Es wird 1:1 durch die Werkstatt-Ansicht ersetzt; die Panel-Komponenten selbst bleiben geparkt. |
+
+HARTE GRENZE: `VITE_APP_MODE === 'thesis'` samt 15/15 Playwright-Tests bleibt byteidentisch unangetastet; aller Code bleibt isoliert in `src/gamejam/`. Savegames additiv: alte Sektionen werden nie gelöscht oder umgeschrieben (NREF: kein Verlust).
+
+### 4. Bauauftrag W1–W6 (Traceability REQ-GJ-41..46, Annotationspflicht `// @req REQ-GJ-NN`)
+
+- **W1 · Legacy-Gate & Vollansichts-Reduktion (REQ-GJ-41):** Feature-Gate `legacyStation` in `jamParameters.ts` (Default: aus) parkt alle Alt-Systeme aus der Sichtfläche; die Werkstatt-Ansicht wird die einzige full-Modus-Komposition. Keine Alt-Datei wird gelöscht außer der ersetzten Grid-Komposition.
+- **W2 · Werkstatt-Szene (REQ-GJ-42):** Neuer Canvas-Pfad für genau einen Raum: Werkbank mit Okafor (exakt die 2 bestehenden Posen werkeln/schlendern — keine dritte „wartet-auf-dich“-Pose, Iter-4-Konsens bleibt Tabu), Werkzeugwand, Fenster mit Andockplatz, Startzustand kühles Notstromlicht. Wiederverwenden: Vignette/Korn, `ParticlePool` als einzige Partikelquelle, `senseGate`-Matrix (calm statisch, Bernstein nie animiert in calm).
+- **W3 · Fokus-Loop (REQ-GJ-43):** Genau 1 aktive echte Aufgabe im Fokus (bestehende Task-Erfassung, reduziert); nach Abschluss neue Aufgabe wählen — kein Auto-Nachschub, keine Warteschlange, kein sichtbarer Zähler im UI.
+- **W4 · „Leichter Tag“-Schalter (REQ-GJ-44):** Optional, Faktor 0,5 auf die Hürde, null Schuld-/Versagens-Sprache (String-Audit als Abnahme). [ENTSCHEIDEN: Gilt der Schalter kalendertagsweit oder nur für die aktuelle Aufgabe? Empfehlung: kalendertagsweit, frei umschaltbar, ohne Reset-Meldung.]
+- **W5 · Warmes Sofort-Feedback (REQ-GJ-45):** Completion-Callback → sichtbares warmes Licht-Ereignis messbar < 1 s (balanced/vivid animiert + optionaler Sound-Cue, calm statisch und still); kein Zahlen-Ping (§6).
+- **W6 · Der große Durchbruch (REQ-GJ-46):** Nach 3 erledigten Aufgaben EINMALIG inszeniert: Generator-Umschwung Notstrom → Bernstein, Werkbank erwacht, Sammeldrohne startet vor dem Fenster; danach stabiler Warmzustand (Drohne bleibt am Andockplatz sichtbar), kein zweiter Durchbruch im Vertikalschnitt (§7: „zweiter erst nach Erweiterung“). [ENTSCHEIDEN: Zählt der Zähler historische Abschlüsse aus Alt-Saves oder startet er bei 0? Empfehlung: 0, damit jeder die einmalige Inszenierung erlebt.]
+
+**Schwellen (alle ausschließlich in `src/gamejam/config/jamParameters.ts`; die thesis-eigene `src/config/designParameters.ts` bleibt unberührt):** `werkstatt.tasksToBreakthrough = 3` (REQ-GJ-46) · `leichterTag.hurdleFactor = 0.5` (REQ-GJ-44) · `feedback.warmFeedbackMaxMs = 1000` (REQ-GJ-45) · `legacyStation.enabled = false` (REQ-GJ-41). Die 3er-Marke, der 0,5-Faktor und die 1-s-Grenze sind Designentscheidungen, nicht belegt — GAME_VISION §7 nennt sie selbst „Startwerte zum Ausprobieren“.
+
+### 5. Abnahme (prüfbar) & Gesamt-DoD
+
+1. Schritt-Abschluss → warmes Feedback messbar < `feedback.warmFeedbackMaxMs` im DOM (E2E); calm rendert statisch.
+2. Nach exakt 3 echten Abschlüssen feuert die Durchbruchs-Inszenierung genau einmal (Licht, Werkbank, Drohne); Flag persistiert, Reload zeigt den warmen Raum; null Badge-Zahlenreihe im DOM.
+3. 60 s Idle ohne echte Aufgabe: null Fortschritt-Ereignis (Diff-Assert auf Snapshot — Durchbruchszustand unverändert).
+4. „Leichter Tag“ halbiert die Hürde exakt um den Faktor aus `jamParameters.ts` (Unit-Assert); String-Audit: null Schuld-/Versagens-Vokabeln (Liste im PR).
+5. `legacyStation` aus: alte Panels/Szenen nicht im full-Modus-DOM; thesis-Build byteidentisch; alle Alt-Suiten bleiben grün.
+6. `node scripts/emoji-scan.cjs` → Exit 0; Grep-Audit: null Bracket-Badge-Muster (`[5][3][1]`), null Countdown-/Drucksprache im UI.
+
+```
+npx tsc --noEmit · npm run test (inkl. Alt-Suiten) · npm run build (thesis + full fehlerfrei)
+node scripts/emoji-scan.cjs → Exit 0 · Playwright-Thesis-Gate 15/15 (thesis byteidentisch unberührt)
+Screenshots: iter5-start.png / iter5-durchbruch.png — je calm/balanced/vivid begutachtet, Pixelstatistik im PR
+PRINZIPALEN-AUGE: menschlicher Schluss-Blick auf beide Shots — „Atmet der Raum? Mahnt er nie?“ — ein Nein blockiert die Abnahme.
+```
+
+### 6. NREF-Konformität (betroffene Regeln namentlich, `specs/nref-constitution.md`)
+
+- **Keine Bestrafung oder Streak-Verlust bei verstrichenen Fristen [K]:** Der Vertikalschnitt kennt keine Fristen; verstrichene Zeit verändert nichts (§7: kein Verlust nach 14 Tagen Pause).
+- **Degressive Ertragsbegrenzung bei wiederholten Kleinaufgaben, niemals Nullstellung [K]:** Kein sichtbares Ertragssystem im Umfang; der geparkte Ökonomie-Kern bleibt unverändert konform.
+- **Transparente Darstellung der Belohnungswahrscheinlichkeiten im UI [K]:** Keine Chance-Mechanik im sichtbaren Umfang (Relikt-Chancen geparkt) — es bleibt nichts Opakes sichtbar.
+- **Soziale Ko-Regulation (Body Doubling) strikt ohne individuelle Leistungserwartung oder Sanktion [K]:** Body Doubling bleibt außerhalb des Umfangs; Okafor signalisiert nie individuelle Leistungserwartung.
+
+### 7. Entscheidungs-Log (BA-verwertbar)
+
+1. **Parken statt Entfernen:** Das Gate nimmt den kompletten Altbestand ohne Churn auf — Alt-Suiten bleiben als Regressionsschutz grün, und der Playtest kann Rückforderungen ohne Neubau erfüllen. Nur die abgewirtschaftete Grid-Komposition wird ersetzt, weil Diorama-First sonst strukturell verletzt bliebe.
+2. **Einmaliger Durchbruch:** §5 definiert genau EINEN großen Durchbruch; Wiederholung wäre Belohnungs-Inflation (Habituations-Decay) und widerspräche §7 („zweiter Durchbruch erst nach Erweiterung“).
+3. **3er-Marke / 0,5-Faktor / 1-s-Grenze:** Designentscheidungen, nicht belegt — GAME_VISION §7 nennt sie selbst „Startwerte zum Ausprobieren“; alle liegen allein in `jamParameters.ts`, damit der Playtest sie ohne Code berühren kann.
+4. **Bernstein nur als Durchbruchs-Salienz:** Das kühle Notstromlicht des Startzustands wahrt die Bernstein-Reserve (Iter-3-Invariante D2); der Verstärker-Kern der Belohnungsschleife bleibt intakt und in calm statisch lesbar.
+
+### 8. Hartregel-Block (unverhandelbar)
+
+- `thesis`-Build bleibt byteidentisch unberührt; alles lebt isoliert in `src/gamejam/`.
+- GAME_VISION §5 ist der komplette Umfang; die OUT-OF-SCOPE-Liste gilt als Tabu. Nicht-§5-Ideen gehen auf die Ideenliste, nicht in den Umbau.
+- NREF-Verbote unverändert: keine Bestrafung, kein Verfall, keine Streaks, kein Ranking, keine intransparenten Quoten; degressive Erträge stets mit positivem Boden; Savegames additiv.
+- ALLE Schwellenwerte ausschließlich in `src/gamejam/config/jamParameters.ts` (`src/config/designParameters.ts` gehört dem thesis-Modus); jede Änderung trägt `// @req REQ-GJ-41..46`.
+- Das Wort „Kalibrierung“ bleibt verboten (UI-, Spec- und Commit-Sprache); die Welt ist strukturadaptiv, nie leistungs-adaptiv.
+- Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+---
+
+## Iteration 6 — Die lebendige Werkstatt: Ausbau, Drohnen-Expeditionen & Raum-Interaktion (REQ-GJ-47..54)
+
+**Status:** SPEC BESCHLOSSEN 2026-12-16 · Autor: Nutzer-Briefing (Iteration 6) · Umfang: GAME_VISION §5 — „die lebendige Werkstatt“.
+**Fundament:** Die 7 PNGs der Bühne bleiben unverändert; sämtliche neuen Objekte (Hotspots, Werkstück, Fundkiste, Relikte-Regal, Sterne) entstehen als HTML/CSS/SVG-Overlays über der bestehenden Canvas-Szene.
+
+### 1. Werkpakete (je mit Regeltext, maschinenprüfbaren Akzeptanzkriterien und `@req`-Zuordnung)
+
+#### W1 · Aufgabengewicht & Ressourcenfluss (`// @req REQ-GJ-47`)
+
+- **Regeltext:** Beim Anlegen wählt man zwischen zwei Gewichten: „Kleiner Schritt“ liefert nach Abschluss 1 Bauteil und 1 Drohnen-Ladung, „Großer Brocken“ liefert 2 Bauteile und 2 Drohnen-Ladungen. Bei aktivem „Leichtem Tag“ wird der Ertrag des Kalendertages flächendeckend mit Faktor 0,5 verrechnet (Mechanik existiert bereits und bleibt unverändert; Bruchreste wandern als Teilbestand weiter, es gibt nie eine Abrundung auf Null). Ertrag entsteht ausschließlich durch tatsächlich erledigte Aufgaben (GAME_VISION §6) — kein automatischer Nachschub, keine Tropf-Faucette, kein Offline-Ertrag.
+- **Akzeptanz (DOM/Unit):**
+  - Dialog „Neue Aufgabe“ enthält zwei Radio-Optionen (`role="radio"`), gewähltes Gewicht persistiert im Task-Objekt.
+  - Abschluss kleiner Aufgabe erhöht Bauteil- und Ladungsbestand exakt um 1, großer Brocken exakt um 2 (Snapshot-Diff-Assert).
+  - Mit `leichterTag.active` wird der Tagesertrag mit Faktor 0,5 verrechnet (Assert gegen `jamParameters.lightDay.hurdleFactor`); niemals Rundung auf Null.
+  - 60 s Idle ohne echten Abschluss: null Bewegung in Ladungs- und Bauteilbeständen (Diff-Assert).
+
+#### W2 · Vier Ausbauten an der Werkbank (`// @req REQ-GJ-48`)
+
+- **Regeltext:** Vier Ausbauprojekte kosten je 3 Bauteile: `generator` (Notstrom geht in bernsteinfarbenes Dauerlicht über und gibt die Landeplattform frei), `cozyCorner` (Kupferkanne dampft, Leselicht angeknipst; Okafor setzt sich dort sichtbar zur Pause), `radioBench` (schaltet Expeditionsziele 2 und 3 frei), `starProjector` (projiziert `st.stars` — nicht das fehlerhafte `st.starts` — als sanftes Sternenbild ins Dachfenster). Das aktive Projekt ist jederzeit frei an der Werkbank wählbar; Teilschritte (0/3, 1/3, 2/3) sind sichtbar im Raum, etwa als aufliegende Overlay-Teile am jeweiligen Objekt. Explizit: Plattform und Expeditionen bleiben gesperrt, bis `generator.fertig == true`; alle übrigen Projekte sind davon unabhängig baubar.
+- **Akzeptanz (DOM/Unit):**
+  - Werkbank-Hotspot öffnet Overlay mit vier Projektkarten; Klick setzt `activeUpgradeProject` (Selektor-Assert).
+  - Bauteilverbrauch erhöht `upgrades[id].placed`; bei 3 flippt `fertig:true` und das Raumobjekt wechselt sichtbar (`data-state`, aria-label).
+  - Vor Generator-Fertigstellung: Plattform-Hotspot `disabled` + `aria-disabled="true"`; danach freigeschaltet.
+  - StarProjector: Layer rendert Punkte gemäß normalisierter `stars`-Koordinaten (Seed-fixierter Unit-Assert auf Anzahl/Position); vor Fertigstellung verborgen.
+  - CozyCorner fertig: Okafors Positionswechsel auf den Pausenplatz (Selector-Assert); Kannen-Dampf nur in balanced/vivid.
+
+#### W3 · Drohnen-Expeditionen (`// @req REQ-GJ-49`)
+
+- **Regeltext:** Sobald der Generator fertig ist, kann die Sammeldrohne vom Andockplatz starten. Ein Start kostet 1 Ladung. Es gibt 3 Ziele: das Stille Trümmerfeld (immer verfügbar), der Alte Wettersatellit und der Eis-Kometenschweif (erst mit fertigem `radioBench`). Flugzeiten sind kurze Realzeitfenster mit Startwerten 75 s / 110 s / 150 s (`jamParameters.expedition.targets[*].etaSec`). Nach Rückkehr legt die Drohne eine Fundkiste auf der Landeplattform ab. Es existiert genau 1 Drohne — maximal 1 gleichzeitige Expedition.
+- **Akzeptanz (DOM/Unit):**
+  - Start ohne fertigen Generator unmöglich (System-Guard + Hotspot disabled).
+  - Start zieht exakt 1 Ladung ab, `expedition.status==='away'`, Countdown mm:ss tickt sichtbar (Timer-Assert).
+  - Gesperrte Ziele tragen Lucide-`Lock`-Icon und sind unwählbar; Freischaltung nach `radioBench.fertig` (Assert).
+  - ETA-Ablauf wechselt zu `'crateReady'` und rendert den Kisten-Hotspot auf der Plattform; zweiter Start während `away` blockiert (Button disabled mit Grund-Tooltip).
+
+#### W4 · Fundkiste & transparentes Loot (`// @req REQ-GJ-50`)
+
+- **Regeltext:** Ein Klick auf die Fundkiste öffnet eine ruhige Enthüllung — ein Overlay, das langsam aufklappt und den Fund benannt; kein Slotmachine-Trash, kein Hasard-Shuffle. Inhalt: entweder Bonus-Bauteile für das aktuell laufende Ausbauprojekt (Startwert-Spanne 1–2) oder eines von 6 dauerhaften Relikten (Kupfer-Kompass, Bernstein-Prismenglas, Kleines Pflanzenterrarium, Alte Sternenkarte, Messing-Uhrwerk, Wollplaid), die fortan in einer Regalansicht sichtbar bleiben. NREF-PFLICHT Transparenz: Das UI zeigt VOR jedem Start die Quote in Klartext (z. B. „ca. 55 Prozent Bauteile / 45 Prozent Relikt“); die Zahl steht in `jamParameters.crates.partsChancePercent`. Loot ist deterministisch über das vorhandene RNG (`hashInt`/`hashString`) seedbar und testbar; Relikt-Duplikate sind ausgeschlossen (Ziehung aus dem Restpool offener Relikte).
+- **Akzeptanz (DOM/Unit):**
+  - Enthüllung: Fade-In innerhalb der Sense-Gate-Dauer; null schnell wechselnde Symbole im DOM (Wechselfrequenz > 2 Hz verboten).
+  - Klartext-Quote im Expeditionsdialog entspricht exakt dem Parameter (Text-Assert auf den gebildeten Prozent-String).
+  - Unit: identischer Seed ⇒ identisches Ergebnis; nach geleertem Reliktpool fällt die Ziehung stets auf Bauteile zurück.
+  - Relikt landet einmalig in `relics[]` und erscheint im Regal; Doppelbesetzung unmöglich (Invarianten-Test).
+
+#### W5 · Werkstück & Okafor (`// @req REQ-GJ-51`)
+
+- **Regeltext:** Nach jeder erledigten Aufgabe liegt 1 glühendes Werkstück anklickbar auf der Werkbank. Einsammeln löst warmes Funkenfeedback aus (vivid) bzw. einen stillen Statustausch (calm); das Einsammeln ist nie blockierend — nach `jamParameters.workbench.autoCollectSec = 8` sammelt die Szene das Stück selbst ein. Okafor ist jederzeit anklickbar und äußert einen warmen, kontextbezogenen Gedanken (mindestens 6 Varianten); derselbe Satz folgt nie sofort erneut (No-Immediate-Repeat-Speicher).
+- **Akzeptanz (DOM/Unit):**
+  - Nach Task-Abschluss existiert `[data-workpiece]`; Klick entfernt es und triggert den Partikelimpuls nur in vivid.
+  - Ohne Interaktion verschwindet das Werkstück spätestens nach 8 s (+Toleranz) von selbst; der Task-Flow wartet nie darauf (Timeout-Assert).
+  - Okafor-Klick rotiert durch mindestens 6 Varianten; Assert: Folgeklick liefert anderen Text (Index ≠ letzter Index).
+
+#### W6 · Bugfixes: Dachfenster-Balken & Legacy-Aufgaben (`// @req REQ-GJ-52`)
+
+- **Regeltext:** Der schwarze Balken oben Mitte im Dachfenster verschwindet restlos. Verdachtsquelle ist die Diskrepanz zwischen `WINDOW_OPENING {x:0.447, y:0.243, w:0.128, h:0.062}` und der Cover-Fit-Boxmessung über `PLATE_RATIO 2720/1530`: Deckfläche und Öffnung werden derzeit unterschiedlich skaliert. Die Lösung muss geometrisch hergeleitet sein — Öffnungsrechteck in plattenlokale Anteile überführen, Skalierung an dieselbe Ratio wie die Deckplatte binden, Resultat per Unit-Test gegen die Soll-Box pinnen — nicht kosmetisch überdeckt. Zudem startet ein frischer Spielstand ohne die Legacy-QA-Testaufgaben („QA Akte einsortieren“ und Verwandte); sie wandern in einen nur intern erreichbaren Fixture-Zweig.
+- **Akzeptanz (DOM/Unit/Pixel):**
+  - Unit: berechnete Cover-Box ≡ Soll-Box (Delta 0 px) bei 1920×1080 und 2560×1440.
+  - Pixelprobe oberhalb der Öffnung: kein Dunkelfeld mehr (Screenshot-Regression aktualisiert).
+  - Frischer Save: null Task mit Label „QA Akte einsortieren“ im Snapshot; Alt-Saves laden unverändert weiter.
+
+#### W7 · Reizmodi & Audio-Gate (`// @req REQ-GJ-53`)
+
+- **Regeltext:** In `calm` bleibt die Szene vollständig statisch und tonlos: keine Partikelbewegung, keine Pulse, Werte erscheinen rein statisch. In `balanced` pulsiert der Ofen sanft, die Drohne schwebt leicht, Einsammeln gibt einen dezenten warmen Klang. In `vivid` kommen Werkbankfunken, Sternenfunkeln und Lichtreflexe dazu. Bindungen: Das `SensoryContext`-Gate existiert (Prop `senseGate` mit `transitionMs`, `particles < 2`, `motion`); der `ParticlePool` liegt unter `src/gamejam/engine/render/layers/ParticlePool.ts`. AUDIO-Befund: In `ui/workshop` existiert heute KEIN Mute-Schalter. Diese Spec fordert daher einen zentralen, speicherbaren Mute-Schalter (Persistenz im Save, Feld `audioMuted`, standardmäßig Ton AN); jeder Audio-Cue läuft ausschließlich über dieses eine Gate — kein verteilter Direktaufruf, keine Umgehung.
+- **Akzeptanz (DOM/Unit):**
+  - calm: Partikelanzahl konstant 0 (Frame-Differenz-Assert), Animationsdauern 0.
+  - balanced/vivid: Ofen-Puls und Drohnen-Schwebe vorhanden; vivid zusätzlich Funken-/Funkeln-Emitter am ParticlePool registriert.
+  - Mute-Schalter sichtbar, `aria-pressed` spiegelt `audioMuted`; Toggle überlebt Reload (Save-Assert); Default `false` (= Ton an).
+  - Audio-Graph: alle Cue-Aufrufe routen über den zentralen Gain-Knoten (Import-Audit: null zweite Audiobeschaffung).
+
+#### W8 · Parameter-Gates & Hygiene (`// @req REQ-GJ-54`)
+
+- **Regeltext:** Alle neuen Schwellenwerte leben ausschließlich in `src/gamejam/config/jamParameters.ts`, als eigener Block im bestehenden camelCase-Stil neben `legacyStation`/`werkstatt`/`lightDay`; jeder Schlüssel trägt seinen `// @req REQ-GJ-nn` Kommentar. Der thesis-Modus bleibt komplett unberührt (Playwright-Gate 15/15), `.env.local` wird nicht angefasst. Null Unicode-Emojis überall; keine Zahlen-Badges und keine Klammerzähler (`[5][3][1]`) im UI — Fortschritt spricht durch Raumzustände, nicht durch Badge-Reihen.
+- **Akzeptanz (Audit):**
+  - `node scripts/emoji-scan.cjs` → Exit 0; Grep-Audit: null Bracket-Badge-Muster.
+  - Grep: jeder neue Jam-Parameter-Key führt einen `@req`-Kommentar; `designParameters.ts` diff-leer.
+  - Thesis-Gate 15/15; `git status` zeigt `.env.local` unberührt.
+
+### 2. Datenmodell-Skizze (additive Save-Erweiterung)
+
+```ts
+// Geschwistersektion zu `werkstatt` im Jam-Save (SAVE_VERSION +1)
+upgrades: Record<string, { placed: number; total: 3; fertig: boolean }>                                 // @req REQ-GJ-48
+activeUpgradeProject: string | null                                                                     // @req REQ-GJ-48
+droneCargoCharges: number                                                                               // @req REQ-GJ-47
+expedition: {                                                                                           // @req REQ-GJ-49
+  status: 'idle' | 'away' | 'crateReady'
+  targetId: string | null
+  launchedAtMs: number | null
+  etaMs: number | null
+}
+cratePending: boolean                                                                                   // @req REQ-GJ-50
+relics: Array<'kompass' | 'prisma' | 'terrarium' | 'sternkarte' | 'uhrwerk' | 'plaid'>                  // max 6 · @req REQ-GJ-50
+loosePiece: { present: boolean; spawnedAtMs: number } | null                                            // @req REQ-GJ-51
+audioMuted: boolean                                                                                     // @req REQ-GJ-53
+```
+
+**Migration:** Fehlende Felder erhalten ihre Defaults; das `normalizeWerkstattSection`-Muster wird um die neue Sektion erweitert. Ein Alt-Save aus Iteration 5 lädt unverändert — insbesondere bleibt der Durchbruchszähler erhalten; `SAVE_VERSION` zählt hoch, die Normalize-Funktion ergänzt Defaults, nichts wird verworfen.
+
+### 3. Modulskizze (Vorschlag; Engine darf feinjustieren)
+
+- Logik: `engine/systems/upgrades.ts` (Projektwahl, Teileverbuchung, Fertigmeldung), `engine/systems/expeditions.ts` (Start, ETA, Rückkehr, Single-Drone-Guard), `engine/systems/crates.ts` (seedbares Loot, Restpool, Quotenbildung).
+- Selektoren: `selectUpgrades`, `selectExpedition`, `selectCrates`, `selectRelicts` in `useJamSnapshot.ts`.
+- UI: Hotspot-Layer in `WorkshopScene`/`Stage`; Overlays unter `ui/workshop/overlays/*` (Projektwahl, Enthüllung, Regal).
+
+### 4. Balancing-Tabelle (alles „Startwerte zum Ausprobieren“, GAME_VISION §7)
+
+| Moment | Startwert |
+| --- | --- |
+| Erstreaktion | direkt nach der 1. erledigten Aufgabe |
+| Generator | nach 3 Bauteilen = ca. 2–3 Aufgaben |
+| Erste Expedition | direkt nach Aktivierung der Plattform |
+| Komplettbau | 4 Projekte + 6 Relikte nach ca. 10–14 Aufgaben |
+| Fortschritt ohne Aufgaben | keiner |
+| Verlust nach Pause | keiner |
+| Flugzeiten | 75 s / 110 s / 150 s (Trümmerfeld / Satellit / Schweif) |
+| Kistenquote | ca. 55 Prozent Bauteile / 45 Prozent Relikt (Klartext im UI) |
+| Bonus-Bauteile je Kiste | Spanne 1–2 für das laufende Projekt |
+| Auto-Einsammeln Werkstück | nach 8 s |
+
+### 5. Out-of-Scope
+
+Silvana und Marlene erscheinen höchstens namentlich (keine Rollen, keine Sprachzeilen); Multi-User-Sync; neue Rastergrafiken samt Base64-Fallbacks; Kampagnen und Missionen; Shop und Handel; Leaderboards. All dies bleibt tabu und geht auf die Ideenliste.
+
+### 6. Hartregel-Block (unverhandelbar, adaptiert aus Iteration 5)
+
+- `thesis`-Build bleibt byteidentisch unberührt (Gate 15/15); alles lebt isoliert in `src/gamejam/`.
+- GAME_VISION §5 ist der komplette Umfang; die OUT-OF-SCOPE-Liste gilt als Tabu.
+- ALLE Schwellenwerte ausschließlich in `src/gamejam/config/jamParameters.ts`; jede Änderung trägt `// @req REQ-GJ-47..54`.
+- NREF-Verbote unverändert: keine Bestrafung, kein Verfall, keine Streaks, kein Ranking, keine intransparenten Quoten (Kistenquoten nur in Klartext); degressive Erträge stets mit positivem Boden; Savegames additiv.
+- Das Wort „Kalibrierung“ bleibt verboten (UI-, Spec- und Commit-Sprache); die Welt bleibt strukturadaptiv, nie leistungs-adaptiv.
+- Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+— Ende Iteration 6 —

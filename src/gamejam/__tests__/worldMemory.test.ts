@@ -4,7 +4,7 @@
 // // @req REQ-GJ-34..40
 
 import { describe, expect, it } from 'vitest';
-import { world } from '../config/jamParameters.ts';
+import { SAVE_VERSION_ITER6, world } from '../config/jamParameters.ts';
 import { JamEngine } from '../engine/JamEngine.ts';
 import {
   accumulateWander,
@@ -401,7 +401,7 @@ describe('worldMemory · Persistenz-Naht (REQ-GJ-34..40)', () => {
       }),
     );
     const migrated = loadSave(legacy, { now: T0 });
-    expect(migrated?.v).toBe(2);
+    expect(migrated?.v).toBe(SAVE_VERSION_ITER6);
     expect(migrated?.world?.patina).toBe(0);
     expect(Array.isArray(migrated?.world?.groundFinds)).toBe(true);
 

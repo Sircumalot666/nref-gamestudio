@@ -22,8 +22,9 @@ import { ForgePanel } from './ui/panels/ForgePanel.tsx';
 import { CrewPanel } from './ui/panels/CrewPanel.tsx';
 import { EaseSwitch } from './ui/panels/EaseSwitch.tsx';
 import type { ModuleId, Sense, UpgradeKind } from './engine/simTypes.ts';
-import { modules, world as worldParams } from './config/jamParameters.ts';
+import { modules, world as worldParams, legacyStation } from './config/jamParameters.ts';
 import { selectSkyPhase, selectWorldMemory } from './state/useJamSnapshot.ts';
+import { WorkshopStage } from './ui/workshop/WorkshopStage.tsx';
 
 /** Anhaltezeit des Abschluss-Pings — identisch zum Blitz-Panel (Paritaet). */
 const PING_HOLD_MS = 1600;
@@ -75,6 +76,10 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   // AC-V3: Betriebssystem-Reduzierungs-Wunsch erzwingt calm-Darstellung.
   const effectiveSense: Sense = reducedMotion ? 'calm' : sense;
 
+  // @req REQ-GJ-41 — Gate ENTSCHIEDET die Composition: geschlossen heisst,
+  // der Vertikalschnitt ist die EINZIGE full-Modus-Flaeche (Alt geparkt).
+  const legacyVisible = legacyStation.enabled;
+
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReducedMotion(mq.matches);
@@ -87,59 +92,75 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     engine.setSenseExternal(effectiveSense);
   }, [engine, effectiveSense]);
 
-  // Lifecycle: Canvas, Groesse, Sichtbarkeit, Gesten-Unlocks, Shortcuts.
+  // Lifecycle: Canvas (nur Legacy), Groesse, Sichtbarkeit, Gesten-Unlocks.
   useEffect(() => {
-    const canvas = canvasRef.current;
     const container = containerRef.current;
-    if (!canvas || !container) return undefined;
+    if (!container) return undefined;
 
-    engine.attach(canvas);
     engine.start();
 
-    const ro = new ResizeObserver(() => {
-      const rect = container.getBoundingClientRect();
-      engine.setSize(rect.width, rect.height, window.devicePixelRatio || 1);
-    });
-    ro.observe(container);
-
     const onVisibility = () => engine.setHidden(document.hidden);
-    const onPageHide = () => engine.flushSave();
+    // Repair R1/P2 — Exit-Kanal: nur inhaltlich Veraendertes zurueckschreiben,
+    // damit veraltete Zweit-Sitzungen die Platte nicht mit ihrem Klon tilgen.
+    const onPageHide = () => engine.flushSaveIfDirty();
     const onKey = (e: KeyboardEvent) => {
       engine.unlockAudio();
       if (e.key === '?') engine.toggleDebug();
     };
     const onPointer = () => engine.unlockAudio();
-    // K3: Zeiger-Sonde fuer Hover-Ringe (Bodenfinde) — Virtualkoords, still. @req REQ-GJ-36
-    const onMove = (e: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      const world = engine.screenToWorld(e.clientX, e.clientY, { left: rect.left, top: rect.top });
-      engine.setPointerProbe(world.x, world.y);
-    };
-    const onLeave = () => engine.setPointerProbe(null);
 
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onPointer, { once: true });
-    canvas.addEventListener('pointermove', onMove);
-    canvas.addEventListener('pointerleave', onLeave);
+
+    // @req REQ-GJ-41 — Werkstatt-Buehne: kein Stations-Canvas im Hot Path.
+    let ro: ResizeObserver | null = null;
+    let canvas: HTMLCanvasElement | null = null;
+    let onMove: ((e: PointerEvent) => void) | null = null;
+    let onLeave: (() => void) | null = null;
+    if (legacyVisible) {
+      canvas = canvasRef.current;
+      if (canvas) {
+        engine.attach(canvas);
+        ro = new ResizeObserver(() => {
+          const rect = container.getBoundingClientRect();
+          engine.setSize(rect.width, rect.height, window.devicePixelRatio || 1);
+        });
+        ro.observe(container);
+        // K3: Zeiger-Sonde fuer Hover-Ringe (Bodenfinde) — Virtualkoords, still. @req REQ-GJ-36
+        onMove = (e: PointerEvent) => {
+          if (!canvas) return;
+          const rect = canvas.getBoundingClientRect();
+          const world = engine.screenToWorld(e.clientX, e.clientY, { left: rect.left, top: rect.top });
+          engine.setPointerProbe(world.x, world.y);
+        };
+        onLeave = () => engine.setPointerProbe(null);
+        canvas.addEventListener('pointermove', onMove);
+        canvas.addEventListener('pointerleave', onLeave);
+      }
+    }
 
     return () => {
-      ro.disconnect();
+      if (ro) ro.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPointer);
-      canvas.removeEventListener('pointermove', onMove);
-      canvas.removeEventListener('pointerleave', onLeave);
+      if (canvas && onMove && onLeave) {
+        canvas.removeEventListener('pointermove', onMove);
+        canvas.removeEventListener('pointerleave', onLeave);
+      }
       engine.destroy();
     };
   }, [engine]);
 
-  // Ankommen, Beat 3: Composer von selbst einladen.
+  // Ankommen, Beat 3: Composer von selbst einladen (nur Legacy-Komposition).
   useEffect(() => {
+    if (!legacyVisible) return undefined;
     if (snap.beat === 3) setComposerOpen(true);
-  }, [snap.beat]);
+    return undefined;
+  }, [snap.beat, legacyVisible]);
 
   // @req REQ-GJ-30 — Receipt treibt den Ping: Gesamtlohn inkl. Meilenstein-
   // Zuschlag, < 1 s im DOM (optimistisch, ereignisgetrieben aus dem Abschluss).
@@ -161,8 +182,9 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     if (selectedId === id) setSelectedId(null);
   };
 
-  // Tastatur: Space = Fokus-Toggle, Enter = Abhaken (nur ausserhalb Eingaben).
+  // Tastatur: Space = Fokus-Toggle, Enter = Abhaken (nur Legacy-Chips).
   useEffect(() => {
+    if (!legacyVisible) return undefined;
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement;
       const tag = el instanceof HTMLElement ? el.tagName : '';
@@ -178,15 +200,15 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, selectedId, snap.focus?.taskId, handleComplete]);
+  }, [engine, selectedId, snap.focus?.taskId, handleComplete, legacyVisible]);
 
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     engine.unlockAudio();
     const rect = e.currentTarget.getBoundingClientRect();
     const world = engine.screenToWorld(e.clientX, e.clientY, { left: rect.left, top: rect.top });
-    // Paket-B/C-Naht: Schrott-Trefferaufloesung bleibt in der Engine — hier nur
-    // Weiterreichen; die Hebung des Chips passiert ueber selectedChunkTaskId.
-    if (engine.resolveCanvasTap(world.x, world.y) === 'chunk') return;
+    // Paket-B/C/K3-Naht: Schrott- UND Bodenfinde-Treffer bleiben in der Engine —
+    // hier nur Weiterreichen; der Fund hebt sich ueber pickGroundFindById.
+    if (engine.resolveCanvasTap(world.x, world.y) !== 'idle') return;
     engine.tapAt(world.x, world.y);
   };
 
@@ -259,6 +281,20 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     });
   }, [snap.modulesInstalled, snap.modulePrices, snap.parts]);
 
+  // --- K3: selektorgetriebene Welt-Zeilen (kein lokaler State, kein Timer) ----
+  const worldSel = selectWorldMemory(snap);
+  const sky = selectSkyPhase(snap);
+  const eveningSide = sky === 'daemmerung' || sky === 'nacht';
+  // @req REQ-GJ-39 — 'entzündet' nur im Abendband ohne offenes Fenster; sonst ruht der Kreis.
+  const chainLine = eveningSide && !worldSel.chainPendingToday ? 'Abendkreis entzündet' : 'Der Kreis ruht.';
+  // @req REQ-GJ-40 — Meteorabend-Gabe ansagen, sobald sie faellig und es spaet ist.
+  const meteorLine =
+    worldSel.meteorEveningDue && eveningSide
+      ? 'Heute Abend tanzen Sterne — die Drohnen fliegen leichter.'
+      : null;
+  // @req REQ-GJ-38 — saturiert+gedaempft: die eine ruhige Zeile, sonst nichts.
+  const saturated = worldSel.saturation >= worldParams.saturation.cap;
+
   return (
     <div
       ref={containerRef}
@@ -274,17 +310,40 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         .gw-calm .gw-afford, .gw-calm .gw-afford-amber { animation: none; }
       `}</style>
       <PanelStyles />
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 h-full w-full cursor-pointer"
-        onPointerDown={handleCanvasPointerDown}
-      />
+      {/* @req REQ-GJ-41..46 — DIE WERKSTATT: einzige full-Modus-Komposition
+          bei geschlossenem Legacy-Gate (Szene + Fokus-HUD + Zeremonie). */}
+      {!legacyVisible && <WorkshopStage engine={engine} snapshot={snap} gate={gate} />}
+      {legacyVisible && (
+        <canvas
+          ref={canvasRef}
+          className="absolute inset-0 h-full w-full cursor-pointer"
+          onPointerDown={handleCanvasPointerDown}
+        />
+      )}
 
-      <HudFrame snap={snap} />
+      {/* @req REQ-GJ-41 — ALT (geparkt hinter dem Gate): Stations-HUD-Zeilen. */}
+      {legacyVisible && <HudFrame snap={snap} />}
 
-      {/* Linke Randlage: Blitz + Hauptziel — rahmen die Szene, decken sie nicht. */}
-      <div className="pointer-events-none absolute left-4 top-[4.25rem] z-10 flex w-[min(88vw,300px)] flex-col gap-2">
-        <OrdersPanel order={snap.currentOrder} gate={gate} onAct={handleBlitz} />
+      {/* K3: ruhige Welt-Zeilen — seicht, randnah, ohne Alarmfarben (ALT). */}
+      {legacyVisible && (meteorLine || saturated) && (
+        <div className="pointer-events-none absolute left-1/2 top-[4.25rem] z-10 flex -translate-x-1/2 flex-col items-center gap-1.5">
+          {meteorLine && (
+            <div className="rounded-full border border-white/10 bg-[#121826]/70 px-3.5 py-1.5 text-xs text-[#CBD5E1] backdrop-blur-sm gw-ease">
+              {meteorLine}
+            </div>
+          )}
+          {saturated && (
+            <div className="rounded-full border border-white/10 bg-[#121826]/70 px-3.5 py-1.5 text-xs text-[#A78BFA] backdrop-blur-sm gw-ease">
+              Die Station atmet ruhig.
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Linke Randlage (ALT): Blitz + Hauptziel — rahmen die Szene. */}
+      {legacyVisible && (
+        <div className="pointer-events-none absolute left-4 top-[4.25rem] z-10 flex w-[min(88vw,300px)] flex-col gap-2">
+        <OrdersPanel order={snap.currentOrder} gate={gate} onAct={handleBlitz} chainLine={chainLine} />
         <QuestPanel
           quest={snap.quest}
           className={wide ? undefined : 'max-h-[46vh] overflow-y-auto pr-0.5'}
@@ -294,10 +353,12 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
           onDrop={handleDropStep}
           onContribute={handleContribute}
         />
-      </div>
+        </div>
+      )}
 
-      {/* Rechte Randlage: Leichter Tag + Ausbau + Fahrt + Schmiede. */}
-      <div className="pointer-events-none absolute right-4 top-[4.25rem] z-10 flex w-[min(88vw,320px)] flex-col items-stretch gap-2">
+      {/* Rechte Randlage (ALT): Leichter Tag + Ausbau + Fahrt + Schmiede. */}
+      {legacyVisible && (
+        <div className="pointer-events-none absolute right-4 top-[4.25rem] z-10 flex w-[min(88vw,320px)] flex-col items-stretch gap-2">
         <EaseSwitch active={snap.lightDayActive} onToggle={handleLightDay} />
         <BuildPanel
           rows={buildRows}
@@ -315,6 +376,8 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
           cost={snap.expedition.effectiveLaunchCost}
           gate={gate}
           lastArrival={lastArrival}
+          groundFinds={snap.world.groundFinds}
+          onPickFind={handlePickFind}
           open={isOpen('expedi')}
           onToggle={() => flip('expedi')}
           onLaunch={handleLaunch}
@@ -330,7 +393,9 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
           onForge={handleForge}
           onRedeem={handleRedeem}
         />
-      </div>
+        <CrewPanel crew={snap.crew} gate={gate} onAssign={handleAssignAnchor} />
+        </div>
+      )}
 
       <div className="absolute bottom-4 right-4 z-10">
         <SenseBadge
@@ -341,28 +406,37 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         />
       </div>
 
-      <UpgradeNodes snap={snap} onBuy={handleBuy} onIgnite={handleIgnite} onHover={(k) => engine.setHover(k)} />
+      {/* Upgrade-Knoten (ALT, geparkt hinter dem Gate). */}
+      {legacyVisible && (
+        <UpgradeNodes snap={snap} onBuy={handleBuy} onIgnite={handleIgnite} onHover={(k) => engine.setHover(k)} />
+      )}
 
-      <TaskChips
-        open={snap.tasksOpen}
-        recent={snap.tasksRecentlyDone}
-        focusId={snap.focus?.taskId ?? null}
-        highlightId={canvasPickTaskId}
-        smooth={gate.motion}
-        completionPing={taskPing ? { ...taskPing, vivid: gate.particles === 2 } : null}
-        onSelect={setSelectedId}
-        onToggleFocus={handleToggleFocus}
-        onComplete={handleComplete}
-        onDelete={handleDelete}
-        onHoverTask={(tid) => engine.highlightChunkForTask(tid)}
-      />
+      {/* Task-Chips (ALT, geparkt hinter dem Gate). */}
+      {legacyVisible && (
+        <TaskChips
+          open={snap.tasksOpen}
+          recent={snap.tasksRecentlyDone}
+          focusId={snap.focus?.taskId ?? null}
+          highlightId={canvasPickTaskId}
+          smooth={gate.motion}
+          completionPing={taskPing ? { ...taskPing, vivid: gate.particles === 2 } : null}
+          onSelect={setSelectedId}
+          onToggleFocus={handleToggleFocus}
+          onComplete={handleComplete}
+          onDelete={handleDelete}
+          onHoverTask={(tid) => engine.highlightChunkForTask(tid)}
+        />
+      )}
 
-      <FocusComposer
-        open={composerOpen}
-        setOpen={setComposerOpen}
-        onSubmit={handleSubmitTask}
-        placeholderSeed={snap.tasksOpen.length + snap.stage}
-      />
+      {/* Composer (ALT) — die Werkstatt bringt ihren eigenen mit. */}
+      {legacyVisible && (
+        <FocusComposer
+          open={composerOpen}
+          setOpen={setComposerOpen}
+          onSubmit={handleSubmitTask}
+          placeholderSeed={snap.tasksOpen.length + snap.stage}
+        />
+      )}
 
       <Veils
         welcome={snap.welcome}

@@ -18,7 +18,7 @@ const PLACE_LABEL: Record<string, string> = {
   'antenna-deck': 'Antennendeck',
   'labor-bank': 'Laborbank',
   'habitat-lounge': 'Aufenthaltsraum',
-  core: 'Über­nachten',
+  core: 'Übernachten',
 };
 
 const OPTIONS = [...workAnchors.order, workAnchors.fallback] as string[];
@@ -46,6 +46,7 @@ export function CrewPanel({
 
   const assign = (memberId: number, anchorId: string) => {
     onAssign(memberId, anchorId);
+    if (!gate.motion) return; // calm: statisch, kein Pop
     const key = Date.now();
     setPulse({ id: memberId, key });
     timers.current.push(window.setTimeout(() => setPulse(null), 650));

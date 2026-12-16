@@ -196,3 +196,80 @@ export function selectGroundFinds(snapshot: JamSnapshot): GroundFind[] {
 export function selectSkyPhase(snapshot: JamSnapshot): SkyPhase {
   return snapshot.world.skyPhase;
 }
+
+// --- Werkstatt (Iteration 5, W2) — rein fachliche Ergänzung --------------------
+
+/**
+ * DIE WERKSTATT: Raum-Phase, die EINE aktive Aufgabe, Baselines-Zähler,
+ * Durchbruch-Flag und Leichter-Tag-Wirksamkeit — vollständig datenorientiert,
+ * null Styling-Information (Darstellung entscheidet allein). // @req REQ-GJ-42..46
+ */
+export function selectWerkstatt(snapshot: JamSnapshot): JamSnapshot['werkstatt'] {
+  return snapshot.werkstatt;
+}
+
+// --- Ausbau / Drohne / Kiste (Iteration 6) — rein fachliche Ergänzungen -------
+
+/** Vier Ausbauprojekte mit Fortschritt, Fertig-Flag und Aktiv-Markierung. @req REQ-GJ-48 */
+export function selectUpgrades(snapshot: JamSnapshot): JamSnapshot['ausbau']['projects'] {
+  return snapshot.ausbau.projects;
+}
+
+/**
+ * Drohnen-Sicht (W3): Status, Restlaufzeit, Zielkarte mit Unlock-Zustand und
+ * die maschinable Start-Ablehnung. BENENNUNG: der Kurzname `selectExpedition`
+ * ist seit Iteration 2 belegt (Bauteile-Fluege mit Galerie) — diese hier
+ * trägt darum `selectDroneRun`, meint aber genau die Briefing-Selektorrolle.
+ * // @req REQ-GJ-49
+ */
+export function selectDroneRun(snapshot: JamSnapshot): JamSnapshot['ausbau']['expedition'] {
+  return snapshot.ausbau.expedition;
+}
+
+/** Fundkiste: anliegend? plus KLARTEXT-Quote und Bonusspanne (Transparenzpflicht). @req REQ-GJ-50 */
+export function selectCrate(snapshot: JamSnapshot): {
+  cratePending: boolean;
+  partsChancePercent: number;
+  bonusSpan: readonly [number, number];
+  /**
+   * Repair R1/V-1 — Sitzungs-Zaehler je Kisten-Oeffnung (Szene-Burst).
+   * SCHNITTSTELLENVERTRAG: Konsum NUR bei vivid; calm bleibt still.
+   */
+  openedSeq: number;
+} {
+  return {
+    cratePending: snapshot.ausbau.cratePending,
+    partsChancePercent: snapshot.ausbau.crateQuotaPercent,
+    bonusSpan: snapshot.ausbau.crateBonusSpan,
+    openedSeq: snapshot.ausbau.crateOpenedSeq,
+  };
+}
+
+/** Geborgene Relikte plus Groesse des offenen Restpools (Regal + Transparenz). @req REQ-GJ-50 */
+export function selectRelicts(snapshot: JamSnapshot): {
+  owned: JamSnapshot['ausbau']['relics'];
+  restCount: number;
+} {
+  return { owned: snapshot.ausbau.relics, restCount: snapshot.ausbau.relicRestCount };
+}
+
+/** Liegt gerade ein Werkstück bereit? (Szene sammelt nach Ablauf selbst ein). @req REQ-GJ-51 */
+export function selectLoosePiece(snapshot: JamSnapshot): boolean {
+  return snapshot.ausbau.loosePiecePresent;
+}
+
+/** Audio-Vorreinstellung: wirksamer Mute-Zustand des EINEN Gates. @req REQ-GJ-53 */
+export function selectAudioPrefs(snapshot: JamSnapshot): { audioMuted: boolean } {
+  return { audioMuted: snapshot.ausbau.audioMuted };
+}
+
+/**
+ * ECHTE Sternenkoordinaten (Azimut°/Höhe 0..1) aus dem Sternjournal — die
+ * Dachfenster-Projektion spiegelt damit die wahrverdienten Sterne, nicht
+ * länger ein Ornamentmuster. // @req REQ-GJ-48
+ */
+export function selectSkyStars(
+  snapshot: JamSnapshot,
+): ReadonlyArray<{ azDeg: number; alt01: number }> {
+  return snapshot.skyStars;
+}

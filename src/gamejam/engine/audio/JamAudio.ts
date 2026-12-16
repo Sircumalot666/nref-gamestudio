@@ -10,7 +10,13 @@ type CueName =
   | 'spark.chime'
   | 'ignition.bloom'
   | 'meditate.in'
-  | 'meditate.out';
+  | 'meditate.out'
+  // Werkstatt-Familie (UI-T2): ueber DEMSELBEN zentralen Gain-Knoten geroutet
+  // wie alle Cues — null zweite Audiobeschaffung. // @req REQ-GJ-53
+  | 'werk.collect'
+  | 'drone.lift'
+  | 'crate.bell'
+  | 'forge.triad';
 
 // C-Dur-Pentatonik (Halbtonschritte relativ c4), Komboleiter steigt darin.
 const PENTA_SEMITONES = [0, 2, 4, 7, 9];
@@ -223,6 +229,89 @@ export class JamAudio {
           osc.connect(g).connect(this.master);
           osc.start(t0);
           osc.stop(t0 + 0.65);
+          break;
+        }
+        // --- Werkstatt-Familie: weiche Attacks, exponentielle Releases, kein
+        // Knacken (jede Huelle beginnt bei ~0 und klingt aus). @req REQ-GJ-53
+        case 'werk.collect': {
+          // Warmer Doppelklick: zwei kurz versetzte, tief gemaessnete Taps.
+          for (const [i, f] of [196, 262].entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.07;
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, at);
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(i === 0 ? 0.15 : 0.11, at + 0.014);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.1);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.12);
+          }
+          break;
+        }
+        case 'drone.lift': {
+          // Sanftes Aufsteigen: Tieftoen gleitet hoeher, Nebel rauscht leise.
+          const rise = ctx.createOscillator();
+          const rg = ctx.createGain();
+          rise.type = 'sine';
+          rise.frequency.setValueAtTime(294, t0);
+          rise.frequency.linearRampToValueAtTime(494, t0 + 0.55);
+          rg.gain.setValueAtTime(0.0001, t0);
+          rg.gain.exponentialRampToValueAtTime(0.06, t0 + 0.12);
+          rg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.6);
+          rise.connect(rg).connect(this.master);
+          rise.start(t0);
+          rise.stop(t0 + 0.65);
+          if (this.noise) {
+            const air = ctx.createBufferSource();
+            air.buffer = this.noise;
+            const filt = ctx.createBiquadFilter();
+            filt.type = 'bandpass';
+            filt.Q.value = 0.8;
+            filt.frequency.setValueAtTime(400, t0);
+            filt.frequency.exponentialRampToValueAtTime(1200, t0 + 0.5);
+            const ag = ctx.createGain();
+            ag.gain.setValueAtTime(0.0001, t0);
+            ag.gain.exponentialRampToValueAtTime(0.05, t0 + 0.15);
+            ag.gain.exponentialRampToValueAtTime(0.001, t0 + 0.55);
+            air.connect(filt).connect(ag).connect(this.master);
+            air.start(t0);
+            air.stop(t0 + 0.6);
+          }
+          break;
+        }
+        case 'crate.bell': {
+          // Hell-mellow Glockenschlag: Grundton + Quinte, lange weiche Loesung.
+          for (const [i, [f, vol]] of ([[523.25, 0.12], [784, 0.05]] as Array<[number, number]>).entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = i === 0 ? 'triangle' : 'sine';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.9);
+            osc.connect(g).connect(this.master);
+            osc.start(t0);
+            osc.stop(t0 + 0.95);
+          }
+          break;
+        }
+        case 'forge.triad': {
+          // 3-Ton-Akkord warm: Dur-Dreiklang arppeggio-weich gestaffelt.
+          for (const [i, f] of [261.63, 329.63, 392].entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.11;
+            osc.type = 'sine';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.09, at + 0.03);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.75);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.8);
+          }
           break;
         }
       }

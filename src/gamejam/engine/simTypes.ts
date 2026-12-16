@@ -14,6 +14,12 @@ export interface JamTask {
   // @req NJ-NOSANCTION — Frist rein informativ (violett), nie sanktioniert.
   dueTs?: number;
   groupId?: string;
+  /**
+   * @req REQ-GJ-47 — Aufgabengewicht (klein = 1/1, gross = 2/2 an Bauteilen
+   * und Drohnen-Ladungen). Persistiert am Task; fehlendes Feld liest als
+   * 'small' (Alt-Saves bleiben bedeutungsgleich).
+   */
+  weight?: TaskWeight;
 }
 
 export interface JamStar {
@@ -198,6 +204,8 @@ export interface JamSnapshot {
   stage: number;
   stageName: string;
   starsLit: number;
+  /** Echte Sternenkoordinaten (Azimut°, Höhe 0..1) — Dachfenster-Projektion. @req REQ-GJ-48 */
+  skyStars: ReadonlyArray<{ azDeg: number; alt01: number }>;
   drones: number;
   tasksDoneCount: number;
   capacityNext: number;
@@ -258,6 +266,10 @@ export interface JamSnapshot {
     skyPhase: SkyPhase;
     meteorEveningDue: boolean;
   };
+  /** Werkstatt-Sicht (Iteration 5, W2) — rein fachlich. @req REQ-GJ-42..46 */
+  werkstatt: WerkstattView;
+  /** Ausbau-/Drohnen-/Kisten-Sicht (Iteration 6) — rein fachlich. @req REQ-GJ-47..54 */
+  ausbau: AusbauView;
 }
 
 export const STAGE_NAMES = ['Glimmen', 'Flackern', 'Flamme', 'Fernecho'] as const;
@@ -556,7 +568,14 @@ export type JamSimEvent =
   | GroundFindPickedEvent
   | LightStageChangedEvent
   | ChainIgnitedEvent
-  | MeteorEveningBeganEvent;
+  | MeteorEveningBeganEvent
+  | WerkstattTaskCompletedEvent
+  | WerkstattBreakthroughEvent
+  | WerkstattEasyDayToggledEvent
+  | DroneRunLaunchedEvent
+  | DroneRunArrivedEvent
+  | CrateOpenedEvent
+  | LoosePieceTakenEvent;
 
 // --- Iteration 2 „AUSSENPOSTEN“ — Paket A, Teil 3/3 (Meta-Loops) ----------------
 // Streng datengetrieben: KEINE Renderinformationen. Ereignisse rein semantisch.
@@ -824,6 +843,207 @@ export interface MeteorEveningBeganEvent {
   atMs: number;
 }
 
+// --- Iteration 5 „DIE WERKSTATT“ — W2/W3/W4/W6 (Req-Band 41–46) ---------------
+// Rein fachliche Datensätze: Phasen, Kennungen, Zähler — null Darstellung.
+
+/** Drei Raum-Phasen: Notstrom → (EINMALIG) Zeremonie → dauerhaft warm. @req REQ-GJ-42 */
+export type WerkstattPhase = 'coldEmergency' | 'ceremony' | 'warmHome';
+
+/**
+ * Kalendertags-Preference des „Leichten Tags“ (REQ-GJ-44): persistiert mit dem
+ * ISO-Datum, an dem sie gesetzt wurde; WIRKSAM nur, wenn dieses Datum dem
+ * aktuellen Kalendertag entspricht. Freies Umschalten, keine Reset-Meldung.
+ */
+export interface WerkstattEasyDayPref {
+  enabled: boolean;
+  isoDatum: string; // YYYY-MM-DD, Lokalzeit
+}
+
+/**
+ * Persistenter Werkstatt-Schnitt (ADDITIV, kein Versionsbump): fehlt die
+ * Sektion im Save, beginnt der Zähler STILL bei 0 — historische Abschlüsse
+ * aus Alt-Saves zählen absichtlich NICHT (jeder erlebt die einmalige
+ * Inszenierung). // @req REQ-GJ-43..46
+ */
+export interface WerkstattSave {
+  activeTaskId: string | null; // GENAU 1 aktive Aufgabe, nur manuell gewählt
+  tasksCompletedSinceBaseline: number;
+  breakthroughAchieved: boolean; // feuert GENAU EINMAL, persistiert
+  easyDay: WerkstattEasyDayPref | null;
+}
+
+/** Laufzeitzustand: persistenter Schnitt + nicht persistierter Rest. */
+export interface WerkstattState extends WerkstattSave {
+  ceremonyUntilMs: number; // transient — nach Reload direkt warmHome
+  /**
+   * @req REQ-GJ-47 — Bruchreste des Tagesertrags (Leichter Tag × 0,5) wandern
+   * als Teilbestand weiter; TRANSIENT (Reload startet die Anwärtermenge still
+   * neu, niemand verliert je Ganzheiten).
+   */
+  yieldCarry: { parts: number; charges: number };
+}
+
+/** Werkstatt-Sicht für Selektoren — rein datenorientiert, styling-frei. */
+export interface WerkstattView {
+  phase: WerkstattPhase;
+  activeTask: { id: string; label: string } | null;
+  tasksCompletedSinceBaseline: number;
+  tasksToBreakthrough: number;
+  breakthroughAchieved: boolean;
+  easyDayPreferred: boolean;
+  easyDayEffective: boolean;
+  hurdleFactorEffective: number;
+}
+
+/** Ein Werkstatt-Abschluss ist verbucht (synchrone Zustellung im selben Tick). @req REQ-GJ-45 */
+export interface WerkstattTaskCompletedEvent {
+  kind: 'werkstattTaskCompleted';
+  taskId: string;
+  ordinal: number; // Zählerstand NACH diesem Abschluss (Baselinestart 0)
+  atMs: number;
+}
+
+/** Der EINE große Durchbruch ist gezündet — nie wieder im Vertikalschnitt. @req REQ-GJ-46 */
+export interface WerkstattBreakthroughEvent {
+  kind: 'werkstattBreakthrough';
+  ordinal: number;
+  atMs: number;
+}
+
+/** Preference still umgelegt — null Reset-Meldung, null Zählerberührung. @req REQ-GJ-44 */
+export interface WerkstattEasyDayToggledEvent {
+  kind: 'werkstattEasyDayToggled';
+  enabled: boolean;
+  effectiveToday: boolean;
+  isoDatum: string;
+  atMs: number;
+}
+
+// --- Iteration 6 „DIE LEBENDIGE WERKSTATT" — W1..W8 (Req-Band 47–54) ---------
+// Rein fachliche Datensaetze: Ledger, Flüge, Kisten, Relikte — null Darstellung.
+
+/** Aufgabengewicht beim Anlegen gewählt (Ertrag 1/1 bzw. 2/2). @req REQ-GJ-47 */
+export type TaskWeight = 'small' | 'big';
+
+/** Vier Ausbauprojekte an der Werkbank. @req REQ-GJ-48 */
+export type AusbauProjectId = 'generator' | 'cozyCorner' | 'radioBench' | 'starProjector';
+
+/** Sechs dauerhafte Relikte der Fundkisten (Restpool-Ziehung, keine Duplikate). @req REQ-GJ-50 */
+export type ReliktId = 'kompass' | 'prisma' | 'terrarium' | 'sternkarte' | 'uhrwerk' | 'plaid';
+
+/** Bauzustand eines Ausbauprojekts: Teilschritte sichtbar, fertig gelatcht. @req REQ-GJ-48 */
+export interface AusbauProjectProgress {
+  placed: number;
+  total: number;
+  fertig: boolean;
+}
+
+/** Status der EINEN Sammeldrohne: idle → away → crateReady → (Öffnen) → idle. @req REQ-GJ-49 */
+export type DroneRunStatus = 'idle' | 'away' | 'crateReady';
+
+/**
+ * Geschwistersektion zu `werkstatt` im Jam-Save (Datenmodell-Skizze Iter 6):
+ * Ausbau-Ledger, Ladungskonto, Drohnenflug, Kiste, Relikte, Werkstück, Audio.
+ * Zusätzlich `crateSeq` als eigener Ziehungs-Journal der Kisten (deterministisch
+ * über Reloads — bewusst additiv gegenüber der Skizze, damit Loot ohne Reroll
+ * reproduzierbar bleibt). // @req REQ-GJ-47..54
+ */
+export interface AusbauSave {
+  upgrades: Record<AusbauProjectId, AusbauProjectProgress>; // @req REQ-GJ-48
+  activeUpgradeProject: AusbauProjectId | null; // @req REQ-GJ-48
+  droneCargoCharges: number; // @req REQ-GJ-47
+  expedition: {
+    // @req REQ-GJ-49
+    status: DroneRunStatus;
+    targetId: string | null;
+    launchedAtMs: number | null;
+    etaMs: number | null;
+  };
+  cratePending: boolean; // @req REQ-GJ-50
+  relics: ReliktId[]; // max 6 · @req REQ-GJ-50
+  loosePiece: { present: boolean; spawnedAtMs: number } | null; // @req REQ-GJ-51
+  audioMuted: boolean; // @req REQ-GJ-53
+  crateSeq: number; // Ziehungs-Journal (deterministisches Loot) · @req REQ-GJ-50
+}
+
+/** Ergebnis einer Kistenöffnung — entweder Bonusteile oder EIN Relikt. @req REQ-GJ-50 */
+export type CrateResult =
+  | { kind: 'parts'; amount: number }
+  | { kind: 'relic'; relicId: ReliktId };
+
+/**
+ * Ausbau-Sicht für Selektoren — vollständig datenorientiert, styling-frei.
+ * `remainingMs` ist die zum Snapshotzeitpunk restliche Flugzeit (away) bzw.
+ * null. `blockedReason` nennt die MASCHINABLE Start-Ablehnung (null = frei).
+ * @req REQ-GJ-47..54
+ */
+export interface AusbauView {
+  projects: Array<{
+    id: AusbauProjectId;
+    placed: number;
+    total: number;
+    fertig: boolean;
+    active: boolean;
+  }>;
+  activeProject: AusbauProjectId | null;
+  partsPerProject: number;
+  platformUnlocked: boolean;
+  cargoCharges: number;
+  cargoCapacity: number;
+  expedition: {
+    status: DroneRunStatus;
+    targetId: string | null;
+    remainingMs: number | null;
+    targets: Array<{ id: string; label: string; flightTimeMs: number; unlocked: boolean }>;
+    canLaunch: boolean;
+    blockedReason: string | null;
+  };
+  cratePending: boolean;
+  crateQuotaPercent: number;
+  crateBonusSpan: readonly [number, number];
+  relics: ReliktId[];
+  relicRestCount: number;
+  loosePiecePresent: boolean;
+  audioMuted: boolean;
+  /**
+   * Repair R1/V-1 — monotoner Sitzungs-Zaehler je erfolgreichem Kisten-Oeffnen
+   * (Zaehler-im-Snapshot-Bruecke zur Szene). SCHNITTSTELLENVERTRAG: Konsum
+   * NUR bei vivid (gate.particles >= 2); calm bleibt bildstill und still.
+   * Nicht persistiert — reinpraesentative Puls-Naht. // @req REQ-GJ-50
+   */
+  crateOpenedSeq: number;
+}
+
+/** Drohnenstart ist gegangen (exakt 1 Ladung, EIN Ziel). @req REQ-GJ-49 */
+export interface DroneRunLaunchedEvent {
+  kind: 'droneRunLaunched';
+  targetId: string;
+  launchedAtMs: number;
+  etaMs: number;
+  atMs: number;
+}
+
+/** ETA abgelaufen (Zeitvergleich) — die Fundkiste liegt auf der Plattform. @req REQ-GJ-49 */
+export interface DroneRunArrivedEvent {
+  kind: 'droneRunArrived';
+  targetId: string;
+  atMs: number;
+}
+
+/** Kisteninhalt enthüllt (deterministischer Wurf, Restpool-Disziplin). @req REQ-GJ-50 */
+export interface CrateOpenedEvent {
+  kind: 'crateOpened';
+  result: CrateResult;
+  atMs: number;
+}
+
+/** Werkstück eingesammelt (Hand oder Szene nach Ablauf). @req REQ-GJ-51 */
+export interface LoosePieceTakenEvent {
+  kind: 'loosePieceTaken';
+  auto: boolean;
+  atMs: number;
+}
+
 /** Gründungs-Plakette: migrierte gezündete Sterne, nichts verworfen. */
 export interface FoundingPlaque {
   stars: number;
@@ -858,7 +1078,8 @@ export interface JamSaveIter2 {
  * Unbekannte Felder werden beim Laden bewusst ignoriert (Vorwaertskompatibel).
  */
 export interface JamSaveV2 {
-  v: 2;
+  /** 2 = Iteration-5-Stand (wird weiter gelesen), 3 = aktueller Writer. @req REQ-GJ-47..54 */
+  v: 2 | 3;
   createdAt: number;
   lastSeenAt: number;
   photons: number;
@@ -882,11 +1103,29 @@ export interface JamSaveV2 {
    * Werte erhalten Werksdefaults, KEIN Versionsbump, Roundtrip byte-stabil.
    */
   world?: WorldMemorySave;
+  /**
+   * @req REQ-GJ-41..46 — Werkstatt ADDITIV ab Iteration 5: fehlende Sektion
+   * bedeutet Baselinestart 0 (historische Abschlüsse zählen nicht), kein
+   * Durchbruch, keine Preference. KEIN Versionsbump, Roundtrip byte-stabil.
+   */
+  werkstatt?: WerkstattSave;
+  /**
+   * @req REQ-GJ-47..54 — Ausbau-/Drohnen-/Kisten-Sektion ADDITIV ab
+   * Iteration 6: fehlende Felder erhalten Werksdefaults (Ledger leer,
+   * Ladungen 0, keine Relikte, Expedition idle, Ton AN). Reader akzeptieren
+   * v2 WEITERHIN (Alt-Save Iter 5 lädt unverändert inkl. Durchbruchszähler).
+   */
+  ausbau?: AusbauSave;
 }
 
+/**
+ * Frisches Save im AKTUELLEN Layout (v3). Der historische Funktionsname bleibt
+ * aus Stabilitatsgruenden bestehen; die Ausbau-Sektion startet leer und kalt,
+ * Ton an. Kohrenz zur Normalisierung wird per Unit-Test gepinnt. // @req REQ-GJ-47..54
+ */
 export function createFreshSaveV2(now: number): JamSaveV2 {
   return {
-    v: 2,
+    v: 3,
     createdAt: now,
     lastSeenAt: now,
     photons: 0,
@@ -920,6 +1159,22 @@ export function createFreshSaveV2(now: number): JamSaveV2 {
       forge: { seq: 0, coupons: [] },
       lightDay: { active: false, ledger: [] },
       rng: { seed: 1, draws: 0 },
+    },
+    ausbau: {
+      upgrades: {
+        generator: { placed: 0, total: 3, fertig: false },
+        cozyCorner: { placed: 0, total: 3, fertig: false },
+        radioBench: { placed: 0, total: 3, fertig: false },
+        starProjector: { placed: 0, total: 3, fertig: false },
+      },
+      activeUpgradeProject: null,
+      droneCargoCharges: 0,
+      expedition: { status: 'idle', targetId: null, launchedAtMs: null, etaMs: null },
+      cratePending: false,
+      relics: [],
+      loosePiece: null,
+      audioMuted: false,
+      crateSeq: 0,
     },
   };
 }

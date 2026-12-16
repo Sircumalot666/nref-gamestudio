@@ -24,7 +24,7 @@ import {
   OVERDRIVE_MS,
   RECENT_DONE_TTL_MS,
   SENSE_PROFILES,
-  SAVE_VERSION_ITER2,
+  SAVE_VERSION_ITER6,
   SPARK_MILESTONE_BONUS,
   SPARK_MILESTONE_EVERY,
   SPARKS_PER_TASK,
@@ -46,6 +46,12 @@ import {
   yieldHierarchy,
   groundFindVisual,
   groundFindSpot,
+  legacyStation,
+  werkstatt,
+  upgrades as upgradeParams,
+  crates as crateParams,
+  droneOps,
+  loosePiece as loosePieceParams,
 } from '../config/jamParameters.ts';
 import { JamAudio } from './audio/JamAudio.ts';
 import {
@@ -165,6 +171,43 @@ import {
 } from './systems/worldMemory.ts';
 import { hueShiftFor, pointForSlot, slotForIndex } from './systems/starPlacement.ts';
 import { tapGain } from './systems/tapCurve.ts';
+import {
+  chooseActiveTask,
+  clearActiveTask,
+  easyDayEffective,
+  effectiveHurdleMs,
+  isoDayOf,
+  normalizeWerkstattSection,
+  phaseOf,
+  registerWerkstattCompletion,
+  type WerkstattState,
+} from './systems/werkstatt.ts';
+import {
+  applyPart,
+  clampCargo,
+  crateSeedBase,
+  isPlatformUnlocked,
+  isRadioBenchDone,
+  isValidProject,
+  normalizeAusbauSection,
+  relicRestPool,
+  setActiveProject,
+} from './systems/upgrades.ts';
+import {
+  concludeCrateDelivery,
+  droneTargetsView,
+  launchBlockReason,
+  remainingFlightMs,
+  resolveDroneArrival,
+  startDroneRun,
+} from './systems/expeditions.ts';
+import {
+  deliverBonusParts,
+  loosePieceOverdue,
+  rollCrate,
+  spawnLoosePiece,
+  takeLoosePiece,
+} from './systems/crates.ts';
 import { ParticlePool } from './render/layers/ParticlePool.ts';
 import { SceneRenderer } from './render/SceneRenderer.ts';
 import { effectiveChunkAngle, projectChunk } from './render/orbitProjector.ts';
@@ -196,13 +239,25 @@ import type {
   UpgradeKind,
   UpgradeView,
   WorkAnchorId,
+  WerkstattView,
   WorldMemoryState,
+  AusbauProjectId,
+  AusbauSave,
+  AusbauView,
+  CrateResult,
+  TaskWeight,
 } from './simTypes.ts';
 import { createFreshSaveV2, STAGE_NAMES } from './simTypes.ts';
 
 export interface JamEngineOptions {
   storage?: StorageLike | null;
   now?: () => number;
+  /**
+   * @req REQ-GJ-44 — injizierbarer Datum-Provider (ISO-Kalendertag, lokal):
+   * Tests simulieren Tageswechseln ohne echte Uhr; Default liest die lokale
+   * Systemzeit. Bewusst STRINGS-basiert (kein Date-Objekt im Zustand).
+   */
+  todayIso?: () => string;
 }
 
 export interface BuyReceipt {
@@ -287,6 +342,10 @@ interface SimState {
   lightDay: LightDayState;
   guard: SessionGuardState;
   world: WorldMemoryState;
+  // --- Iteration 5: DIE WERKSTATT (1-Raum-Vertikalschnitt) ---
+  wk: WerkstattState;
+  // --- Iteration 6: AUSBAU, DROHNE, KISTEN (lebendige Werkstatt) ---
+  ausbau: AusbauSave;
   rngSeed: number;
   rngDraws: number;
   rngGen: Rng;
@@ -298,6 +357,19 @@ interface SimState {
   hiddenAtMs: number;
   moteEmitterCarry: number;
   odEmberCarry: number;
+  /**
+   * Repair R1/P3 — Tragguthaben der Gutschrifts-Settlement: fraktionale
+   * Ertragsanteile ackern HIER, nie im Konto (GANZZAHL-VERTRAG). Sitzungs-
+   * voltaer, bewusst NICHT persistiert.
+   */
+  partsCarry: number;
+  /**
+   * Repair R1/V-1 — Sitzungssignal fuer die Szene: monotoner Zaehler je
+   * erfolgreichem Kisten-Oeffnen (Zaehler-im-Snapshot-Bruecke, nicht
+   * persistiert; Konsum NUR bei vivid — Schnittstellenvertrag siehe
+   * selectCrate/WorkshopScene).
+   */
+  crateFxSeq: number;
   view: SimView;
   hover: UpgradeKind | null;
   debugVisible: boolean;
@@ -311,7 +383,10 @@ interface SimState {
 export class JamEngine {
   private st!: SimState;
   private readonly nowFn: () => number;
+  private readonly todayIsoFn: () => string;
   private readonly storage: StorageLike | null;
+  /** @req REQ-GJ-41 — Legacy-Gate zum Boot-Zeitpunkt (Parameter, nicht Laufzeit). */
+  private readonly legacyOn: boolean = legacyStation.enabled;
   private readonly audio = new JamAudio();
   private renderer: SceneRenderer | null = null;
   private canvasEl: HTMLCanvasElement | null = null;
@@ -321,6 +396,12 @@ export class JamEngine {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
   private subs = new Set<(s: JamSnapshot) => void>();
+  /**
+   * @req REQ-GJ-45 — synchrone Completion-Zuhörer: FEUERN im selben Aufruf-
+   * stack wie completeActiveTask (kein Debounce, kein Async-Gate, kein Tick-
+   * Vorbehalt) — die UI kann garantiert < warmFeedback.maxMs reagieren.
+   */
+  private readonly wkSubs = new Set<(pay: { taskId: string; ordinal: number; breakthrough: boolean; atMs: number }) => void>();
   private lastNotifyAt = 0;
   private frames = 0;
   private fpsWindowStart = 0;
@@ -339,6 +420,7 @@ export class JamEngine {
 
   constructor(opts: JamEngineOptions = {}) {
     this.nowFn = opts.now ?? (() => Date.now());
+    this.todayIsoFn = opts.todayIso ?? (() => isoDayOf(Date.now()));
     this.storage = opts.storage !== undefined ? opts.storage : probeStorage();
     this.boot();
   }
@@ -395,7 +477,9 @@ export class JamEngine {
       shakeMag: 0,
       meditating: false,
       welcome: null,
-      muted: save.settings?.muted === true,
+      // @req REQ-GJ-53 — EIN zentrales Audio-Gate: kanonisch ist ausbau.audioMuted
+      // (Normalisierung erbt settings.muted bei Alt-Saves); st.muted spiegelt es.
+      muted: false, // wird unmittelbar unten aus der Ausbau-Sektion gestellt
       sense,
       storageOk: this.storage !== null,
       notice: null,
@@ -419,6 +503,16 @@ export class JamEngine {
       lightDay: createLightDayState(),
       guard: createSessionGuard(),
       world: createWorldMemory(),
+      // Iteration 5: Werkstatt additiv — fehlende Sektion = Baselinestart 0,
+      // historische Abschlüsse aus Alt-Saves zählen absichtlich NICHT. // @req REQ-GJ-46
+      wk: {
+        ...normalizeWerkstattSection(save.werkstatt),
+        ceremonyUntilMs: 0,
+        yieldCarry: { parts: 0, charges: 0 }, // transient (REQ-GJ-47)
+      },
+      // Iteration 6: Ausbau-Sektion additiv — fehlende Felder = Werksdefaults;
+      // der alte settings.muted-Schalter wird ehrenvoll übernommen. // @req REQ-GJ-47..54
+      ausbau: normalizeAusbauSection(save.ausbau, save.settings?.muted === true),
       rngSeed,
       rngDraws: iter2.rng.draws,
       rngGen,
@@ -430,6 +524,8 @@ export class JamEngine {
       hiddenAtMs: now,
       moteEmitterCarry: 0,
       odEmberCarry: 0,
+      partsCarry: 0,
+      crateFxSeq: 0,
       view: { scale: 1, ox: 0, oy: 0, w: VIEW_W, h: VIEW_H },
       hover: null,
       debugVisible: false,
@@ -438,6 +534,14 @@ export class JamEngine {
       collectSeq: 0,
       redrawLatch: true,
     };
+
+    // @req REQ-GJ-53 — Mute-Einheit: der Ausbau-Schalter ist die EINE Quelle;
+    // st.mutable-Spiegel dient den bestehenden Verbrauchern unverändert weiter.
+    this.st.muted = this.st.ausbau.audioMuted;
+
+    // Repair R1/P2 — Boot-Mutationsjournier: nur echte Aenderungen (Offline-
+    // Zahlung, Erstbesatz) machen die Sitzung schreibwuirdig.
+    let bootMutated = false;
 
     // Sterne rekonstruieren (Laufzeitcaches leer).
     for (const s of save.stars) {
@@ -448,7 +552,8 @@ export class JamEngine {
     if (this.st.stars.some((s) => s.taskId === '')) this.st.teacherGranted = true;
 
     // Iteration 2: Meta-Loop-Zustaende uebernehmen (migrierter oder frischer Save).
-    this.hydrateIter2(save);
+    const crewSeeded = this.hydrateIter2(save);
+    if (crewSeeded) bootMutated = true;
     // Iteration 4: Weltgedächtnis übernehmen (fehlende Felder = Werksdefaults).
     this.hydrateWorld(save);
 
@@ -471,9 +576,9 @@ export class JamEngine {
       if (res.amount > 0) {
         this.st.photons += res.amount;
         this.st.lifetimePhotons += res.amount;
-        this.st.parts += res.amount; // Bauteile-Spiegel
-        this.st.lifetimeParts += res.amount;
+        this.earnPassiveParts(res.amount); // Repair R1/P3 — Settlement statt Raw-Kredit
         this.st.welcome = { amount: res.amount, gapMin: Math.round(res.appliedGapMs / 60000) };
+        bootMutated = true;
       }
     }
 
@@ -483,7 +588,12 @@ export class JamEngine {
     this.applyAudioConfig();
     this.refreshStarGeometry();
     this.initRenderState();
-    this.markDirty();
+    // Repair R1/P2 — kein Blanket-Dirty beim Boot: eine inhaltlich unveraenderte
+    // Sitzung soll beim Exit NICHTS zurueckschreiben (Lost-Update-Schutz).
+    // Nur echte Boot-Mutationen (Offline-Zahlung, Erstbesatz) sind schreibwuerdig.
+    if (bootMutated) {
+      this.markDirty();
+    }
   }
 
   private freshSave(now: number): JamSaveV2 {
@@ -493,8 +603,10 @@ export class JamEngine {
   /**
    * Iter-2-Zustaende aus dem (ggf. migrierten) Save uebernehmen. Alles ist
    * JSON-nativ — Tiefe Kopie haelt Snapshot/Save von Laufzeitreferenzen frei.
+   * Rueckgabe: true, wenn der Erstbesatz frisch bevolkert wurde (echte
+   * Boot-Mutation => schreibwuirdig). // Repair R1/P2
    */
-  private hydrateIter2(save: JamSaveV2): void {
+  private hydrateIter2(save: JamSaveV2): boolean {
     const st = this.st;
     const it = save.iter2;
     st.parts = Math.max(0, save.parts);
@@ -527,7 +639,9 @@ export class JamEngine {
     this.rotateBlitzOffer();
     if (st.crew.members.length === 0) {
       for (const ev of populateInitialCrew(st.crew, st.nowMs)) st.eventLog.push(ev);
+      return true;
     }
+    return false;
   }
 
   /**
@@ -598,12 +712,15 @@ export class JamEngine {
 
   destroy(): void {
     this.stop();
-    this.flushSave();
+    // Repair R1/P2 — Exit-Kanal: nur inhaltlich Veraendertes zurückschreiben,
+    // damit veraltete Zweit-Sitzungen die Platte nicht mit ihrem Klon tilgen.
+    this.flushSaveIfDirty();
     if (this.saveTimer !== null) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
     }
     this.subs.clear();
+    this.wkSubs.clear();
     this.audio.dispose();
     this.detach();
   }
@@ -626,8 +743,7 @@ export class JamEngine {
         if (res.amount > 0) {
           st.photons += res.amount;
           st.lifetimePhotons += res.amount;
-          st.parts += res.amount; // Bauteile-Spiegel
-          st.lifetimeParts += res.amount;
+          this.earnPassiveParts(res.amount); // Repair R1/P3 — Settlement statt Raw-Kredit
         }
       }
       this.lastTs = 0;
@@ -724,8 +840,7 @@ export class JamEngine {
       if (took > 0) {
         st.photons += took;
         st.lifetimePhotons += took;
-        st.parts += took; // Bauteile-Spiegel
-        st.lifetimeParts += took;
+        this.earnPassiveParts(took); // Repair R1/P3 — Mottentropf settlet ganzzahlig
         this.emitMotes(took);
       }
     }
@@ -760,6 +875,25 @@ export class JamEngine {
         atMs: landed.returnedAtMs,
       });
     }
+
+    // 3d) Iteration 6 — Drohnen-Ankunft und Werkstück-Autoeinsammeln: rein per
+    // Zeitvergleich im Tick-Pfad, NULL setTimeout im Store. // @req REQ-GJ-49/51
+    if (resolveDroneArrival(st.ausbau, st.nowMs)) {
+      st.eventLog.push({
+        kind: 'droneRunArrived',
+        targetId: st.ausbau.expedition.targetId ?? '',
+        atMs: st.nowMs,
+      });
+      this.notify(true);
+    }
+    if (
+      loosePieceOverdue(st.ausbau.loosePiece, st.nowMs, loosePieceParams.autoCollectMs) &&
+      takeLoosePiece(st.ausbau)
+    ) {
+      st.eventLog.push({ kind: 'loosePieceTaken', auto: true, atMs: st.nowMs });
+      this.notify(true);
+    }
+
     for (const member of st.crew.members) {
       st.crewRollSeq++;
       advanceCrewMember(member, {
@@ -961,8 +1095,7 @@ export class JamEngine {
           if (st.nowMs >= d.phaseUntil) {
             st.photons += d.cargoValue;
             st.lifetimePhotons += d.cargoValue;
-            st.parts += d.cargoValue; // Bauteile-Spiegel
-            st.lifetimeParts += d.cargoValue;
+            this.earnPassiveParts(d.cargoValue); // Repair R1/P3 — Spiegel-Quoten settlen ganzzahlig
             st.damperConsec++;
             const scale = Math.max(0.35, 1 - Math.max(0, st.damperConsec - DAMPER_REPEAT_LIMIT) * 0.15);
             this.st.pool.spawn('spark', ANCHOR_CORE.x, ANCHOR_CORE.y - ANCHOR_CORE.r, st.nowMs, {
@@ -1059,8 +1192,7 @@ export class JamEngine {
     st.tapTimestamps.push(st.nowMs);
     st.photons += gain;
     st.lifetimePhotons += gain;
-    st.parts += gain; // Bauteile-Spiegel: Alpha-Ertrag speist das Iter-2-Konto
-    st.lifetimeParts += gain;
+    this.earnParts(gain); // Repair R1/P3 — Tippkurve settlet ganzzahlig
     st.squashT = 1;
     this.audio.cue('tap.thud');
     this.st.shocks.push({ x: ANCHOR_CORE.x, y: ANCHOR_CORE.y, born: st.nowMs, ttl: 380, r0: 6, r1: 34 });
@@ -1195,7 +1327,7 @@ export class JamEngine {
 
   // ------------------------------------------------------ Aufgaben-Port ------
 
-  addTask(label: string): string | null {
+  addTask(label: string, weight?: TaskWeight): string | null {
     const st = this.st;
     const clean = label.trim().slice(0, 120);
     if (clean.length === 0) return null;
@@ -1205,6 +1337,8 @@ export class JamEngine {
       label: clean,
       createdAt: st.nowMs,
     };
+    // @req REQ-GJ-47 — Gewicht beim Anlegen gewählt (persistiert am Task).
+    if (weight === 'big' || weight === 'small') task.weight = weight;
     st.tasks.unshift(task);
     // Robuste Promotion: Menschen dürfen handeln, bevor ein Beat "fertig" ist.
     if (st.onboardingBeat >= 2 && st.onboardingBeat <= 3) {
@@ -1225,6 +1359,8 @@ export class JamEngine {
     if (!victim || victim.doneAt !== undefined) return; // @req NJ-NODEGRA
     st.tasks.splice(idx, 1);
     if (st.focus?.taskId === id) st.focus = null;
+    // @req REQ-GJ-43 — Ghost-Schutz: aktive Werkstatt-Aufgabe nie auf Toten zeigen lassen.
+    if (st.wk.activeTaskId === id) clearActiveTask(st.wk);
     this.markDirty();
     this.notify(true);
   }
@@ -1254,6 +1390,8 @@ export class JamEngine {
     }
     task.doneAt = st.nowMs;
     st.tasksDoneCount++;
+    // @req REQ-GJ-43 — Ghost-Schutz bei Legacy-Abschluss derselben Aufgabe.
+    if (st.wk.activeTaskId === id) clearActiveTask(st.wk);
 
     st.comboStep =
       st.lastCompletionMs !== 0 && st.nowMs - st.lastCompletionMs <= COMBO_WINDOW_MS
@@ -1268,8 +1406,7 @@ export class JamEngine {
       st.tasksDoneCount % SPARK_MILESTONE_EVERY === 0 ? SPARK_MILESTONE_BONUS : 0;
     const earned = baseEarned + milestoneBonus;
     st.sparks += earned;
-    st.parts += earned; // Bauteile-Spiegel
-    st.lifetimeParts += earned;
+    this.earnParts(earned); // Repair R1/P3 — Abschluss-Ertrag settlet ganzzahlig
     // Auflage 1: echte Abschluesse teilen DIE eine Degressionsquelle mit den
     // Blitz-Auftraegen — ohne eigenen Ertragstopf, nur Kurvenposition.
     registerManualCompletion(st.bucket, st.nowMs, yieldHierarchy.windowMs);
@@ -1329,6 +1466,318 @@ export class JamEngine {
     this.flushSave();
     this.notify(true);
     return { ok: true, totalEarned: earned, baseEarned, milestoneBonus }; // @req REQ-GJ-30
+  }
+
+  // ---------------------------------------------------- Iteration 5: Werkstatt -
+
+  /** @req REQ-GJ-41 — Prüfbarer Gate-Zustand (Composition entscheidet darüber). */
+  isLegacyStationEnabled(): boolean {
+    return this.legacyOn;
+  }
+
+  /**
+   * MANUELLE Wahl der EINEN aktiven Aufgabe (REQ-GJ-43): kein Auto-Nachschub,
+   * keine Warteschlange — nur offene Aufgaben, valide Id, sonst still nein.
+   * Optionales Gewicht (W1) prägt den Task; ohne Angabe bleibt ein vorhandenes
+   * Gewicht bestehen. // @req REQ-GJ-43, REQ-GJ-47
+   */
+  setActiveTask(taskId: string, weight?: TaskWeight): boolean {
+    const ok = chooseActiveTask(this.st.wk, taskId, this.st.tasks, weight);
+    if (ok) {
+      this.markDirty();
+      this.notify(true);
+    }
+    return ok;
+  }
+
+  /** Fokus freigeben — reine Geste, null Folgekosten. @req REQ-GJ-43 */
+  releaseActiveTask(): void {
+    if (this.st.wk.activeTaskId === null) return;
+    clearActiveTask(this.st.wk);
+    this.markDirty();
+    this.notify(true);
+  }
+
+  // -------------------------------- Iteration 6: Ausbau / Drohne / Kiste ------
+
+  /** Aktives Ausbauprojekt an der Werkbank frei umwählen. @req REQ-GJ-48 */
+  setAusbauActiveProject(projectId: string): boolean {
+    const ok = setActiveProject(this.st.ausbau, projectId);
+    if (ok) {
+      this.markDirty();
+      this.notify(true);
+    }
+    return ok;
+  }
+
+  /**
+   * EIN Bauteil ins aktive Projekt setzen: Wallet-Prüfung hier, Struktur-
+   * verbuchung im System; bei Total wird `fertig` gelatcht (Raumobjekt wechselt
+   * seitenständig). // @req REQ-GJ-48
+   */
+  placeUpgradePart(projectId: string): BuyReceipt {
+    const st = this.st;
+    if (!isValidProject(projectId)) return { ok: false, reason: 'unbekanntes Projekt' };
+    if (st.parts < 1) return { ok: false, reason: 'zu wenig Bauteile' };
+    const res = applyPart(st.ausbau, projectId);
+    if (!res.ok) return { ok: false, reason: res.reason };
+    st.parts -= 1;
+    this.markDirty();
+    this.flushSave();
+    this.notify(true);
+    return { ok: true, cost: 1 };
+  }
+
+  /**
+   * Drohnenstart (W3): Guard-Kette als typisierte Ablehnung, Erfolg zieht
+   * EXAKT 1 Ladung und setzt away(Start, ETA, Ziel). // @req REQ-GJ-49
+   */
+  launchDroneRun(targetId: string): ActionReceipt {
+    const st = this.st;
+    const res = startDroneRun(st.ausbau, targetId, st.nowMs);
+    if (!res.ok) return { ok: false, reason: res.reason };
+    this.pushEvent({
+      kind: 'droneRunLaunched',
+      targetId,
+      launchedAtMs: st.nowMs,
+      etaMs: res.etaMs,
+      atMs: st.nowMs,
+    });
+    this.markDirty();
+    this.flushSave();
+    this.notify(true);
+    return { ok: true };
+  }
+
+  /**
+   * Fundkiste öffnen (W4): deterministischer Wurf aus Save-Seed + Ziehungs-
+   * Journal; Relikt NUR aus dem Restpool, Bonusteile direkt ins aktive
+   * Projekt (Überhang gutschriftet das Konto — nichts verfällt). // @req REQ-GJ-50
+   */
+  openLandedCrate(): ActionReceipt & { result?: CrateResult } {
+    const st = this.st;
+    if (!st.ausbau.cratePending) return { ok: false, reason: 'keine Kiste auf der Plattform' };
+    const result = rollCrate({
+      seedBase: crateSeedBase(st.rngSeed),
+      nonce: st.ausbau.crateSeq++,
+      relicPool: relicRestPool(st.ausbau.relics),
+    });
+    if (result.kind === 'relic') {
+      if (!st.ausbau.relics.includes(result.relicId)) st.ausbau.relics.push(result.relicId);
+    } else {
+      const del = deliverBonusParts(st.ausbau, result.amount);
+      if (del.overflow > 0) {
+        this.earnParts(del.overflow); // Repair R1/P3 — Kisten-Ueberschuss settlet ganzzahlig
+      }
+    }
+    st.ausbau.cratePending = false;
+    concludeCrateDelivery(st.ausbau);
+    st.crateFxSeq++; // Repair R1/V-1 — Szene-Signal (Zaehler-im-Snapshot)
+    this.pushEvent({ kind: 'crateOpened', result, atMs: st.nowMs });
+    this.markDirty();
+    this.flushSave();
+    this.notify(true);
+    return { ok: true, result };
+  }
+
+  /**
+   * Autoritative Plattform-Entscheidung (Repair R1/P4): Verbuchung + Pending-
+   * Clear + Routing in EINEM Commit — die UI zweigt nie mehr anhand eines
+   * moeglicherweise veralteten Snapshot-Flags. Kiste da => oeffnen; sonst =>
+   * gefahrlose Weiterleitung zum Chooser (keine Nebenwirkung). // @req REQ-GJ-50
+   */
+  openPlatformInteraction():
+    | { kind: 'crate'; result: CrateResult }
+    | { kind: 'chooser'; reason: string | null } {
+    const receipt = this.openLandedCrate();
+    if (receipt.ok && receipt.result) return { kind: 'crate', result: receipt.result };
+    return { kind: 'chooser', reason: receipt.reason ?? null };
+  }
+
+  /** Werkstück von Hand einsammeln — nie blockierend, reine Geste. @req REQ-GJ-51 */
+  takeLoosePieceManually(): boolean {
+    const st = this.st;
+    if (!takeLoosePiece(st.ausbau)) return false;
+    this.pushEvent({ kind: 'loosePieceTaken', auto: false, atMs: st.nowMs });
+    this.markDirty();
+    this.notify(true);
+    return true;
+  }
+
+  /**
+   * ZENTRALES Audio-Gate (W7): der EINE speicherbare Mute-Schalter —
+   * Persistenz in ausbau.audioMuted, Spiegel in settings.muted (Compat). // @req REQ-GJ-53
+   */
+  setAudioMuted(muted: boolean): void {
+    const st = this.st;
+    if (st.muted === muted && st.ausbau.audioMuted === muted) return;
+    st.muted = muted;
+    st.ausbau.audioMuted = muted;
+    this.applyAudioConfig();
+    this.markDirty();
+    this.notify(true);
+  }
+
+  /**
+   * Werkstatt-Klangfacade (UI-T2): die VIER neuen Cues laufen ueber DEN EINEN
+   * zentralen Gain-Knoten (Import-Audit: null zweite Audiobeschaffung) und
+   * erben Mute- und Sense-Profil zentral. Context-Unlock hier, da jeder
+   * Aufrufer ohnehin in einer echten Nutzer-Geste steht. // @req REQ-GJ-53
+   */
+  playWorkshopCue(cue: 'werkstueck' | 'drohnenStart' | 'kiste' | 'ausbauAbschluss'): void {
+    const map = {
+      werkstueck: 'werk.collect',
+      drohnenStart: 'drone.lift',
+      kiste: 'crate.bell',
+      ausbauAbschluss: 'forge.triad',
+    } as const;
+    this.audio.unlock();
+    this.audio.cue(map[cue]);
+  }
+
+  /** Registriert einen SYNCHRONEN Completion-Zuhörer; Rückgabe hebt ihn auf. @req REQ-GJ-45 */
+  onWerkstattCompletion(
+    cb: (pay: { taskId: string; ordinal: number; breakthrough: boolean; atMs: number }) => void,
+  ): () => void {
+    this.wkSubs.add(cb);
+    return () => {
+      this.wkSubs.delete(cb);
+    };
+  }
+
+  /**
+   * Effektive Aufgabenhürde in ms (Nominalhürde × Leichter-Tag-Faktor) — die
+   * EINE Stelle, an der Schwierigkeit in die Abschlussdarstellung eingeht. // @req REQ-GJ-44
+   */
+  werkstattHurdleMs(): number {
+    return effectiveHurdleMs(this.st.wk.easyDay, this.todayIsoFn());
+  }
+
+  /**
+   * „Leichter Tag" (Werkstatt-Deutung, REQ-GJ-44): kalendertagsweite Preference
+   * {enabled, isoDatum}; wirksam nur am notierten Tag; JEDERZEIT frei umlegbar,
+   * ohne Reset-Meldung, ohne jegliche Berührung von Zähler oder Vermögen.
+   */
+  setWerkstattEasyDay(enabled: boolean): void {
+    const st = this.st;
+    const isoDatum = this.todayIsoFn();
+    const prev = st.wk.easyDay;
+    if (prev && prev.enabled === enabled && prev.isoDatum === isoDatum) return;
+    st.wk.easyDay = { enabled, isoDatum };
+    this.pushEvent({
+      kind: 'werkstattEasyDayToggled',
+      enabled,
+      effectiveToday: enabled,
+      isoDatum,
+      atMs: st.nowMs,
+    }); // keine setNotice — still, null Reset-Meldung
+    this.markDirty();
+    this.notify(true);
+  }
+
+  /**
+   * WERKSTATT-ABSCHLUSS (W3/W5/W6): verbucht die aktive Aufgabe, erhöht den
+   * Baselines-Zähler, feuert den Durchbruch GENAU EINMAL und stellt das warme
+   * Feedback SYNCHRON bereit — Ereignis + Callback entstehen im SELBEN
+   * Aufrufstack (kein Debounce, kein async gate), womit die UI ihr Feedback
+   * sicher unter warmFeedback.maxMs anzeigen kann. Danach bleibt der Fokus
+   * LEER: die nächste Aufgabe kommt ausschließlich durch manuelle Wahl.
+   * Alt-Kopplungen (Schrottborn, Blitz-Rotation, Patina, Erst-Zündung) laufen
+   * nur bei offenem Legacy-Gate — ausgeschaltet heißt: null Alt-Nebenwirkung. // @req REQ-GJ-41..46
+   */
+  completeActiveTask(): CompleteReceipt {
+    const st = this.st;
+    const id = st.wk.activeTaskId;
+    if (id === null) {
+      return { ok: false, baseEarned: 0, milestoneBonus: 0, totalEarned: 0, reason: 'keine aktive Aufgabe' };
+    }
+    const task = st.tasks.find((t) => t.id === id);
+    if (!task || task.doneAt !== undefined) {
+      clearActiveTask(st.wk); // tote Refernz still abbauen, kein Vorwurf
+      return { ok: false, baseEarned: 0, milestoneBonus: 0, totalEarned: 0, reason: 'aktive Aufgabe unauffindbar' };
+    }
+    task.doneAt = st.nowMs;
+    st.tasksDoneCount++; // globaler Wahrheitszaehler bleibt unberuehrt korrekt
+
+    const baseEarned = SPARKS_PER_TASK;
+    const milestoneBonus =
+      st.tasksDoneCount % SPARK_MILESTONE_EVERY === 0 ? SPARK_MILESTONE_BONUS : 0;
+    const earned = baseEarned + milestoneBonus;
+    st.sparks += earned; // Funken-Konto bleibt unberuehrt era-stabil
+
+    // @req REQ-GJ-47 — Gewicht kommt vom Task (W1, beim Anlegen gewählt);
+    // der Leichte-Tag-Faktor wirkt flächendeckend auf den Tagesertrag.
+    const weight: TaskWeight = task.weight === 'big' ? 'big' : 'small';
+    const dayFactor = easyDayEffective(st.wk.easyDay, this.todayIsoFn())
+      ? lightDay.hurdleFactor
+      : 1;
+    const res = registerWerkstattCompletion(st.wk, id, st.nowMs, { weight, dayFactor }); // @req REQ-GJ-46/47
+    // Yield ERSETZT im Werkstattpfad die alte 1:1-Bauteile-Spiegelung: klein
+    // netto 1, gross netto 2, Leichttag faktorbeaufschlagt mit Mindest-1.
+    this.earnParts(res.yield.parts); // Repair R1/P3 — Werkstatt-Yield settlet ganzzahlig (Mind. 1 bleibt)
+    st.ausbau.droneCargoCharges = clampCargo(st.ausbau.droneCargoCharges + res.yield.charges);
+    // @req REQ-GJ-51 — Werkstück liegt NACH jedem echten Abschluss synchron da.
+    spawnLoosePiece(st.ausbau, st.nowMs);
+
+    // Bestehendes Task-Modell weiternutzen: Stern + Zeremonie < 1 s (warmes
+    // Licht-Ereignis; calm bleibt darin statisch und still). // @req REQ-GJ-45
+    const slot = slotForIndex(st.stars.length);
+    const pt = pointForSlot(slot, st.rotDeg, this.spread());
+    st.stars.push({
+      id: `s${++st.starSeq}`,
+      taskId: task.id,
+      label: task.label,
+      azDeg: slot.azDeg,
+      alt01: slot.alt01,
+      litAt: st.nowMs,
+      hueShift: hueShiftFor(task.groupId, st.stars.length),
+      rx: pt.x,
+      ry: pt.y,
+    });
+    st.queues.q.push(0);
+    st.ceremonies.push(
+      toCeremony(
+        buildTaskCeremony({
+          startMs: st.nowMs,
+          sense: st.sense,
+          starX: pt.x,
+          starY: pt.y,
+          starIndex: st.stars.length - 1,
+          comboStep: 0,
+          totalEarned: earned,
+          milestoneBonus,
+          starLabel: task.label,
+        }),
+        st.nowMs,
+      ),
+    );
+
+    if (this.legacyOn) {
+      // @req REQ-GJ-41 — geparkte Alt-Kopplungen nur bei offenem Gate.
+      registerManualCompletion(st.bucket, st.nowMs, yieldHierarchy.windowMs);
+      spawnChunkFromTask(st.debris, task.id, st.nowMs);
+      this.rotateBlitzOffer();
+      this.recordRealCompletionPatina();
+      this.igniteEveningChain();
+    }
+
+    clearActiveTask(st.wk); // KEIN Auto-Nachschub — naechste Aufgabe nur manuell // @req REQ-GJ-43
+
+    this.pushEvent({ kind: 'werkstattTaskCompleted', taskId: id, ordinal: res.ordinal, atMs: st.nowMs });
+    if (res.breakthrough) {
+      this.pushEvent({ kind: 'werkstattBreakthrough', ordinal: res.ordinal, atMs: st.nowMs });
+    }
+
+    // SYNCHRONE Zustellung IM SELBEN TICK — vor der Rueckgabe, ohne Timer. // @req REQ-GJ-45
+    for (const cb of this.wkSubs) {
+      cb({ taskId: id, ordinal: res.ordinal, breakthrough: res.breakthrough, atMs: st.nowMs });
+    }
+
+    this.markEcho();
+    this.markDirty();
+    this.flushSave();
+    this.notify(true);
+    return { ok: true, totalEarned: earned, baseEarned, milestoneBonus };
   }
 
   // ----------------------------------------------------------- Upgrades ------
@@ -1437,11 +1886,14 @@ export class JamEngine {
     this.notify(true);
   }
 
+  /**
+   * Legacy-Eingangsadapter (Repair R1/P1): routet auf DAS EINE zentrale
+   * Audio-Gate, damit Spiegel (st.muted) und kanonische Sektion
+   * (ausbau.audioMuted) nie auseinanderlaufen — zuvor verlor der Reload die
+   * Einstellung, weil nur der Spiegel gesetzt wurde. // @req REQ-GJ-53
+   */
   setMuted(muted: boolean): void {
-    this.st.muted = muted;
-    this.applyAudioConfig();
-    this.markDirty();
-    this.notify(true);
+    this.setAudioMuted(muted);
   }
 
   setSenseExternal(sense: Sense): void {
@@ -1736,8 +2188,7 @@ export class JamEngine {
       this.rotateBlitzOffer(); // Verstreichen bleibt folgenlos (NREF) — nur frisches Angebot
       return { ok: false, baseEarned: 0, milestoneBonus: 0, totalEarned: 0, reason: 'Fenster verstrichen — ohne Makel' };
     }
-    st.parts += ev.amount;
-    st.lifetimeParts += ev.amount;
+    this.earnParts(ev.amount); // Repair R1/P3 — Blitz-Ertrag settlet ganzzahlig
     this.pushEvent(ev);
     this.rotateBlitzOffer();
     this.recordRealCompletionPatina(); // @req REQ-GJ-34 — echter Abschluss schreibt Patina
@@ -1758,8 +2209,7 @@ export class JamEngine {
     const radiusFrozen = held.pos.radius01;
     const ev = collectChunk(st.debris, chunkId, st.nowMs);
     if (!ev) return { ok: false, reason: 'unbekannter Brocken' };
-    st.parts += ev.amount;
-    st.lifetimeParts += ev.amount;
+    this.earnParts(ev.amount); // Repair R1/P3 — Brockenausbeute settlet ganzzahlig
     st.collectSeq++;
     st.collectSig = {
       seq: st.collectSeq,
@@ -1933,8 +2383,7 @@ export class JamEngine {
     const st = this.st;
     const res = claimReward(st.expeditions, galleryId, st.nowMs);
     if (!res) return { ok: false, reason: 'unbekannt oder bereits abgeholt' };
-    st.parts += res.rewardParts;
-    st.lifetimeParts += res.rewardParts;
+    this.earnParts(res.rewardParts); // Repair R1/P3 — Galerie-Gutschreibung settlet ganzzahlig
     this.pushEvent({
       kind: 'expeditionRewardClaimed',
       galleryId: res.galleryId,
@@ -2090,7 +2539,7 @@ export class JamEngine {
   private buildSave(): JamSaveV2 {
     const st = this.st;
     return {
-      v: SAVE_VERSION_ITER2,
+      v: SAVE_VERSION_ITER6,
       createdAt: st.nowMs,
       lastSeenAt: st.nowMs,
       photons: st.photons,
@@ -2159,7 +2608,57 @@ export class JamEngine {
         meteorAnnouncedDateKey: st.world.meteorAnnouncedDateKey,
         findSeq: st.world.findSeq,
       },
+      // @req REQ-GJ-41..46 — additive Werkstatt-Sektion (seit Iteration 5).
+      werkstatt: {
+        activeTaskId: st.wk.activeTaskId,
+        tasksCompletedSinceBaseline: st.wk.tasksCompletedSinceBaseline,
+        breakthroughAchieved: st.wk.breakthroughAchieved,
+        easyDay: st.wk.easyDay ? { ...st.wk.easyDay } : null,
+      },
+      // @req REQ-GJ-47..54 — Ausbau-Sektion (deterministische Feldreihenfolge,
+      // byte-stabiler Roundtrip; Laufzeitreste wie yieldCarry bleiben draussen).
+      ausbau: {
+        upgrades: {
+          generator: { ...st.ausbau.upgrades.generator },
+          cozyCorner: { ...st.ausbau.upgrades.cozyCorner },
+          radioBench: { ...st.ausbau.upgrades.radioBench },
+          starProjector: { ...st.ausbau.upgrades.starProjector },
+        },
+        activeUpgradeProject: st.ausbau.activeUpgradeProject,
+        droneCargoCharges: st.ausbau.droneCargoCharges,
+        expedition: { ...st.ausbau.expedition },
+        cratePending: st.ausbau.cratePending,
+        relics: [...st.ausbau.relics],
+        loosePiece: st.ausbau.loosePiece ? { ...st.ausbau.loosePiece } : null,
+        audioMuted: st.ausbau.audioMuted,
+        crateSeq: st.ausbau.crateSeq,
+      },
     };
+  }
+
+  /** Autonome Alt-Zufluesse (Offline/Motte/Drohne) zahlen nur bei offenem Gate —
+   *  Fortschritt ohne echte Aufgaben stillgelegt. // @req REQ-GJ-54 · VISION §6 */
+  private earnPassiveParts(n: number): void { if (this.legacyOn) this.earnParts(n); }
+
+  /**
+   * GANZZAHL-VERTRAG des Bauteile-Kontos (Repair R1/P3): Gutschriften laufen
+   * ausschliesslich durch DIESE EINE Rundungsstelle — Floor-Integration mit
+   * Tragguthaben (st.partsCarry): fraktionale Ertraege (Offline-Effizienz,
+   * Mottentropf, Spiegel-Ladungswert, Tippkurve) ackern hier und erreichen das
+   * Konto NUR als ganze Bauteile; das Archiv (lifetimeParts) spiegelt exakt
+   * dieselben gebuchten Ganzzahlen. Abbuchungen sind an ihren Quellen bereits
+   * ganzzahlig (scaledCost ceil, pauschale Posten). Die Mindestauszahlung 1
+   * des Leichten Tags bleibt unangetastet in computeCompletionYield.
+   * // @req REQ-GJ-29, REQ-GJ-47
+   */
+  private earnParts(rawIncrement: number): void {
+    if (!(rawIncrement > 0)) return;
+    const acc = this.st.partsCarry + rawIncrement;
+    const whole = Math.floor(acc);
+    this.st.partsCarry = acc - whole;
+    if (whole <= 0) return;
+    this.st.parts += whole;
+    this.st.lifetimeParts += whole;
   }
 
   private markDirty(): void {
@@ -2171,6 +2670,17 @@ export class JamEngine {
     const ok = saveSave(this.storage, save);
     this.st.storageOk = ok || this.storage !== null;
     this.dirty = false;
+  }
+
+  /**
+   * Exit-Kanal (Repair R1/P2): schreibt NUR, wenn diese Sitzung inhaltlich
+   * etwas veraendert hat (dirty). Eine unveraenderte Zweit-Sitzung hinterlaesst
+   * die Platte unberuehrt — der klassische Lost-Update-Tombstone stirbt.
+   * Explizite Aktions-Flushes (flushSave) bleiben autoritativ. // @req REQ-GJ-49
+   */
+  flushSaveIfDirty(): void {
+    if (!this.dirty) return;
+    this.flushSave();
   }
 
   // -------------------------------------------------------------- Snapshot ---
@@ -2203,6 +2713,8 @@ export class JamEngine {
       stage: st.ignitionStage,
       stageName: STAGE_NAMES[st.ignitionStage] ?? 'Glimmen',
       starsLit: st.stars.length,
+      // Echte Koordinaten (Azimut/Hoehe) fuer die Dachfenster-Projektion. @req REQ-GJ-48
+      skyStars: st.stars.map((s) => ({ azDeg: s.azDeg, alt01: s.alt01 })),
       drones: st.drones.length,
       tasksDoneCount: st.tasksDoneCount,
       capacityNext: this.capacity(),
@@ -2212,7 +2724,12 @@ export class JamEngine {
       tasksRecentlyDone: recent,
       focus:
         st.focus && focusTask
-          ? { taskId: st.focus.taskId, label: focusTask.label, fill01: (st.focusElapsedMs / 600000) % 1 }
+          ? {
+              taskId: st.focus.taskId,
+              label: focusTask.label,
+              // @req REQ-GJ-44 — Hürde läuft durch den Leichter-Tag-Faktor.
+              fill01: (st.focusElapsedMs / this.werkstattHurdleMs()) % 1,
+            }
           : null,
       comboStep: st.comboStep,
       overdriveActive: this.overdriveActive(),
@@ -2269,6 +2786,81 @@ export class JamEngine {
         skyPhase: skyPhase(st.nowMs),
         meteorEveningDue: meteorEveningDue(dateKeyOf(st.nowMs)),
       },
+      // --- Iteration 5: Werkstatt-Sicht (W2) — rein fachlich. // @req REQ-GJ-42..46
+      werkstatt: this.werkstattView(),
+      // --- Iteration 6: Ausbau-/Drohnen-/Kisten-Sicht — rein fachlich. // @req REQ-GJ-47..54
+      ausbau: this.ausbauView(),
+    };
+  }
+
+  /** Werkstatt-Sicht zusammenstellen (allokiert bewusst je Snapshot). @req REQ-GJ-42 */
+  private werkstattView(): WerkstattView {
+    const st = this.st;
+    const effective = easyDayEffective(st.wk.easyDay, this.todayIsoFn());
+    const active = st.wk.activeTaskId
+      ? (st.tasks.find((t) => t.id === st.wk.activeTaskId && t.doneAt === undefined) ?? null)
+      : null;
+    return {
+      phase: phaseOf(st.wk, st.nowMs),
+      activeTask: active ? { id: active.id, label: active.label } : null,
+      tasksCompletedSinceBaseline: st.wk.tasksCompletedSinceBaseline,
+      tasksToBreakthrough: werkstatt.tasksToBreakthrough,
+      breakthroughAchieved: st.wk.breakthroughAchieved,
+      easyDayPreferred: st.wk.easyDay?.enabled === true,
+      easyDayEffective: effective,
+      hurdleFactorEffective: effective ? lightDay.hurdleFactor : 1,
+    };
+  }
+
+  /**
+   * Ausbau-Sicht zusammenstellen (allokiert bewusst je Snapshot): Projekte in
+   * fester Reihenfolge, Drohnenfenster mit Restlaufzeit, Klartext-Quote der
+   * Kisten, Restpool-Grösse — null Darstellungsinfo. // @req REQ-GJ-47..54
+   */
+  private ausbauView(): AusbauView {
+    const st = this.st;
+    const radioBenchDone = isRadioBenchDone(st.ausbau);
+    const blocked = launchBlockReason(st.ausbau, st.ausbau.expedition.targetId ?? droneOps.targets[0].id);
+    return {
+      projects: (
+        [
+          'generator',
+          'cozyCorner',
+          'radioBench',
+          'starProjector',
+        ] as AusbauProjectId[]
+      ).map((id) => {
+        const prog = st.ausbau.upgrades[id];
+        return {
+          id,
+          placed: prog.placed,
+          total: prog.total,
+          fertig: prog.fertig,
+          active: st.ausbau.activeUpgradeProject === id,
+        };
+      }),
+      activeProject: st.ausbau.activeUpgradeProject,
+      partsPerProject: upgradeParams.partsPerProject,
+      platformUnlocked: isPlatformUnlocked(st.ausbau),
+      cargoCharges: st.ausbau.droneCargoCharges,
+      cargoCapacity: droneOps.cargoCapacityCharges,
+      expedition: {
+        status: st.ausbau.expedition.status,
+        targetId: st.ausbau.expedition.targetId,
+        remainingMs: remainingFlightMs(st.ausbau.expedition, st.nowMs),
+        targets: droneTargetsView(radioBenchDone),
+        canLaunch: blocked === null,
+        blockedReason: blocked,
+      },
+      cratePending: st.ausbau.cratePending,
+      crateQuotaPercent: crateParams.partsChancePercent,
+      crateBonusSpan: [crateParams.partBonusMin, crateParams.partBonusMax],
+      relics: [...st.ausbau.relics],
+      relicRestCount: relicRestPool(st.ausbau.relics).length,
+      loosePiecePresent: st.ausbau.loosePiece?.present === true,
+      audioMuted: st.ausbau.audioMuted,
+      // Repair R1/V-1 — Sitzungssignal fuer den Szenen-Burst (Konsum NUR vivid).
+      crateOpenedSeq: st.crateFxSeq,
     };
   }
 
