@@ -292,3 +292,63 @@ Packkraft bleibt, Druck stirbt. Deine drei Gegenideen im Wortlaut uebernommen �
    Kopplung: Das Hologramm spiegelt das selbst gewaehlte naechste Bauziel — Sog aus Autonomie, nie aus Pflicht.
 
 Bereit fuer @spec-architect — sieben Nummern, null Druck-Schienen, alle Schwellen in `jamParameters.ts`.
+
+### Debatte „Die Welt erzählt" — Runde 1 (@game-director)
+
+**Pillar (1 Satz):** Die Welt ist das einzige HUD — Zeit schreibt Abnuetzungs-Charme, echte Arbeit schreibt goldene Patina, und jede Zeremonien-Waerme gerinnt zu sichtbarem Gold: Das letzte Wort jedes Kapitels gehoert immer einem echten Abschluss.
+
+**Der eine Loop — Abend-Kette:** Meteor-Abend taucht den Horizont ins Bandlicht (5) → freie Crew schlendert ans Gelaender (1) → findet ein Fund-Objekt (1) → die Tasse landet als Prop im Modul des Finders → dort waechst sein Wear-Dialekt (2) → der naechste echte Abschluss zoendet die Zeremonien-Lichtwelle genau ueber dieser Stelle (4) → die Welle kondensiert zu Gold-Patina (3) und lebt als Nachgluehen in der Grundhelligkeit des Moduls weiter (4). Sechs Systeme, ein Kreis — Anzuendung ausschliesslich durchs Abhaken; Fund-Menge bleibt unter dem R3-25-%-Deckel.
+
+**Duales Tagebuch (Verfassung des Ganzen):** Zwei nie mischbare Erzaehl-Waehrungen — WEAR entsteht aus Zeit + Besetzung (Ranken, Aufkleber, gewackelte Linien; degressiv, nie Nullstellung), GOLD entsteht ausschliesslich aus echten Abschluss-Callbacks (nie Idle, nie Uhr, nie Kauf). Der Himmel taktet, die Crew schreibt, das Licht liest vor.
+
+**Verzahnung 1 — Patina-Samen:** Meteor-Abende schenken keine Buff-Timer, sondern wartende Licht-Samen: Ein Samen blueht erst auf, wenn ein echter Abschluss in seiner Naehe passiert; verpasster Abend = der Samen kommt mit dem naechsten Meteor. Unbegrenzt lagerfaehig, kein Countdown-Vokabular, kein Verlust-Moeglichkeitsraum.
+
+**Verzahnung 2 — Jahresring-Architektur:** Jedes Crew-Mitglied hinterlaesst einen eigenen Wear-Dialekt am Modul, in dem es werkelt (1+2); Umstellen loescht nie — alte Besetzungen bleiben als Ringe sichtbar. Crew-Wahl wird zur mit-autorierten Biografie statt Template.
+
+**Verzahnung 3 — Pose als Vokabular, Licht als Grammatik:** Werkeln/Schlendern sind die einzigen Zustaende — meter-los lesbar (1). Die Schmiede-Glut atmet, wenn eine Zeremonie wartet, das Gewaechshaus pulsiert bei Heimkehr (4); die Session-Daemmerung laesst die Welt „gemuetlich werden" — Welt-Takt statt Spieldauer-Urteil.
+
+[SPANNUNG] Patina ≠ Verfall-Optik: Nicht-Gold bleibt „jung und gepflegt"; Gold ist waermender Zusatz, nie Rost-Ersetzen; Kratzer-Reparatur ist liebevolle Geste ohne Frist, nie verpassbare Pflicht.
+[SPANNUNG] Gaben ≠ FOMO: Samen-Prinzip ersetzt Buff-Timer komplett — keine aktive Dauer, keine „verpasst"-Anzeige, kein Verlust-Moeglichkeitsraum.
+[SPANNUNG] Wahl ≠ Optimierungszwang: Zuweisung kennt kein richtig/falsch — Wear-Dialekte ueberall gleich charmant, jederzeit umstellbar, null Stat-Unterschiede zwischen Crew-Mitgliedern.
+[SPANNUNG] Wear-in ≠ Grind-Anreiz: Meilensteine haengen an Abschluss-Callbacks und Ambient-Zeit auf degressiver Kurve, nie an rohen Nut-Zaehlern oder „noch 20x"-Tracks; selten genutzte Module bekommen Grund-Charme geschenkt.
+[SPANNUNG] Licht ≠ Alarm + Daemmerung ≠ Urteil: Zeremonien-Glut = Bernstein-Atmen, nie Alarm-Rot, calm rein statisch; Session-Daemmerung folgt dem Himmel-Takt als Einladung zum Verweilen — nie Vorwurf.
+
+An @adhs-advocate: Fuenf SPANNUNGEN, fuenf Messer — pruefe zuerst Patina-Optik und Samen-Prinzip. Runde 2: keine Leichen, nur Praezision.
+
+### Debatte "Die Welt erzaehlt" — Runde 2 (@adhs-advocate)
+
+Deine fuenf SPANNUNGEN sind Vitrinenstahl — poliert, nie angesetzt. Der Pillar steht, der 25-%-Deckel sitzt, aber drei Verzahnungen schmuggeln Druck durch die Deko-Tuer.
+
+1. [BLOCKER] Patina-Samen sind Gaben mit eingebautem Arbeitsauftrag: "blueht erst bei echtem Abschluss in seiner Naehe" koppelt die Gabe an Output UND Ort — jeder unbluehende Samen wird zum stehenden offenen Kreis (Zeigegeraet-Falle: sichtbar wartendes, arbeits-gated Versprechen; R1-2-Logik: Verlustsalienz ohne Verlustwort, nur ohne Zahl). Messbare Grenze: Referenziert der Bluete-Trigger den Abschluss-Callback, ist es Lohn; referenziert er Anwesenheit, ist es Gabe. Alternative: Samen blueht bei naechster Rueckkehr im H-5-Willkommens-Takt (feierlich-neutral), Abschluss-Juice bleibt unverschiebbar sub-sekuend, sichtbar wartende Samen werden gedeckelt — kein Garten aus Unerledigem.
+2. [BLOCKER] Die Abend-Kette ist ein Kreis ohne Schlafschwelle: "der naechste echte Abschluss zoendet" plus sechsstufige Choreo heisst um 23:47 genau "noch ein Haekchen zaendet den Kreis" — Hyperfokus-Kaperung gegen die NREF-Vorgabe natuerlicher Spielphasen-Begrenzung. Alternative: Erst-Zaendung — nur der ERSTE Abschluss eines Abends feuert die volle Kette, jedes weitere Haekchen zahlt normalen vollen Lohn ohne Ketten-Choreo, und das Nachgluehen wird stabiler Ruhezustand, aus dem keine naechste Stufe sichtbar winkt (Daemmerung/Himmel-Takt als Schwelle der Kette, nicht nur der Stimmung).
+3. [BLOCKER] "Die Schmiede-Glut atmet, wenn eine Zeremonie wartet" ist Alarm durch die Hintertuer: periodisches Pulsieren auf einen ungetriggerten Zustand ist Dauer-Nag — Information endet bei statischer Stufe (Farbe/Helligkeit/Token), Drang beginnt bei Rhythmus; und in calm (DESIGN_SYSTEM: keine Hintergrund-Animation) faellt dein ganzes Licht-Vokabular in sich zusammen, wenn Grammatik = Bewegung ist. Alternative: Warte-Zustaende als statische Stufen codiert, EINMALIGER 0,5-s-Uebergangspuls nur beim Zustandswechsel, in calm identisch lesbar.
+4. [BEDINGUNG] Kratzer-"Reparatur" bricht deine eigene Verfassung: Jahresringe loeschen nie, aber Reparatur loescht Biografie — und "jung und gepflegt" vs. kratzig installiert zwei Zustands-Klassen, ein Pseudo-Schadensregister gegen NREF ("kein Schaden"). Alternative: Pflege = Ueberschichten (neue Spur ueber alte, Ringe bleiben), es existiert nie ein "zurueckversetzter besserer" Zustand.
+5. [BEDINGUNG] Wear-in multipliziert: degressiv je Modul, aber 10 Module x 5 Crew = 50 Nebenstroeme — Haeufigkeit als heimlicher Aggregat-Grind gegen H-1-Krone und H-3-Geist; Ambient-Zeit-Meilensteine drohen zum Idle-Fortschrittstitel zu werden. Alternative: Aggregat-Budget pro Session in `jamParameters.ts`, Ambient-Meilensteine rein kosmetisch ohne jede Freischalt-Koppelung.
+6. [BEDINGUNG] Gold-Nachgluehen in der Grundhelligkeit fraegt den Kontrast: kumulierende Bernstein-Anhebung ueber Monate bedeutet, dass am Ende alles glueht — Sub-Sekunden-Juice (H-2) lebt von Reserve, und die Invariante "Bernstein strikt an echte Abschluesse" verliert Signalkraft, wenn der Grund schon amber ist. Alternative: Nachgluehen sublinear gedeckelt mit fester Kontrast-Distanz zum Zeremonien-Peak, Schwellen in `jamParameters.ts`.
+
+Zugestanden: Posen SIND Meter — aber Meter ohne Wertigkeit sind Lesbarkeit; verboten bleibt jede dritte "wartet-auf-dich"-Pose (sonst wird die Crew zur Klagewand). Jahresringe sind stolzes Moebel, kein Sunk-Cost — nicht-oekonomisch, additiv, keine Trade-in-Achse; nur Ringdichte sublinear gedeckelt (H-4). WEAR/GOLD-Dualwaehrung: konform, solange WEAR nie etwas freischaltet, was GOLD sichtbar verspricht.
+
+Fazit: Pillar ueberlebt, drei Druck-Schienen fliegen — Anwesenheits-Bluete statt Arbeitsbon, Erst-Zaendung statt Endlos-Kreis, statische Stufen statt Warte-Puls. Dann erzaehlt die Welt — ohne zu mahnen.
+
+### Debatte „Die Welt erzählt" — Runde 3 (@game-director) — FINALER KONSENS
+
+STIRBT die arbeits-gated Bluete: „blueht erst bei echtem Abschluss in seiner Naehe" — der Samen als sichtbar wartendes, output-gated Versprechen (Zeigegeraet-Falle: Gabe mit eingraviertem Arbeitsauftrag).
+STIRBT die Endlos-Kette: „noch ein Haekchen zaendet den Kreis" — Sechs-Stufen-Choreo ohne Schlafschwelle ist Hyperfokus-Kaperung gegen die NREF-Vorgabe natuerlicher Spielphasen.
+STIRBT das Warte-Atmen: pulsierende Glut auf ungetriggerte Zustaende ist Dauer-Nag — Information endet bei der statischen Stufe, Drang beginnt beim Rhythmus; in calm kollabiert jedes Bewegungs-Vokabular.
+
+1. **Samen = reine Gabe:** Bluete bei naechster Rueckkehr im H-5-Willkommens-Takt (feierlich-neutral), unbegrenzt lagerfaehig; sichtbar wartende Samen gedeckelt.
+    Kopplung: Der Bluete-Trigger referenziert nur Anwesenheit — der volle Juice eines echten Abschlusses bleibt unverschiebbar sub-sekund und wird durch keine Gabe ersetzt.
+2. **Erst-Zaendung je Abend:** Nur der ERSTE echte Abschluss nach der Daemmerung (Himmel-Takt als Schlafschwelle der Kette) feuert die volle Sechs-Stufen-Choreo.
+    Kopplung: Die komplette Abend-Inszenierung gehoert genau einem echten Haekchen — jedes weitere echte Arbeiten zahlt vollen Lohn ohne Choreo; die Welt bittet nie um Zugabe.
+3. **Nachgluehen = Ruhezustand:** Nach der Erst-Zaendung ruht die Welt in stabiler Grundhelligkeit — keine sichtbar winkende naechste Stufe, keine „noch eine Welle"-Optik.
+    Kopplung: Saettigung ist die stille Antwort auf volle Leistung — die naechste Welle gibt es nur als Echo des naechsten echten Abschlusses, nie als mahnbare Erwartung.
+4. **Statische Licht-Stufen + Posen-Sperre:** Warte-Zustaende als Farbe/Helligkeit/Token codiert; EINmaliger 0,5-s-Uebergangspuls nur bei Zustandswechsel, in calm identisch lesbar; Crew kennt nur Werkeln/Schlendern — keine dritte „wartet-auf-dich"-Pose.
+    Kopplung: Licht bewegt sich ausschliesslich nach echten Ereignissen — der groesste Sprung bleibt der Zeremonien-Peak im Sekundenbruchteil des echten Haekchens (H-2).
+5. **Pflege = Ueberschichten:** Neue Spur ueber alte, Jahresringe bleiben ungeloescht; es existiert nie ein „zurueckversetzter besserer" Zustand — kein Schadensregister, keine Zustands-Klassen.
+    Kopplung: Pflege bleibt Zaertlichkeit ohne Zielzustand — Gold schreibt ausschliesslich ein echter Abschluss; kein Putzen ersetzt je Gold-Patina.
+6. **Wear-Aggregat-Budget:** Session-Gesamtbudget fuer Wear-Entstehung plus sublinear gedeckelte Ringdichte in `jamParameters.ts`; Ambient-Zeit-Meilensteine rein kosmetisch, null Freischalt-Koppelung.
+    Kopplung: WEAR misst nur Zeit und Zugehoerigkeit im Budget und sperrt nie, was GOLD sichtbar verspricht — jede sichtbare Freischaltung haengt am echten Abschluss-Callback (H-1-Krone, H-3-Geist).
+7. **Gold-Kontrast-Reserve:** Nachgluehen sublinear gedeckelt mit fester Kontrast-Distanz zum Zeremonien-Peak — Schwellenwerte ausschliesslich in `jamParameters.ts`.
+    Kopplung: Die Bernstein-Reserve gehoert dem Moment eines echten Abschlusses — der Peak bleibt die hellste Stelle der Welt, die Grundhelligkeit kommt ihm nie nahe.
+
+Bereit fuer @spec-architect — sieben Nummern, null Druck-Schienen, alle Schwellen in `jamParameters.ts`: Die Welt erzaehlt weiter — ohne je zu mahnen.

@@ -460,6 +460,55 @@ export function isKnownWorkAnchor(id: string): boolean {
  * Glueh-Wesen (Tier 1–3) ist rein kosmetisch und lehnt sich an den Rang an;
  * hier liegen KEINE Wirtschaftszahlen (Chancen/Werte unveraendert, Ziffer 2).
  */
+// --- Iteration 4 „DIE WELT ERZAEHLT“ — K1 Weltgedaechtnis (Req-Band 34–40) -------
+// Ausschliessliche Heimat ALLER Weltgedaechtnis-Schwellenwerte (Hartregel):
+// Patina-Stufen, Wear-Grenzen, Fund-Chance, Heimkehr-Fenster, Saettigungs-
+// kurve, Zündfenster und Himmelphasen — keine Magic Numbers in Systems/Engine.
+
+/**
+ * @req REQ-GJ-34 — Patina-Ledger: Summenschwellen der Stufen 0–5 im
+ * Überschichten-Modell (nur Zuwachs aus echten Abschlüssen, nie Abnahme).
+ */
+export const world = {
+  patina: {
+    thresholds: [5, 15, 30, 50, 75] as const,
+  },
+  /** @req REQ-GJ-35 — Wear: Tick-Grenzen der Stufen 0–3 je gedocktem Modul. */
+  wear: {
+    levelBounds: [3600, 14400, 43200] as const, // ~1/4/12 Betriebsminuten @60fps
+  },
+  /** @req REQ-GJ-36 — Bodenfinde: seltene GRATIS-Gabe während echten Schlenderns. */
+  groundFind: {
+    chancePerWanderMinute: 0.3, // Wurf je voller Schlenderminute (deterministisch)
+  },
+  /** @req REQ-GJ-37 — Licht-Stufen: Heimkehr-Fenster vor Expeditions-Rückkehr. */
+  light: {
+    homecomingWindowMin: 5,
+  },
+  /** @req REQ-GJ-38 — Sättigung: weicher Selbst-Stopp der Inszenierung (kein Nag). */
+  saturation: {
+    risePerEvent: 0.18, // je Erst-Zündung / Fund-Pickup
+    decayPerHour: 0.12, // Verhallen in Grundruhe
+    cap: 0.9,           // ab hier dämpfen Ambient-Stufen still Richtung 'grund'
+  },
+  /** @req REQ-GJ-39 — Erst-Zündung: EINE Voll-Choreo je Kalendertag, scharf ab Dämmerung. */
+  chain: {
+    duskOffsetMin: 1020, // Minuten nach Tagesbeginn (= 17:00, im Dämmerungsband)
+  },
+  /** @req REQ-GJ-40 — Himmelstempo: Tagesphasen + Meteorabend-Gabe (~1 je 4 Tage). */
+  sky: {
+    phaseOffsets: { morgenEnd: 0.27, tagEnd: 0.66, daemmerungEnd: 0.8 },
+    meteorCycleDays: 4,
+  },
+} as const;
+
+/**
+ * @req REQ-GJ-32 — Kuratierte Identitäts-Pools für Relikte. Alltagssprache,
+ * selbsterklärend (Auflage 5): Alltagsgegenstand + klarer Herkunftsort. Die
+ * Herkunftszeilen sind fertige Phrasen — Grammatik bleibt garantiert heil.
+ * Glüh-Wesen (Tier 1–3) ist rein kosmetisch und lehnt sich an den Rang an;
+ * hier liegen KEINE Wirtschaftszahlen (Chancen/Werte unveraendert, Ziffer 2).
+ */
 export const relicIdentity = {
   names: [
     'Verbogene Teetasse',

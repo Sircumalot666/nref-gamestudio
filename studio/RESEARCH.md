@@ -120,3 +120,47 @@ Aus A+B destilliert, als verhandelbare Grundannahmen fuer die Debatte (Schritt 2
 | H-6 | Alle Wahrscheinlichkeiten/Verschaltungen sind offen lesbar (Transparenz als Feature, nicht als Disclaimer). |
 
 **Offene Punkte fuer die Debatte:** Welches Weltgewand traegt dies am besten? Wo drohen Genre-Klassiker (Fabrik-Grids, Reset-Prestige) gegen NREF zu verstossen? -> siehe `DEBATE.md`.
+
+---
+
+## EndeavorRx & EndeavorOTC — Klinische Blaupause-Analyse (Quelle: Cleveland Clinic, health.clevelandclinic.org/video-game-for-adhd-treatment)
+
+- **Verfasser:** `@adhs-advocate` · 2026-12-16 · **Einordnung:** Populaermedizinischer Artikel (Dr. Michael Manos, Pediatric Behavioral Health) ueber EndeavorRx (Akili Interactive) — erstes FDA-zugelassenes digitales Therapeutikum gegen ADHS, Kinder 8–12, verschreibungspflichtig, ERGAENZUNG (nie Ersatz) zu Medikation/Verhaltenstherapie. Prinzipien-Transfer = Design-Heuristik [Kat. B]; Wirksamkeitsaussagen gelten nur im Original-Setting.
+
+### 1. Quintessenz (Ledger)
+
+EndeavorRx wirkt architektonisch, nicht inhaltlich: adaptive Schwierigkeits-Kalibrierung statt „Gewinnen" („no winning the game"), harte Auto-Begrenzung (~25 Min/Tag, 6–8 Missionen, erschöpfender „Treibstoff", ausgerichtet an AAP-Bildschirmzeit-Empfehlungen) und elterliche Routine-Begleitung als groesstem Nutzentreiber (Manos). Trainiert wird GESTEUERTE Aufmerksamkeit (visuelle Kontrastierung, Störreizfilterung, Hand-Auge) — nicht automatische Faszinations-Aufmerksamkeit; die Studienlage (mehrere Studien, >600 Kinder gesamt laut Artikel; verlinkt: PubMed 33334505 Aufmerksamheitsgewinn nach 4 Wochen · PubMed 33772095 Zusatznutzen in Kombination mit Medikation) bleibt prozedural auf die Trainingsaufgabe begrenzt. Fuer Erwachsene fehlen genau zwei Dinge — Transfer komplexer Exekutivfunktionen und aeussere Routine-Struktur — und genau in diese Luecke ist AUSSENPOSTEN konstruiert.
+
+### 2. Transfer-Matrix
+
+| EndeavorRx-Prinzip | AUSSENPOSTEN: Status + Entscheidung |
+| --- | --- |
+| Adaptive Schwierigkeit (Auto-Kalibrierung an Leistung) | ABLEHNEN als Mechanik — keine Aufmerksamkeits-Messung im Freizeit-Produkt, keine Diagnose-Daten; UEBERNEHMEN als Machbarkeits-Fenster: keine Fail-Zustaende, jede Interaktion erfolgreich; `SensoryContext` bleibt Nutzer-gesteuert. |
+| Treibstoff-Auto-Stopp (~25 Min/Tag, Spiel stoppt selbst) | STAERKSTE VALIDATION: Session-Daempfer/Wear-Budget = Freizeit-UEbersetzung des Auto-Stopps; UEBERNEHMEN als weiche Saettigungs-Kaskade (Verschaerfung 1); ABLEHNEN: harte Tagesquote + Leere-Zustand — Dosierung gehoert in klinische Begleitung, NREF-Null-Zwang. |
+| „Training statt Sieg"-Kalibrierung | TEIL-UEBERNEHMEN: keine Win/Lose-Achse, kein Ranking; ABER der echte Aufgabenabschluss bleibt die Krone (H-1) — „Sieg" ist eine getane Aufgabe, kein Minigame-Score; ABLEHNEN: entkoppelte Trainings-Minigames. |
+| Eltern-Routine → fehlende Erwachsenen-Struktur | BESTAETIGT als Kernproblem (Manos: groesster Nutzen durch feste Routine + aktive Begleitung); UEBERNEHMEN: die Welt uebernimmt die Routine-Rolle — Himmel-Takt/Daemmerung als Tagesanker, Welt=HUD als externalisiertes Gedaechtnis (Barkley); Body Doubling ohne Leistungserwartung (full). |
+| Far-Transfer-Limit (visuelles Training ↔ Exekutiv-Alltag) | KONSTRUKTIONS-VORTEIL: Wir trainieren keine proximale Uebungsaufgabe — die Belohnung haengt direkt am echten Abschluss der echten Aufgabe; der „Transfer" ist die Kopplung selbst und kann nicht scheitern. |
+| Habituations-Decay (Reizverlust nach Wochen) | UEBERNEHMEN als Anti-Abnutzungs-Bau: Patina/Jahresringe/Licht-Stufen wachsen aus echtem Leben statt Content-Wellen; Salienz bleibt budgetiert (Gold-Kontrast-Reserve, Konsens Nr. 7); ABLEHNEN: Content-Hamsterei als Gegenmittel (H-4-Verstoss). |
+| Hyperfokus-Risiko unbegrenzter Spiele | DIREKT VALIDIERT: Erst-Zaendung, Nachgluehen-Ruhezustand und Session-Daempfer sind genau die geforderte eingebaute Selbstbegrenzung (siehe Verschaerfung 2); ABLEHNEN: jeder „noch eine Runde"-Hebel. |
+| Display-Reminders bei Nicht-Nutzung | ABLEHNEN: Erinnerungs-Nags sind im Therapie-Kontext legitime Adhaerenz-Mechanik, bei uns Mahn-Druck/Streak-Zwang gegen NREF — verpasstes bleibt ruhig violett und machbar (Null-Negativitaet). |
+
+### 3. Iter-4-Konsens-Pruefung — URTEIL: GESTAERKT (kein Rueckbau)
+
+Session-Daempfer ≈ Treibstoff: Ein FDA-Produkt baut die Tagesbegrenzung HARD ins Produkt (Verantwortung nie bei der Willpower) — validiert Konsens Nr. 6 als Architektur-Pflicht. Erst-Zaendung ≈ Anti-Hyperfokus: konsistent mit EndeavorRx' Kernthese, dass das Spiel nie unbegrenzt fesseln darf — validiert Konsens Nr. 2+3. „Welt=HUD ≈ kalibrierte Umwelt" nur TEILWEISE: EndeavorRx kalibriert LEISTUNGS-adaptiv, unsere Welt ist STRUKTUR-adaptiv (Barkley) — das Wort „Kalibrierung" nicht uebernehmen.
+
+**Verschaerfungen fuer die Spec:**
+1. **Saettigungs-Kaskade:** Wear-Budget-Erschoepfung (Konsens Nr. 6) daempft alle Ambient-Inszenierungen (Posen-Wechsel, Licht-Uebergangspulse) sichtbar Richtung Grundruhe — die Welt wird gegen Session-Ende stiller, ohne Sperr-Zustand, ohne „Treibe"-Nag; Schwellen in `jamParameters.ts`.
+2. **Erst-Zaendungs-Fenster:** exakt EINE Voll-Choreo pro Kalendertag (Konsens Nr. 2) — Scharfstellung erst ab Daemmerungs-Zustand, Reset beim Tageswechsel; spaeteres Nachts-Arbeiten zahlt vollen normalen Lohn ohne zweite Kette (Null-Strafe gewahrt); Schwellen in `jamParameters.ts`.
+
+### 4. BA-These-Gold
+
+- **Abgrenzung:** Wir sind KEIN Therapeutikum und beanspruchen keine Indikations-Wirkung — EndeavorRx ist verschreibungspflichtiges Medizinprodukt mit Dosierung; AUSSENPOSTEN uebernimmt nur protektive Architektur-Prinzipien in ein Freizeit-Produkt mit echter Aufgaben-Kopplung.
+- **Far-Transfer-Luecke als Design-Rotation:** Klinische Trainings-Spiele wirken prozedural-nah und transfer-fern; unsere Belohnung koppelt an die Zieltaetigkeit selbst — das Transfer-Risiko ist konstruktiv ausgeschlossen, weil kein Transfer noetig ist.
+- **Struktur-These:** EndeavorRx' groesster Hebel war aeussere Routine (Manos), Erwachsenen fehlt sie — unsere Takt-Systeme (Himmel-Takt, Erst-Zaendung, Welt=HUD) sind die Welt gewordene Routine: externalisiertes Gedaechtnis nach Barkley als Antwort auf die Struktur-Luecke.
+
+### 5. Ehrlichkeits-Passage (Kat.-Sauberkeit)
+
+- Die Quelle ist ein populaermedizinischer Artikel, keine Primaerstudie; „>600 Kinder" ist eine Artikel-Sammelangabe ueber mehrere Studien, kein einzelnes n — die verlinkten Primaer-Publikationen (PubMed 33334505, 33772095) fuer BA-Zitate selbst pruefen.
+- Der Cleveland-Artikel enthaelt KEINE EndeavorOTC-/Erwachsenen-Daten — alle Erwachsenen-Schluesse (Far-Transfer, Habituierung, Struktur-Defizit, Hyperfokus) stammen aus dem Studio-Briefing und sind [Kat. B]/[Kat. C] zu fuehren, nicht mit diesem Link zitierbar.
+- „FDA-zugelassen" gilt fuer das Kindes-Setting unter Verschreibung; nichts davon transferiert auf ein Freizeit-Produkt — unsere Prinzipien-Uebernahme ist Design-Heuristik, kein Wirksamkeitsnachweis.
+- Reminders/Eltern-App/Leistungs-Kalibrierung sind Therapie-Adhaerenz-Mechaniken — nur die NREF-konforme Teilmenge (eingebaute Selbstbegrenzung, Routine-Rolle der Welt) dient uns als Vorbild, der Rest ist bewusst abgelehnt und dokumentiert.

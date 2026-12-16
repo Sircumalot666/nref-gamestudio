@@ -155,3 +155,29 @@ Start 12/12 unique Hashes/10 s · Juice 14.805 px vs. Ambient 3.364 px (4,4x), r
 3. Namensschilder in calm: rein statisch (kein Ein-/Ausblenden, reduzierter Kontrast), hoechstens eines je Crew-Mitglied — kein Schilder-Wald, keine Reizflut.
 4. Vitrine ohne Defizit-Zaehler: kein "X von Y", keine exklusiven oder zeitlimitierten Funde — Neugier ohne Sammelzwang, ohne Verlustmoeglichkeit.
 5. Fund-Namen bleiben sofort begreiflich (Alltagsobjekt + klarer Herkunftsort, z. B. "Teetasse der Meridian-7"); Kunstbegriffe nur, wenn ihre Bedeutung selbsterklaerend ist.
+
+## Optik-Gutachten (visuelle Konfrontation, Iteration 4-Vorstufe)
+
+Methode: Bild-Lesen hier nicht verfuegbar — Befund aus Render-Code (Station/Transport/
+Nameplate-Layer) plus Iter-3-Pixelwerten (93 % fast schwarz, Bernstein 0,003 %).
+Konfrontation: Rusty's lebt von gezeichneten Pastell-Assets, handschriftlichem Duktus und
+sichtbaren Helfern; Spirit City von Illustration, weichen Texturen, Wesen mit Pose; Cookie
+Clicker karikiert mit Comic-Outline und Deko-Chaos; Dredge fuehrt Licht dramaturgisch durch
+Fog und Vignette. Unsere Szene: spiegelsymmetrische Konstruktionszeichnung im Showroom-Licht —
+edel, kornlos, unbewohnt. NREF-Ruhe ist nicht das Problem (gemuetlich ≠ laut); das Problem ist
+die fehlende Menschenhand in Form, Material, Licht, Bevoelkerung. Top-5 (→ Gegenmassnahme):
+1. Niemand ist zu Hause — Crew nur Namensschild-Platten, Fenster identische Rasterpunkte →
+   Crew-Figuren als Pfad-Formen (Kopf+Torso, 2 Posen: werkeln/schlendern) an den Ankern.
+2. CAD-Perfektion — spiegelsymmetrische Kapsel, identische Rundrechteck-Module im Ellipsen-
+   Raster, mathematisches Fenstergitter → Per-Modul-Jitter + asymmetrische Anbauten.
+3. Vektor-Glattheit ohne Material — flache Fills, 1-px-Hairlines, Staub als 1-px-Quadrate →
+   vorgerechnetes Korn-Overlay (statisch, alpha 0.03-0.06, calm-konform) + gewackelte Linien.
+4. Showroom- statt Buehnenlicht — gleichmaessige gecachte Verlaeufe, kein Chiaroscuro →
+   warmes Key-Licht (Schmiede-Glut auf Rumpf), Vignette sichtbar ausziehen.
+5. Himmel ohne Geschichte — Linear-Gradient + 5-%-Nebel-Radiale, Sterne als Pixelquadrate →
+   Milchstrassen-Band aus geschichteten Boegen, Sternkreuz-Funken, Horizont-Airglow.
+Klassifikation: ProcGen-Gross-Win in Canvas-2D = Korn, Vignette, Jitter, Himmelsbandoer,
+Lichtdramaturgie, einfache Crew-Pfad-Figuren; echte Sprites (SVG/PNG) erst fuer Dredge-
+Malerei, Spirit-City-Posen, illustrierte Relikt-Props.
+Groesster Einzelgewinn: BEWOHNER ZEIGEN — sichtbare Crew-Koerper mit Posen machen die
+kornlose Kulisse zur Wohnung; alles andere ist Veredelung desselben Prinzips.

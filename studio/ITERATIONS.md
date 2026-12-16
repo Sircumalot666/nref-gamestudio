@@ -792,3 +792,145 @@ Screenshots: iter3-start.png / iter3-active.png — je calm/balanced/vivid begut
 - ALLE Schwellenwerte ausschließlich in `config/jamParameters.ts`; jede Änderung trägt `// @req REQ-GJ-30..33`.
 - NREF-Verbote unverändert: keine Bestrafung, kein Verfall, keine Streaks, kein Ranking, keine intransparenten Quoten; degressive Erträge stets mit positivem Boden.
 - Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+---
+
+## Iteration 4 — DIE WELT ERZÄHLT (Bauauftrag)
+
+- **Autor:** `@spec-architect` (Zyklusschritt 3, Bauauftrag)
+- **Datum:** 2026-12-16 · **Branch:** `exp/agent-gamejam`
+- **Quellen:** `studio/DEBATE.md` (Debatte „Die Welt erzählt", Runden 1–3 — finaler Konsens Ziffern 1–7 = Tabu), `studio/RESCUE_REPORT.md` (Optik-Gutachten: 5 Sterilitäts-Sünden, Canvas-2D-Gegenmittel, ProcGen-vs-Sprite-Abgrenzung), `studio/RESEARCH.md` (EndeavorRx/OTC-Analyse: Verschärfung 1 „Sättigungs-Kaskade", Verschärfung 2 „Erst-Zündungs-Fenster"; Barkley-Präzisierung „strukturadaptiv"), `specs/nref-constitution.md`, `DESIGN_SYSTEM.md`, `AGENTS.md`
+- **STATUS: FREIGEGEBEN FÜR UMSETZUNG** (Schritt 4: `@engine-dev` → `@ui-artist`)
+- **Codename:** DIE WELT ERZÄHLT — aus dem Showroom wird eine Wohnung: Weltgedächtnis (Patina, Wear, Himmel), sichtbare Bewohner, Bühnenlicht
+- **Umsetzungsreihenfolge:** K1 → K2/K3 parallel, sobald die K1-Datenverträge stehen.
+
+**Ziel (2 Sätze):** Die Station erhält ein Weltgedächtnis: Echte Abschlüsse schreiben goldene Patina, Zeit und Besetzung schreiben Wear-Stufen, und der Himmel taktet den Tag als strukturadaptives Tagesgerüst — die Welt erzählt ihren eigenen Stand, ohne jemals zu mahnen. Gleichzeitig verlässt die Optik den Showroom (alle 5 Sterilitäts-Sünden des Optik-Gutachtens): Crew-Körper mit zwei Posen, Bio-Architektur mit Jitter und Jahresringen, Chiaroscuro-Key-Licht und ein geschichtetes Himmelstheater machen die kornlose Kulisse zur bewohnten Wohnung — bei strikt null Ökonomie-Änderung.
+
+### 1. Wirk-Mapping (5 Zeilen, Abnahmepflicht)
+
+| ADHS-Mechanismus (Evidenz) | Spielmechanik (Iter. 4) | Aufgaben-Kopplung |
+| --- | --- | --- |
+| Delay-Aversion / verkürzter Verstärker-Gradient (Sonuga-Barke; Sagvolden, Kat. A) | Patina-Ledger + Erst-Zündungs-Fenster: Bernstein-Peak und Voll-Choreo gehören genau EINEM echten Abschluss je Abend | Auslöser ausschließlich der echte Completion-Callback; jede weitere Arbeit zahlt vollen Lohn ohne Choreo |
+| Hyperformus-Kaperung (Ashinoff/Abu-Akel, Kat. B; EndeavorRx: eingebaute Selbstbegrenzung, [Kat. B]) | Erst-Zündung max. 1/Kalendertag ab Dämmerung + Sättigungs-Kaskade dämpft Ambient Richtung Grundruhe | Welt bittet nie um Zugabe; Himmel-Takt als natürliche Session-Schwelle; Nachtarbeit = voller Lohn ohne zweite Kette |
+| SDT-Kompetenz / unsichtbarer Fortschritt (Deci/Ryan, Kat. A) | Append-only Patina-Ledger + Wear-Stufen: geleistete Arbeit wird dauerhaft lesbar, Pflege = Überschichten | Nur echte Abschlüsse schreiben GOLD; WEAR misst nur Zeit + Zugehörigkeit und sperrt nie, was GOLD verspricht |
+| Fehlende Außenstruktur bei Erwachsenen (Barkley: externalisiertes Gedächtnis, Kat. A; Manos/EndeavorRx, [Kat. B]) | Himmelstempo/Licht-Stufen als strukturadaptives Tagesgerüst (Dämmerung als Tagesanker, Welt = HUD) | Welt liest nur Uhr + Anwesenheit — reine Gabe (Samen blühen bei Rückkehr), koppelt nie an Output |
+| Reizüberflutung / Habituations-Decay (Kat. B/C; EndeavorRx-Transfer) | Statische Licht-Stufen statt Puls + Gold-Kontrast-Reserve + Wear-Aggregat-Budget gegen Abnutzungs-Inflation | Alle Ambient-Wirkungen in `calm` statisch lesbar; Bernstein-Reserve bleibt dem Moment des echten Abschlusses vorbehalten |
+
+**Scope-Zäune (nicht enthalten):** keine Sprites/Bild-Assets — alles Canvas-2D-Prozedural (Optik-Gutachten: echte Sprites erst für Malerei-Posen, nicht jetzt); null Ökonomie-Änderung; keine neuen Panels jenseits der fünf K3-Berührungspunkte; Body-Doubling bleibt reservierter Zähler; Expeditions-, Schmiede-, Vitrinen- und Zerlege-Pfade unangetastet.
+
+### 2. Advocate-Auflagen (verbindlich, aus allen drei Fundamenten, mit Paket-Zuordnung)
+
+- [ ] (1) Blüte bei Rückkehr: Samen-Blüte referenziert NUR Anwesenheit (H-5-Willkommens-Takt), nie Output oder Ort; unbegrenzt lagerfähig, sichtbar wartende Samen gedeckelt (K1g, K2, K3)
+- [ ] (2) Erst-Zündung genügt: exakt 1 Voll-Choreo je Kalendertag, scharf ab Dämmerung, Reset bei Tageswechsel; jedes weitere Häkchen zahlt vollen Lohn ohne Kette (K1f, K3)
+- [ ] (3) Stufen statt Puls: Warte-Zustände statisch codiert (Farbe/Helligkeit/Token), EINmaliger 0,5-s-Übergangspuls nur bei Zustandswechsel, in `calm` identisch lesbar (K1d, K2)
+- [ ] (4) Überschichten statt Reparatur: Patina-/Wear-Einträge append-only, kein Codepfad löscht/verringert/setzt zurück, keine „besser zurückgesetzten" Zustands-Klassen (K1a, K1b)
+- [ ] (5) Wear-Aggregat-Budget: Session-Gesamtbudget + sublineare Ringdichte; Meilensteine rein kosmetisch ohne Freischalt-Koppelung; WEAR sperrt nie, was GOLD sichtbar verspricht (K1b, K1e)
+- [ ] (6) Gold-Kontrast-Reserve: Nachglühen sublinear gedeckelt mit fester Kontrast-Distanz zum Zeremonien-Peak (K1a, K2)
+- [ ] (7) Posen-Sperre + Wahl ohne Zwang: nur Werkeln/Schlendern, keine dritte „wartet-auf-dich"-Pose; Pairing frei reversibel, null Stat-Unterschiede, kein richtig/falsch, keine „noch-N-mal"-Zähler (K2, K3)
+- [ ] (8) Sättigungs-Kaskade weich: Budget-Erschöpfung dämpft Ambient sichtbar Richtung Grundruhe — ohne Sperr-Zustand, ohne Nag, Schwellen in `jamParameters.ts` (K1e, K3)
+- [ ] (9) Fund ohne Anspruch: Bodenfunde gratis, verfallen nie, kein Sammelzwang, kein „X von Y", Fund-Namen sofort begreiflich (Alltagsobjekt + Herkunftsort) (K1c, K3)
+- [ ] (10) Bewohner zuerst (Optik-Gutachten „größter Einzelgewinn"): Crew-Körper als Pfad-Figuren mit 2 Posen haben Vorfahrt vor allem Deko-Veredelungs-Work; Korn statisch (alpha 0,03–0,06) calm-konform (K2)
+
+### 3. PAKET K1 — Weltgedächtnis-Engine (`@engine-dev`)
+
+Alle Schwellenwerte/Arrays ausschließlich in `config/jamParameters.ts`; jede Änderung trägt `// @req REQ-GJ-34..40` (Band 30–33 ist belegt). Neue Snapshot-Sektion `world` (additiv, persistiert via `saveAdapter.ts` mit Version-Bump; Legacy-Roundtrip bleibt grün). Tests in `src/gamejam/__tests__/`.
+
+- **K1a · Patina-Ledger (REQ-GJ-34):** Append-only Journal pro Modul; Gold-Einträge entstehen ausschließlich im `completeTask`-Callback (Ziel-Anker = deterministische Rotation über besetzte Anker, Fallback Kern), summieren sich sublinear zum Nachglühen der Modul-Grundhelligkeit; es existiert keine Verfall-, Lösch- oder Reset-API; „Pflege" ist nur Überschichten (neue Spur über alte), nie ein Zielzustand.
+  · Parameter: `patina.goldPerCompletion`, `patina.glowSublinearExp`, `patina.glowMaxShareOfPeak`
+  · Dateien: `engine/systems/patinaLedger.ts` (neu), `engine/JamEngine.ts`, `engine/simTypes.ts`, `persistence/saveAdapter.ts`
+  · Tests (patinaLedger.test.ts): „gold accrues only from completion callback", „no path decrements or resets entries", „glow stays sublinear at 1000 completions", „glow keeps fixed contrast distance to ceremony peak"
+- **K1b · Wear-in pro Modul (REQ-GJ-35):** Nutzungszähler aus Zeit + Besetzung (nie Output) → diskrete Wear-Stufen je Modul (Dialekte für K2: Ranken, Aufkleber, gewackelte Linien) auf degressiver Kurve; sublinear gedeckelte Ringdichte; selten genutzte Module erhalten Grund-Charme geschenkt; null Freischalt-Koppelung, null Zähler nach außen.
+  · Parameter: `wear.sessionBudgetMax`, `wear.stageThresholds`, `wear.ringDensitySublinearExp`, `wear.baseCharmFree`
+  · Dateien: `engine/systems/wearLedger.ts` (neu), `engine/systems/stationModules.ts`, `engine/systems/crewLife.ts`, `engine/JamEngine.ts`
+  · Tests (wearLedger.test.ts): „wear accrues from time plus occupancy, never output", „accrual softens at session budget, never blocks", „ring density sublinear capped", „wear unlocks nothing gold promises"
+- **K1c · Crew-Fund-Pickups (REQ-GJ-36):** Ein Schlendern-Ereignis der Crew kann (Chance) einen Bodenfund spawnen (deterministisch über seedbaren RNG); Fund = benanntes Alltags-Prop (Name + Herkunftsort, Pools im W1c-Stil), null Wirtschaftswert (25-%-Deckel trivial gewahrt); Fund verweilt bis Cap und verfällt nie; Pickup ist reine Geste — das Prop landet im Modul des Finders und nährt dort dessen Wear-Dialekt.
+  · Parameter: `fund.spawnChancePerWander`, `fund.maxOnFloor`, `fund.namePool`, `fund.originPool`
+  · Dateien: `engine/systems/groundFinds.ts` (neu), `engine/systems/crewLife.ts`, `engine/simTypes.ts`, `persistence/saveAdapter.ts`
+  · Tests (groundFinds.test.ts): „wander event may spawn floor find", „floor funds capped, overflow waits silently", „pickup fires small-joy event with zero economy", „fund names deterministic per seed"
+- **K1d · Licht-Zustandsmaschine (REQ-GJ-37):** Reine Ableitung (Pure Function) aus bestehenden Engine-Zuständen, ohne eigenen Takt und ohne Puls. Drei statische Stufen: `Grundruhe` (Default, enthält stabiles Nachglühen), `Heimkehr nah` (Expeditions-Rückkehrfenster), `wartende Zeremonie` (Erst-Zündung scharf, noch nicht gefeuert); Stufenwechsel feuert genau EINEN 0,5-s-Übergangspuls, in `calm` identisch lesbar; nach Erst-Zündung ruht die Welt — keine sichtbar winkende nächste Stufe.
+  · Parameter: `light.stagePulseMs`, `light.stageBrightness`, `light.stagePriority`
+  · Dateien: `engine/systems/lightStages.ts` (neu), `engine/JamEngine.ts`, `state/useJamSnapshot.ts`
+  · Tests (lightStages.test.ts): „stages derive only from existing engine states", „stage change fires exactly one 0.5 s pulse", „no periodic pulse on untriggered stages", „after ignition settles to stable rest"
+- **K1e · Sättigungs-Kaskade (REQ-GJ-38, Verschärfung 1):** Wear-Budget-Erschöpfung dämpft ALLE Ambient-Stufungen (Posen-Wechsel-Tempo, Licht-Übergangspulse, Himmelstheater-Bewegung) weich und kontinuierlich Richtung Grundruhe — kein Sperr-Zustand, kein Nag, kein Ereignis-Typ „warnung/reminder"; Abschlüsse zahlen zu jeder Dämpfungsstufe unverändert vollen Lohn.
+  · Parameter: `saturation.dampStartBudgetShare`, `saturation.dampExp`, `saturation.ambientFloor`
+  · Dateien: `engine/systems/saturation.ts` (neu), `engine/systems/wearLedger.ts`, `engine/systems/lightStages.ts`, `engine/JamEngine.ts`
+  · Tests (saturation.test.ts): „budget exhaustion damps ambient toward base rest, softly", „no lock and no nag event type exists", „completions pay full wage at any damp level", „damp curve reads thresholds from jamParameters"
+- **K1f · Erst-Zündungs-Fenster (REQ-GJ-39, Verschärfung 2):** Exakt EINE Voll-Choreo (Abend-Kette: Zünd-Welle über dem Fund-Prop-Modul des Abends, sonst über dem Gold-Ziel → Kondensation zu Gold-Patina → Übergang in stabiles Nachglühen) je Kalendertag; Scharfstellung erst ab Dämmerungs-Stufe, Reset beim Tageswechsel (danach erst wieder ab nächster Dämmerung); der akute Zünd-Moment hält den bestehenden 1-s-Zeremonien-Hardcap (H-2); jeder weitere Abschluss desselben Tages zahlt byte-identischen Receipt ohne Ketten-Ereignisse.
+  · Parameter: `ignition.perDayMax`, `ignition.armFromStage`, `ignition.peakHardcapMs`, `ignition.resetOnDayChange`
+  · Dateien: `engine/systems/ignitionWindow.ts` (neu), `engine/JamEngine.ts`, `engine/ceremony.ts`, `engine/systems/patinaLedger.ts`
+  · Tests (ignitionWindow.test.ts): „exactly one full choreo per calendar day", „armed only from dusk stage", „day change resets window", „second completion same day pays identical wage, zero chain events"
+- **K1g · Himmelstempo (REQ-GJ-40):** Tageszeit aus injizierbarer Uhr (Morgen/Tag/Dämmerung/Nacht als Stimmungs-Stufen, kein Session-Längen-Urteil); Meteor-Abend = deterministischer Gabe-Scheduler je Abend-Dämmerung: schenkt Licht-Samen (reine Gabe), KEIN Countdown, KEIN Verlustfenster — Samen blühen bei nächster Rückkehr im H-5-Willkommens-Takt (Blüte referenziert nur Anwesenheit), unbegrenzt lagerfähig, sichtbar wartende Samen gedeckelt.
+  · Parameter: `sky.stageHours`, `sky.meteorAtDuskDaily`, `sky.seedGiftPerMeteor`, `sky.visibleWaitingSeedCap`
+  · Dateien: `engine/systems/skyClock.ts` (neu), `engine/systems/sessionGuard.ts` (Blüte-Haken), `engine/simTypes.ts`, `persistence/saveAdapter.ts`
+  · Tests (skyClock.test.ts): „day stage derives from injected clock, no session judgment", „meteor scheduler gifts seeds without countdown fields", „seeds wait indefinitely, bloom triggers on return only", „visible waiting seeds capped"
+
+**K1-Abnahme (prüfbar):**
+1. Alle Vitest-Suiten grün, inkl. Bestandsschutz (Expeditions-Ruhe, Meilenstein-Asserts, Migrationstests).
+2. Diff-Assert: Gold wächst ausschließlich aus Completion-Callbacks; kein Codepfad vermindert/löscht Patina- oder Wear-Einträge (Überschichten-Strukturtest).
+3. 1000 Abschlüsse → Glühen ≤ `patina.glowMaxShareOfPeak` × Peak (Kontrast-Reserve bewiesen); Ringdichte sublinear gedeckelt; Budget-Erschöpfung dämpft nur Ambient, nie Lohn.
+4. Zweiter Abschluss desselben Kalendertags zahlt byte-identischen Receipt ohne Ketten-Ereignisse; Tageswechsel resettet das Zündfenster (Nachtarbeit = voller Lohn, Null-Strafe).
+5. `world`-Snapshot persistiert additiv; Legacy-Save-Roundtrip unverändert; alle neuen Zahlen stehen in `jamParameters.ts` mit `// @req REQ-GJ-34..40`.
+
+### 4. PAKET K2 — Canvas-Verkörperung (`@ui-artist`)
+
+Alles Prozedural in Canvas-2D, keine Sprites/Bild-Assets; jede Wirkung hinter dem `senseGate` (`engine/render/senseGate.ts`); `ParticlePool.ts` bleibt einzige Partikelquelle; keine Pro-Frame-Allokationen.
+
+- **K2a · Crew-Körper als Pfad-Figuren (REQ-GJ-35, Auflage 10):** Kopf+Torso als Pfad-Formen mit exakt 2 Posen — `werkeln` (am stabilen Anker, gedeckelte Mikro-Bewegung) und `schlendern` (Fortbewegung auf `droneBrain`-Pfaden); Positionen ausschließlich aus K1/`crewLife`-Zuständen; Namensschilder (Iter-3 W2a) bleiben genau eins je Crew, keine dritte „wartet-auf-dich"-Pose. Neue Datei: `engine/render/layers/CrewFiguresLayer.ts` (zeichnet auch Bodenfund + Hover-Ring).
+- **K2b · Bio-Architektur (REQ-GJ-35):** Per-Modul-Jitter (deterministisch über `rng.ts`), asymmetrische Anbauten korrelieren mit Wear-Stufen (Ranken, Rohr-Bögen, Aufkleber-Schimmer), gewackelte Linien statt 1-px-Hairlines, Jahresring-Textur aus dem Wear-Ledger (Dichte sublinear gedeckelt). Erweiterung: `engine/render/layers/StationLayer.ts` (Rumpf + Modulflächen).
+- **K2c · Goldenes-Patina-Overlay (REQ-GJ-34, Auflage 6):** Bernstein-Overlay auf Modul-Flächen direkt aus `patinaLedger` (GOLD = echte Abschlüsse), sublinear gedeckelt mit fester Kontrast-Distanz zum Zeremonien-Peak; animiert ausschließlich in `balanced`/`vivid`, in `calm` statisch lesbar; der Peak bleibt die hellste Stelle der Welt.
+- **K2d · Chiaroscuro-Key-Licht (REQ-GJ-37):** Warmes Key-Licht auf den Rumpf, das an der bestehenden ForgeGlow-Glut koppelt (seit Iter-2 an der Hauptziel-Definition verankert — keine neue freischwebende Bernstein-Quelle); sichtbare Vignette; vorgerechnetes Korn-Overlay (statisch, alpha 0,03–0,06, calm-konform). Neue Datei: `engine/render/layers/AtmosphereLayer.ts`.
+- **K2e · Himmelstheater (REQ-GJ-40):** Übernimmt den Himmel aus `StationLayer.ts` (bisher `skyGrad`-Linear-Gradient) als neue `engine/render/layers/SkyTheatreLayer.ts`: Milchstraßen-Band aus geschichteten Bögen, Sternkreuz-Funken (keine Pixelquadrate), Horizont-Airglow, Tageszeit-Stimmungen aus `skyClock` inkl. Meteor-Abend-Rendering (Bandlicht + Meteoren-Spur); wartende Licht-Samen als dezente Glimmer im Band (Cap aus K1g), Blüte bei Rückkehr = einmaliges sanftes Aufleuchten (Konsens Ziffer 1). In `calm` alles statisch.
+- **K2f · senseGate-Matrix (bindend):** Neue Matrix-Zeilen — Crew-Figuren (calm statisch | balanced sanfter Posen-Wechsel | vivid lebendige Mikro-Bewegung), Bio-Anbauten (alle Modi statisch), Patina-Overlay (statisch | sanft | lebendig), Key-Licht/Vignette/Korn (statisch in allen Modi), Himmelstheater (statisch | langsames Band | Meteor-Spur sichtbar), Übergangspuls (0,5 s, calm identisch lesbar), Samen-Blüte (statisch | sanft | dezent lebendig). 0 Unicode-Emojis, null „TODO"-Platzhalter.
+
+**K2-Abnahme (prüfbar):**
+1. `qa-iter4-shots.mjs` (Erweiterung von `qa-iter3-shots.mjs`): 3 Crew-Körper mit Posen sichtbar; `calm`-Idle-Shot (20 s) zeigt null Bewegung (Pixel-Diff).
+2. Symmetrie-Audit: Modul-Wiederholungen spiegelsymmetriefrei über Seed-Replay; Anbauten korrelieren mit Wear-Stufen; keine ungewackelten 1-px-Hairlines im neuen Code.
+3. Bernstein-Pixelmessung: Kaltstart-Bernsteinanteil bleibt unter der D2-Messschwelle (Glut nur mit Hauptziel-Anker); nach echten Abschlüssen steigend, Glühen ≤ Kontrast-Reserve; Peak bleibt hellste warme Stelle. Werte im PR.
+4. Himmelstheater-Audit: Band aus ≥ 3 Bogen-Schichten, Sternpfad ohne fillRect-Quadrate, Korn exakt einmal statisch vorgerechnet; Meteor-Abend in calm rein statisch.
+5. `node scripts/emoji-scan.cjs` Exit 0; Frame-Budget ≥ 55 FPS im Budget-Szenario (vivid, 3 Crew + Meteoren-Abend); null „TODO"-String im neuen Layer-Code.
+
+### 5. PAKET K3 — Berührungspunkte (`@ui-artist`)
+
+Halbtransparente HUD-Berührungspunkte (Diorama-First): jede Zeile in ≤ 3 Sekunden erfassbar (3-Sekunden-Sprache), null Pflichtenheft-Prosa, nur `lucide-react`-Icons.
+
+- **K3a · Crew-Pairing-UI (REQ-GJ-35, Auflage 7):** Wer werkelt woran — je Modul-Zeile im `BuildPanel.tsx` zeigt das dort werkende Crew-Mitglied; ein Klick setzt um (frei reversibel, jederzeit); KEIN Malus, kein richtig/falsch (null Stat-Unterschiede), Jahresringe alter Besetzungen bleiben ungelöscht sichtbar.
+- **K3b · Fund-Pickup-Interaktion (REQ-GJ-36, Auflage 9):** Bodenfund im Canvas anklicken/überlaufen → Pickup-Impuls < 500 ms (kleine Freude: sanftes Glühen + Floating-Zeile mit Fundname), Prop segelt ins Modul des Finders; kein Anspruch — Ignorieren erzeugt null Verlust-/Druck-Ereignis, der Fund verweilt bis Cap. Klick-Hit-Test im Canvas-Interaktionspfad (`JamRoot.tsx`/`SceneRenderer.ts`), Feedback über `ParticlePool`.
+- **K3c · Meteor-Abend-Ansage (REQ-GJ-40, Auflage 1):** Genau EINE sanfte Zeile beim Dämmerungs-Eintritt (Notice-Pfad im `arrivalNotices`-Stil, deterministisch je Kalendertag); KEIN Countdown, keine Uhrzeit-Nennung mit Erwartungsdruck; `calm`: rein statisch.
+- **K3d · Abend-Ketten-Anzeige (REQ-GJ-37/39, Auflage 2):** Licht-Stufe als ruhiges Token im `HudFrame.tsx`: „wartende Zeremonie" lesbar, nach Erst-Zündung → Ruhe-Token (Nachglühen); keine „noch eine Welle"-Optik, keine winkende nächste Stufe.
+- **K3e · Sättigungs-Kommunikation (REQ-GJ-38, Auflage 8):** Die Ambiente-Ruhe aus K1e wird sanft lesbar (SenseBadge-Familie erweitern, z. B. „Die Welt wird stiller."); strikt ohne Vorwurfsvokabeln (verboten: „erschöpft", „Limit erreicht", „zu viel"), ohne Sperr-Icon, ohne Handlungsaufforderung — reine Zustandsinformation.
+
+**K3-Abnahme (prüfbar):**
+1. Pairing-Flip ändert null Stat-/Wirtschaftsfeld (Diff-Assert auf Snapshot); Jahresringe der Altbewohner bleiben; Bedienung in 1 Klick verständlich.
+2. Fund-Pickup E2E: Klick → Impuls < 500 ms, Fundname lesbar, Prop im Finder-Modul sichtbar; 60 s Idle ohne Pickup erzeugen null Verlust-/Druckereignis.
+3. Meteor-Ansage: genau 1 Zeile je Dämmerungs-Eintritt, deterministisch, kein Countdown-Feld im Snapshot; `calm` rein statisch.
+4. Ketten-Anzeige: Erst-Zündungs-Token sichtbar, danach Ruhe-Token; Grep-Audit über UI-Strings: null „noch"-Drucksprache, null Vorwurfsvokabel (Liste im PR).
+5. Sättigungs-Anzeige kommuniziert Dämpfung ohne Sperre; alle K3-Strings bestehen die 3-Sekunden-Prüfung (Review-Checkliste im PR).
+
+### 6. Gesamt-DoD (alles grün vor Abnahme)
+
+```
+npx tsc --noEmit · npm run test (inkl. neuer Suiten) · npm run build (thesis + full fehlerfrei)
+node scripts/emoji-scan.cjs → Exit 0 · Playwright-Thesis-Gate 15/15 (thesis byteidentisch unberührt)
+Screenshots: iter4-start.png / iter4-active.png — je calm/balanced/vivid begutachtet, Pixelstatistik im PR
+PRINZIPALEN-AUGE (neu, finales Menschlichkeits-Gate): menschlicher Schluss-Blick auf beide Shots in allen
+drei Modi gegen die Checkliste „Wohnt hier jemand? Erzählt die Welt, ohne zu mahnen?" plus je 0 Treffer der
+5 Sterilitäts-Sünden — ein Nein blockiert die Abnahme und ist durch keinen Automaten ersetzbar.
+```
+
+### 7. Entscheidungs-Log (BA-verwertbar, kompakt)
+
+1. **Funde ohne Wirtschaftswert:** Der Runde-1-Deckel (Fund-Menge < 25 % Fokus-Ertrag) ist trivial gewahrt, weil Bodenfunde reine Props sind — jede Ökonomie-Kopplung würde aus der Gabe einen Arbeitsauftrag machen (Zeigegerät-Falle aus Runde 2).
+2. **Erst-Zündung hält den 1-s-Zeremonien-Hardcap:** Die Voll-Choreo ist Abend-Inszenierung auf Himmel-Takt; ihr akuter Zünd-Moment (Welle → Gold-Kondensation) bleibt sub-sekund — H-2 und der Iter-2/3-Zeremonien-Konsens sind unangetastet, das Nachglühen ist der stabile Ausklang.
+3. **Licht-Stufen als Pure Function:** Die Zustandsmaschine besitzt keinen eigenen Takt — Stufenwechsel entstehen ausschließlich aus Expeditions-, Session-, Zünd- und Himmel-Zuständen; damit ist „Stufen statt Puls" (Konsens Ziffer 4) strukturell beweisbar statt nur stilistisch zugesichert.
+4. **EndeavorRx-Transfer als Architektur, nicht Therapie:** Sättigungs-Kaskade und Erst-Zündungsfenster sind die Freizeit-Übersetzung des Treibstoff-Auto-Stopps; die Welt ist strukturadaptiv (Barkley), nie leistungs-adaptiv — das Wort „Kalibrierung" bleibt außen vor (RESEARCH.md §3).
+
+### 8. Hartregel-Block (unverhandelbar)
+
+- `thesis`-Build bleibt byteidentisch unberührt (Mode-Gate + Playwright-Suite beweisen es); alles Neue lebt isoliert in `src/gamejam/`.
+- Runde-3-Konsens „Die Welt erzählt" ist Tabu (Ziffern 1–7): Blüte bei Rückkehr, Erst-Zündung je Abend, Nachglühen als Ruhezustand, statische Stufen + Posen-Sperre, Überschichten, Wear-Aggregat-Budget, Gold-Kontrast-Reserve.
+- NREF-Verbote unverändert: keine Bestrafung, kein Verfall (Patina, Funds, Samen rosten nie), keine Streaks, kein Ranking, kein Prestige-Reset, keine intransparenten Quoten; degressive Erträge stets mit positivem Boden; Fristen rein violett-informativ.
+- Null Ökonomie-Änderung: `totalEarned`, Ertragskurven, `yieldHierarchy`, `modules.catalog`, `relicChanceBase` bleiben exakt wie abgenommen — die Welt erzählt, sie bezahlt nicht anders.
+- 3-Sekunden-Sprache: Jede UI-Zeile in ≤ 3 Sekunden erfassbar; keine Pflichtenheft-Prosa; Engine-Begriffe („Patina", „Ledger", „Kaskade", „Aggregat", „Budget") erscheinen nie im UI.
+- Das Wort „Kalibrierung" ist verboten (UI-Strings, Spec- und Commit-Sprache): unsere Welt ist strukturadaptiv (Barkley), nie leistungs-adaptiv (EndeavorRx-Abgrenzung aus RESEARCH.md §3).
+- ALLE Schwellenwerte ausschließlich in `config/jamParameters.ts`; jede Änderung trägt `// @req REQ-GJ-34..40`.
+- Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.

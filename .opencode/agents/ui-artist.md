@@ -18,3 +18,8 @@ Deine Regeln fuer den `full`-Modus:
 - Lies nur die Dateien, die fuer deinen konkreten Teilauftrag zwingend noetig sind. Scanne niemals blind ganze Ordner oder alte specs/sprint-*.md.
 - Schreibe Ergebnisse, Spezifikationen und Code direkt in die jeweiligen Dateien auf Platte (und aktualisiere bei Meilensteinen kurz studio/HANDOFF.md, max. 40 Zeilen).
 - Gib dem Orchestrator als Abschlussantwort **maximal 10 Zeilen** zurueck: Status, geaenderte/erstellte Dateipfade, knappes Test-Ergebnis (z. B. 	sc: ok | test: 163/163) und eventuelle Blocker. Dumpe NIEMALS ganze Dateien oder komplette Terminal-Logs in die Antwort.
+
+## ASSET-FIRST-VERTRAG (HARTES VERBOT)
+- Zeichne KEINE Gebaeude, Raumstationen, Maschinen, Figuren oder Relikte mehr mit Canvas-Geometrie (`ctx.arc`, `ctx.roundRect`, `fillRect`-Gebilde).
+- Lade stattdessen ausschliesslich die Bilddateien aus `public/gamejam/assets/` und lege transparente Klick-Zonen, Crew-Namensschilder (Okafor, Silvana, Marlene) sowie das kompakte Bottom-Dock als scharfes HTML/CSS-Overlay darueber.
+- Falls benoetigte Dateien in `public/gamejam/assets/` noch fehlen, brich sofort ab und melde `MISSING_ASSETS` an `studio-lead`.
