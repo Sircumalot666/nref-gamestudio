@@ -1,5 +1,5 @@
 // C5 · Schmiede: drei Vorlagen in Alltagssprache, Aufwandspreis offen,
-// Zeremonie (Hitze → Schlag → Stempel) → Gutschein, der NIE verfaellt.
+// Zeremonie (Hitze, Schlag, Stempel) ergibt den Gutschein, der NIE verfaellt.
 // Einloesen nur mit Bestaetigungsschritt. // @req REQ-GJ-26
 
 import { useEffect, useRef, useState } from 'react';

@@ -5,9 +5,20 @@
 // „Gruendungs-Sterne“-Plakette in die Vitrine, das Leichter-Tag-Flag wird
 // ergaenzt. Aelteste Saves laden weiter; unbekannte Felder werden beim Revival
 // bewusst ignoriert (Vorwaertskompatibilitaet). // @req REQ-GJ-29
+//
+// Iteration 3 (REQ-GJ-31/32): Crew-Anker + Relikt-Identitaeten sind ADDITIVE
+// Felder — fehlende Werte werden deterministisch nachgefuellt (hash-basiert,
+// kein Reroll), deshalb ist KEIN Versionsbump noetig; Writer bleiben v2.
 
-import { SAVE_KEY, SAVE_BACKUP_KEY, SAVE_VERSION_ITER2 } from '../config/jamParameters.ts';
+import {
+  isKnownWorkAnchor,
+  SAVE_BACKUP_KEY,
+  SAVE_KEY,
+  SAVE_VERSION_ITER2,
+} from '../config/jamParameters.ts';
 import { hashString } from '../engine/rng.ts';
+import { backfillRelicIdentity } from '../engine/systems/expedition.ts';
+import { workAnchorForMemberId } from '../engine/systems/crewLife.ts';
 import type {
   Coupon,
   CrewMember,
@@ -23,6 +34,8 @@ import type {
   ModuleId,
   OrbitChunk,
   QuestStep,
+  RelicIdentity,
+  RelicRank,
   SavedStar,
   Sense,
   StationModule,
@@ -263,6 +276,11 @@ function reviveCrew(raw: unknown): JamSaveV2['iter2']['crew'] {
       phaseSince: num(mv.phaseSince, 0),
       phaseUntil: num(mv.phaseUntil, 0),
       lastWanderAtMs: num(mv.lastWanderAtMs, 0),
+      // @req REQ-GJ-31 — Legacy-Mitglieder ohne Ankerfeld deterministisch nachgefüllt.
+      workAnchorId:
+        typeof mv.workAnchorId === 'string' && isKnownWorkAnchor(mv.workAnchorId)
+          ? mv.workAnchorId
+          : workAnchorForMemberId(mv.id),
     });
   }
   return { seq: intNum(c.seq, 0), members };
@@ -270,6 +288,27 @@ function reviveCrew(raw: unknown): JamSaveV2['iter2']['crew'] {
 
 function reviveOutcome(v: unknown): ExpeditionOutcome {
   return v === 'find' ? 'find' : 'empty';
+}
+
+/** @req REQ-GJ-32 — Relikt-Identitaet wohgeformt uebernehmen oder hash-basiert nachfuellen. */
+function reviveRelic(
+  raw: unknown,
+  sourceId: string,
+  rank: RelicRank | null,
+): RelicIdentity | null {
+  if (typeof raw === 'object' && raw !== null) {
+    const rv = raw as Partial<RelicIdentity>;
+    if (
+      typeof rv.id === 'string' &&
+      typeof rv.name === 'string' &&
+      typeof rv.originLine === 'string' &&
+      (rv.glowTier === 1 || rv.glowTier === 2 || rv.glowTier === 3)
+    ) {
+      return { id: rv.id, name: rv.name, originLine: rv.originLine, glowTier: rv.glowTier };
+    }
+  }
+  // Legacy ohne Feld (oder kaputt): deterministische Nachfuellung, KEIN Reroll.
+  return backfillRelicIdentity(sourceId, rank);
 }
 
 function reviveFlight(raw: unknown): ExpeditionFlight | null {
@@ -286,6 +325,7 @@ function reviveFlight(raw: unknown): ExpeditionFlight | null {
     chanceAtLaunch: Math.min(1, Math.max(0, num(f.chanceAtLaunch, 0))),
     outcome: reviveOutcome(f.outcome),
     relicRank: rank,
+    relic: reviveRelic(f.relic, f.id, rank),
   };
 }
 
@@ -308,6 +348,7 @@ function reviveGallery(raw: unknown): GalleryEntry[] {
       rewardParts: Math.max(0, num(ev.rewardParts, 0)),
       claimed: bool(ev.claimed, false),
       claimedAtMs: typeof ev.claimedAtMs === 'number' ? ev.claimedAtMs : null,
+      relic: reviveRelic(ev.relic, ev.id, rank),
     });
   }
   return out;

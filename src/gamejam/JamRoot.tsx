@@ -6,11 +6,11 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { JamEngine } from './engine/JamEngine.ts';
-import { useJamSnapshot } from './state/useJamSnapshot.ts';
+import { useArrivalWire, useJamSnapshot } from './state/useJamSnapshot.ts';
 import { HudFrame } from './ui/HudFrame.tsx';
 import { SenseBadge } from './ui/SenseBadge.tsx';
 import { UpgradeNodes } from './ui/UpgradeNodes.tsx';
-import { TaskChips } from './ui/TaskChips.tsx';
+import { TaskChips, type ChipPing } from './ui/TaskChips.tsx';
 import { FocusComposer } from './ui/FocusComposer.tsx';
 import { Veils } from './ui/Veils.tsx';
 import { PanelStyles, useGate, useWide } from './ui/panels/shell.tsx';
@@ -22,6 +22,9 @@ import { ForgePanel } from './ui/panels/ForgePanel.tsx';
 import { EaseSwitch } from './ui/panels/EaseSwitch.tsx';
 import type { ModuleId, Sense, UpgradeKind } from './engine/simTypes.ts';
 import { modules } from './config/jamParameters.ts';
+
+/** Anhaltezeit des Abschluss-Pings — identisch zum Blitz-Panel (Paritaet). */
+const PING_HOLD_MS = 1600;
 
 /** Leiser Uhr-Ticker fuer ETA-Anzeigen (ruht in calm — Werte stehen still). */
 function useTicker(enabled: boolean, ms = 1000): number {
@@ -42,11 +45,18 @@ export interface JamRootProps {
 export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const engine = useMemo(() => new JamEngine(), []);
   const snap = useJamSnapshot(engine);
+  const lastArrival = useArrivalWire(engine, snap);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // @req REQ-GJ-30 — EIN Ping-State fuer ALLE echten Abschluesse: Chip-Klick
+  // und Enter speisen dieselbe Quelle (Optik-Paritaet per Bauweise).
+  const [taskPing, setTaskPing] = useState<Pick<ChipPing, 'totalEarned' | 'milestoneBonus' | 'key'> | null>(null);
+  // @req REQ-GJ-33 — Kauf-Impuls-Zaehler: jeder erfolgreiche Modulkauf
+  // inkrementiert; BuildPanel leitet daraus den 1-s-Bernsteinkanton ab.
+  const [buildPulse, setBuildPulse] = useState(0);
 
   const wide = useWide(1024);
   const gate = useGate(reducedMotion ? 'calm' : sense);
@@ -118,6 +128,26 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     if (snap.beat === 3) setComposerOpen(true);
   }, [snap.beat]);
 
+  // @req REQ-GJ-30 — Receipt treibt den Ping: Gesamtlohn inkl. Meilenstein-
+  // Zuschlag, < 1 s im DOM (optimistisch, ereignisgetrieben aus dem Abschluss).
+  useEffect(() => {
+    if (!taskPing) return undefined;
+    const t = window.setTimeout(() => setTaskPing(null), PING_HOLD_MS);
+    return () => window.clearTimeout(t);
+  }, [taskPing]);
+
+  const handleComplete = (id: string) => {
+    const receipt = engine.completeTask(id);
+    if (receipt.ok && receipt.totalEarned > 0) {
+      setTaskPing({
+        totalEarned: receipt.totalEarned,
+        milestoneBonus: receipt.milestoneBonus,
+        key: Date.now(),
+      });
+    }
+    if (selectedId === id) setSelectedId(null);
+  };
+
   // Tastatur: Space = Fokus-Toggle, Enter = Abhaken (nur ausserhalb Eingaben).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -129,13 +159,13 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         if (snap.focus?.taskId === selectedId) engine.stopFocus();
         else engine.startFocus(selectedId);
       } else if (e.key === 'Enter' && selectedId) {
-        engine.completeTask(selectedId);
+        handleComplete(selectedId); // derselbe Pfad wie der Chip-Klick — Paritaet
         setSelectedId(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [engine, selectedId, snap.focus?.taskId]);
+  }, [engine, selectedId, snap.focus?.taskId, handleComplete]);
 
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     engine.unlockAudio();
@@ -150,11 +180,6 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const handleSubmitTask = (label: string) => {
     const id = engine.addTask(label);
     if (id) setSelectedId(id);
-  };
-
-  const handleComplete = (id: string) => {
-    engine.completeTask(id);
-    if (selectedId === id) setSelectedId(null);
   };
 
   const handleDelete = (id: string) => {
@@ -182,7 +207,11 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const handleRemap = (id: string, title: string, target: number) => engine.remapStep(id, title, target);
   const handleDropStep = (id: string) => engine.dropStep(id);
   const handleContribute = (id: string, amount: number) => engine.contributeToStep(id, amount);
-  const handleBuild = (id: ModuleId) => engine.purchaseModule(id);
+  // @req REQ-GJ-33 — erfolgreicher Modulkauf impulsiert den Ausbau-Rahmen.
+  const handleBuild = (id: ModuleId) => {
+    const receipt = engine.purchaseModule(id);
+    if (receipt.ok) setBuildPulse((n) => n + 1);
+  };
   const handleLaunch = () => engine.launchExpedition();
   const handleClaim = (gid: string) => engine.claimExpeditionReward(gid);
   const handleForge = (tier: Parameters<JamEngine['forgeNewCoupon']>[0], title: string) =>
@@ -253,6 +282,8 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         <BuildPanel
           rows={buildRows}
           parts={snap.parts}
+          gate={gate}
+          successPulse={buildPulse}
           open={isOpen('build')}
           onToggle={() => flip('build')}
           onBuild={handleBuild}
@@ -263,6 +294,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
           canLaunch={snap.expedition.canLaunch}
           cost={snap.expedition.effectiveLaunchCost}
           gate={gate}
+          lastArrival={lastArrival}
           open={isOpen('expedi')}
           onToggle={() => flip('expedi')}
           onLaunch={handleLaunch}
@@ -297,6 +329,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         focusId={snap.focus?.taskId ?? null}
         highlightId={canvasPickTaskId}
         smooth={gate.motion}
+        completionPing={taskPing ? { ...taskPing, vivid: gate.particles === 2 } : null}
         onSelect={setSelectedId}
         onToggleFocus={handleToggleFocus}
         onComplete={handleComplete}

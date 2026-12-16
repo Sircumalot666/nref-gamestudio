@@ -34,4 +34,29 @@ describe('senseGate — zentrale Reiz-Matrix', () => {
     expect(g.salience).toBe(true);
     expect(g.floatStyle).toBe('bounce');
   });
+
+  // --- Iteration 3 (W2d): vier neue Matrix-Zeilen -------------------------------
+  it('Namensschilder: calm statisch-matt, balanced ruhig, vivid atmend', () => {
+    expect(senseGate('calm').nameplates).toBe('static-muted');
+    expect(senseGate('balanced').nameplates).toBe('steady');
+    expect(senseGate('vivid').nameplates).toBe('breathing');
+  });
+
+  it('Start-Beleuchtung ist in allen Modi identisch und statisch', () => {
+    expect(senseGate('calm').startLight).toBe('fixed-atelier');
+    expect(senseGate('balanced').startLight).toBe('fixed-atelier');
+    expect(senseGate('vivid').startLight).toBe('fixed-atelier');
+  });
+
+  it('Glueh-Wesen stuftig: 0 statisch | 1 sanft | 2 lebendig', () => {
+    expect(senseGate('calm').relicGlow).toBe(0);
+    expect(senseGate('balanced').relicGlow).toBe(1);
+    expect(senseGate('vivid').relicGlow).toBe(2);
+  });
+
+  it('Andock-Impuls: calm statischer Rahmen, sonst 1-s-Travel', () => {
+    expect(senseGate('calm').dockImpulse).toBe('static-frame');
+    expect(senseGate('balanced').dockImpulse).toBe('travel-flash');
+    expect(senseGate('vivid').dockImpulse).toBe('travel-flash');
+  });
 });

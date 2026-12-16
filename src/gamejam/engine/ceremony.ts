@@ -11,7 +11,10 @@ export interface TaskCeremonyInput {
   starY: number;
   starIndex: number;
   comboStep: number;
-  sparksEarned: number;
+  // @req REQ-GJ-30 — Gesamtlohn sichtbar: Basis + Meilenstein-Bonus getrennt
+  // herein, der Float zeigt den GESAMT-Wert (+3 am Meilenstein statt +1).
+  totalEarned: number;
+  milestoneBonus: number;
   starLabel: string;
 }
 
@@ -56,12 +59,16 @@ export function buildTaskCeremony(input: TaskCeremonyInput): BuiltCeremony {
   events.push({ atMs: 500, kind: 'flag', flag: 'overdrive' });
   if (!calm) events.push({ atMs: 500, kind: 'kick' });
 
-  const plusParts: string[] = [`+1 eingesammelt`];
-  if (input.sparksEarned > 0) plusParts.push(`+${input.sparksEarned} Bauteile`);
+  // @req REQ-GJ-30 — der Ping zeigt den echten GESAMTLOHN; der Meilenstein-
+  // Bonus geht als eigener Nachsatz hervor (Basis + Bonus getrennt lesbar).
+  const totalLine =
+    input.milestoneBonus > 0
+      ? `+${input.totalEarned} Bauteile · Meilenstein +${input.milestoneBonus}`
+      : `+${input.totalEarned} Bauteile`;
   events.push({
     atMs: 500,
     kind: 'float',
-    text: plusParts.join('  ·  '),
+    text: totalLine,
     tone: 'reward',
   });
   events.push({

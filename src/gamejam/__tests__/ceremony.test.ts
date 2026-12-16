@@ -10,7 +10,8 @@ describe('ceremony — Sub-Sekunden-Choreographie', () => {
       starY: 100,
       starIndex: 0,
       comboStep: 3,
-      sparksEarned: 1,
+      totalEarned: 1,
+      milestoneBonus: 0,
       starLabel: 'Probe',
     });
     expect(built.totalMs).toBeLessThan(1000);
@@ -30,11 +31,42 @@ describe('ceremony — Sub-Sekunden-Choreographie', () => {
       starY: 0,
       starIndex: 0,
       comboStep: 0,
-      sparksEarned: 1,
+      totalEarned: 1,
+      milestoneBonus: 0,
       starLabel: 'Ruhe',
     });
     expect(built.events.some((e) => e.kind === 'audio')).toBe(false);
     expect(built.totalMs).toBeLessThan(1000);
+  });
+
+  it('Float zeigt den GESAMT-Lohn samt Meilenstein-Nachsatz (REQ-GJ-30)', () => {
+    const rewarded = buildTaskCeremony({
+      startMs: 0,
+      sense: 'balanced',
+      starX: 0,
+      starY: 0,
+      starIndex: 0,
+      comboStep: 0,
+      totalEarned: 3,
+      milestoneBonus: 2,
+      starLabel: 'Meile',
+    });
+    const floats = rewarded.events.filter((e) => e.kind === 'float');
+    expect(floats[0]?.text).toBe('+3 Bauteile · Meilenstein +2');
+
+    const plain = buildTaskCeremony({
+      startMs: 0,
+      sense: 'balanced',
+      starX: 0,
+      starY: 0,
+      starIndex: 0,
+      comboStep: 0,
+      totalEarned: 1,
+      milestoneBonus: 0,
+      starLabel: 'Solo',
+    });
+    const plainFloats = plain.events.filter((e) => e.kind === 'float');
+    expect(plainFloats[0]?.text).toBe('+1 Bauteile');
   });
 
   it('Ignitions- und Lehr-Zeremonien sind wohlgeformt', () => {

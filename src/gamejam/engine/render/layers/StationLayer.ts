@@ -15,7 +15,9 @@ import {
   SENSE_PROFILES,
   VIEW_H,
   VIEW_W,
+  expeditionPath,
   modules,
+  scene,
   station,
 } from '../../../config/jamParameters.ts';
 import { breatheScale, moodWeight } from '../../systems/coreMood.ts';
@@ -35,6 +37,12 @@ export class StationLayer {
   private skyGrad: CanvasGradient | null = null;
   private nebulaGrad: CanvasGradient | null = null;
   private calmAura: CanvasGradient | null = null;
+  // Start-Beleuchtung (REQ-GJ-31): einmal erzeugte Verlaeufe, statisch in ALLEN Modi.
+  private ceilGrad: CanvasGradient | null = null;
+  private fallGrad: CanvasGradient | null = null;
+  private padGrad: CanvasGradient | null = null;
+  private coneGrad: CanvasGradient | null = null;
+  private vigGrad: CanvasGradient | null = null;
 
   constructor() {
     const rnd = mulberry32(0xaefe11);
@@ -51,6 +59,7 @@ export class StationLayer {
     const gate = senseGate(rs.sense);
     this.backdrop(ctx, rs, gate);
     this.constellation(ctx, rs, gate);
+    this.startAmbience(ctx); // @req REQ-GJ-31 — statisches Kaltstart-Licht
     this.hull(ctx);
     this.windows(ctx, rs, gate);
     this.antenna(ctx, rs, gate);
@@ -60,6 +69,75 @@ export class StationLayer {
     this.hatchAndTether(ctx, rs);
     this.heartViewport(ctx, rs, gate);
     this.onboardingGlyph(ctx, rs);
+  }
+
+  // ---------------------------------------------------- Start-Beleuchtung -----
+
+  /**
+   * Kuehle Atelier-Ruhelage (REQ-GJ-31): Decken-Sweep, Falllicht, Landeplatz-
+   * Spot, Rampenkegel und Eckenschutz — alles einmal gecachte statische
+   * Verlaeufe, in jedem Reiz-Modus identisch (Beleuchtung ist keine Animation).
+   * Farben strikt Tokenfamilie: Slate-weiss, Cyan-Funktionslicht, kein Violett.
+   */
+  private startAmbience(ctx: CanvasRenderingContext2D): void {
+    const sl = scene.startLight;
+    const { cx, cy, hullBottomY } = station;
+
+    if (!this.ceilGrad) {
+      const g = ctx.createRadialGradient(cx, cy - 190, 40, cx, cy - 190, sl.ceilingLiftR);
+      g.addColorStop(0, `rgba(241, 245, 249, ${sl.ceilingLiftAlpha})`);
+      g.addColorStop(1, 'rgba(241, 245, 249, 0)');
+      this.ceilGrad = g;
+    }
+    ctx.fillStyle = this.ceilGrad;
+    ctx.fillRect(cx - sl.ceilingLiftR, cy - 190 - sl.ceilingLiftR, sl.ceilingLiftR * 2, sl.ceilingLiftR * 2);
+
+    if (!this.fallGrad) {
+      const g = ctx.createRadialGradient(cx, hullBottomY + 8, 30, cx, hullBottomY + 8, sl.floorFallR);
+      g.addColorStop(0, `rgba(148, 163, 184, ${sl.floorFallAlpha})`);
+      g.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      this.fallGrad = g;
+    }
+    ctx.fillStyle = this.fallGrad;
+    ctx.fillRect(cx - sl.floorFallR, hullBottomY + 8 - sl.floorFallR, sl.floorFallR * 2, sl.floorFallR * 2);
+
+    // Bodenspitzen am Landeplatz + Laderampe (funktionale Cyan-Akzente, sparsam).
+    const ep = expeditionPath;
+    if (!this.padGrad) {
+      const g = ctx.createRadialGradient(ep.padX, ep.padY, 4, ep.padX, ep.padY, sl.padSpotR);
+      g.addColorStop(0, `rgba(56, 189, 248, ${sl.padSpotAlpha})`);
+      g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      this.padGrad = g;
+    }
+    ctx.fillStyle = this.padGrad;
+    ctx.beginPath();
+    ctx.ellipse(ep.padX, ep.padY, sl.padSpotR, sl.padSpotR * 0.42, 0, 0, TAU);
+    ctx.fill();
+
+    if (!this.coneGrad) {
+      const g = ctx.createLinearGradient(0, hullBottomY - 20, 0, station.depotMouth.y + 30);
+      g.addColorStop(0, `rgba(241, 245, 249, ${sl.depotConeAlpha})`);
+      g.addColorStop(1, 'rgba(241, 245, 249, 0)');
+      this.coneGrad = g;
+    }
+    ctx.fillStyle = this.coneGrad;
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, hullBottomY - 20);
+    ctx.lineTo(cx + 26, hullBottomY - 20);
+    ctx.lineTo(station.depotMouth.x + 46, station.depotMouth.y + 24);
+    ctx.lineTo(station.depotMouth.x - 46, station.depotMouth.y + 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Eckenschutz: Obsidian-Ecken bleiben dunkel (Hierarchie, kein Grauschleier).
+    if (!this.vigGrad) {
+      const g = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.42, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.95);
+      g.addColorStop(0, 'rgba(7, 10, 16, 0)');
+      g.addColorStop(1, `rgba(7, 10, 16, ${sl.cornerGuardAlpha})`);
+      this.vigGrad = g;
+    }
+    ctx.fillStyle = this.vigGrad;
+    ctx.fillRect(-40, -40, VIEW_W + 80, VIEW_H + 80);
   }
 
   // ------------------------------------------------------------ Backdrop -----
@@ -169,6 +247,24 @@ export class StationLayer {
     ctx.fill();
     ctx.stroke();
 
+    // Rim-Light (REQ-GJ-31): Oberkante faengt kuehles Deckenlicht, Unterkante
+    // reflektiert ganz schwach — Kontur bleibt lesbar, Flaeche bleibt matt.
+    const rl = scene.startLight;
+    ctx.strokeStyle = `rgba(226, 232, 240, ${rl.hullRimInnerAlpha})`;
+    ctx.lineWidth = rl.hullRimLineWidth;
+    ctx.beginPath();
+    ctx.moveTo(cx - hullRx, cy);
+    ctx.quadraticCurveTo(cx - hullRx, hullTopY, cx - hullRx * 0.55, hullTopY);
+    ctx.lineTo(cx + hullRx * 0.55, hullTopY);
+    ctx.quadraticCurveTo(cx + hullRx, hullTopY, cx + hullRx, cy);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + hullRx * 0.82, hullBottomY);
+    ctx.quadraticCurveTo(cx, hullBottomY + 26, cx - hullRx * 0.82, hullBottomY);
+    ctx.stroke();
+
     // Raised Deck-Platte + Paneelfugen (Linientoken, keine Verlaufsdekoration).
     ctx.fillStyle = GW_COLORS.elevated;
     ctx.beginPath();
@@ -212,6 +308,14 @@ export class StationLayer {
         ctx.beginPath();
         ctx.arc(wx, wy, windowR, 0, TAU);
         ctx.fill();
+        // Innenfenster-Gluehen (REQ-GJ-31): kuehle Ruhelage hinter dem Glas,
+        // hebt die Basishelligkeit — statisch, unabhängig vom Reiz-Modus.
+        if (!warm) {
+          ctx.fillStyle = `rgba(241, 245, 249, ${(scene.startLight.windowSheenAlpha * 0.5).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(wx, wy, Math.max(1, windowR - scene.startLight.windowSheenInset), 0, TAU);
+          ctx.fill();
+        }
         ctx.strokeStyle = GW_COLORS.hairline;
         ctx.lineWidth = 1;
         ctx.stroke();

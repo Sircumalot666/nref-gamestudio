@@ -3,12 +3,17 @@
 // Dazu: semantische Selektoren fuer Paket B/C — bewusst OHNE Styling-Info
 // (Farben, Pixel, Effektflags entscheiden die Szene allein).
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { JamEngine } from '../engine/JamEngine.ts';
+import { buildArrivalNotice } from '../engine/systems/arrivalNotices.ts';
+import { hashInt, hashString } from '../engine/rng.ts';
+import { dockCelebration, workAnchors } from '../config/jamParameters.ts';
 import type {
+  ArrivalView,
   BlitzOrder,
   Coupon,
   CrewMember,
+  GalleryEntry,
   JamSnapshot,
   OrbitChunk,
   QuestStep,
@@ -22,6 +27,91 @@ export function useJamSnapshot(engine: JamEngine): JamSnapshot {
     return engine.subscribe(setSnap);
   }, [engine]);
   return snap;
+}
+
+// --- Ankunfts-Verdrahtung (Iteration 3, W3) ----------------------------------
+
+/** Panel-Sicht einer gelebten Ankunft: Satz + Herkunftsschlüssel. */
+export interface ArrivalMemo {
+  recordId: string;
+  greeting: string;
+  atMs: number;
+}
+
+/**
+ * @req REQ-GJ-33 — Expeditions-Rückkehr als Ankunfts-Moment (W3): Der Hook
+ * lauscht ausschliesslich auf dem BESTEHENDEN Snapshot-Strom, erkennt neue
+ * Galerie-Einträge per Diff, baut über das Engine-Kit (arrivalNotices) den
+ * EINEN Satz und stellt ihn der Engine als rs.arrival-Sicht zu — der 1-s-
+ * Lichtimpuls (dockCelebration.impulseMs) leuchtet, danach raeumt der Hook
+ * auf. Dieselbe Zeile bleibt als „Zuletzt angekommen“ im Panel stehen:
+ * statisch nach dem Ereignis, kein Toast, kein Spam, kein Engine-Eingriff.
+ */
+export function useArrivalWire(engine: JamEngine, snapshot: JamSnapshot): ArrivalMemo | null {
+  const [memo, setMemo] = useState<ArrivalMemo | null>(null);
+  const primedRef = useRef(false);
+  const seenRef = useRef<Set<string>>(new Set());
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const gallery = snapshot.expedition.gallery;
+    if (!primedRef.current) {
+      // Erstkontakt: Bestand kennen lernen, ohne retroaktiv zu feiern.
+      primedRef.current = true;
+      for (const entry of gallery) seenRef.current.add(entry.id);
+      return;
+    }
+    const fresh: GalleryEntry[] = gallery.filter((entry) => !seenRef.current.has(entry.id));
+    if (fresh.length === 0) return;
+
+    const crewNames = snapshot.crew.map((member) => member.name);
+    let latest: ArrivalMemo | null = null;
+    for (const entry of fresh) {
+      seenRef.current.add(entry.id);
+      // Sprecher deterministisch je Fahrt (hash-basiert, kein Reroll) —
+      // derselbe Fund erzeugt fuer immer dieselbe Zeile (Kit-Konvention).
+      const speaker =
+        crewNames.length > 0
+          ? (crewNames[Math.floor(hashInt(hashString(entry.id)) * crewNames.length)] ?? '')
+          : '';
+      const greeting = buildArrivalNotice({
+        recordId: entry.id,
+        memberName: speaker,
+        relicName: entry.relic?.name ?? null,
+        originPlace: entry.relic?.originLine ?? null,
+        isEmpty: entry.outcome === 'empty',
+      });
+      const view: ArrivalView = {
+        recordId: entry.id,
+        moduleId: workAnchors.fallback,
+        greeting,
+        atMs: entry.returnedAtMs,
+      };
+      engine.postArrival(view);
+      latest = { recordId: entry.id, greeting, atMs: entry.returnedAtMs };
+    }
+    if (latest) {
+      setMemo(latest);
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => {
+        engine.postArrival(null);
+        timerRef.current = null;
+      }, dockCelebration.impulseMs);
+    }
+  }, [engine, snapshot]);
+
+  useEffect(
+    () => () => {
+      // StrictMode-Doppelmontage: Primaegel resettet, damit der zweite Lauf
+      // den Bestand erneut still registriert statt nachzufeiern.
+      primedRef.current = false;
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+      engine.postArrival(null);
+    },
+    [engine],
+  );
+
+  return memo;
 }
 
 // --- Semantische Selektoren (Paket B/C-Vertrag) ------------------------------

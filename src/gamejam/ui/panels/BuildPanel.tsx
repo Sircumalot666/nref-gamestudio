@@ -1,11 +1,16 @@
 // C3 · Ausbau-Panel: Modulkatalog mit Bauteile-Preis, sichtbare Bauphasen
-// (Geruest → Bau → angedockt), Knopf sagt klar „Bauen“. // @req REQ-GJ-23
+// (Geruest, Bau, angedockt), Knopf sagt klar „Bauen“. Seit Iteration 3
+// bestaetigt ein kurzer Bernsteinkanton am Panelrand jeden erfolgreichen
+// Kauf (1 s, nur balanced/vivid; calm raemt statisch). // @req REQ-GJ-23 REQ-GJ-33
 
+import { useEffect, useRef, useState } from 'react';
 import { Blocks } from 'lucide-react';
 import type { ModuleId, StationModule } from '../../engine/simTypes.ts';
-import { modules } from '../../config/jamParameters.ts';
+import type { SenseGate } from '../../engine/render/senseGate.ts';
+import { dockCelebration, modules } from '../../config/jamParameters.ts';
 import { fmtNum } from '../format.ts';
 import { Btn, Fold } from './shell.tsx';
+import { cn } from '../cn.ts';
 
 const STATE_LABEL: Record<StationModule['state'], string> = {
   docking: 'Bestellt',
@@ -26,29 +31,52 @@ export interface BuildRow {
 export function BuildPanel({
   rows,
   parts,
+  gate,
+  successPulse,
   open,
   onToggle,
   onBuild,
 }: {
   rows: BuildRow[];
   parts: number;
+  gate: SenseGate;
+  /** Monoton steigender Zaehler — jeder Inkrement ist ein erfolgreicher Kauf. */
+  successPulse: number;
   open: boolean;
   onToggle: () => void;
   onBuild: (id: ModuleId) => void;
 }) {
   const anyBuilding = rows.some((r) => r.buildingCount > 0 || r.orderedCount > 0);
+  // @req REQ-GJ-33 — Andock-Feier im Panel: genau dockCelebration.impulseMs
+  // lang; vivid/balanced animierter Kanton, calm statischer Bestaetigungs-
+  // rahmen (gleiche Dauer, null Bewegung). Kein Modal, keine Partikel.
+  const [edgeLit, setEdgeLit] = useState(false);
+  const prevPulse = useRef(successPulse);
+  useEffect(() => {
+    if (successPulse === prevPulse.current) return undefined;
+    prevPulse.current = successPulse;
+    setEdgeLit(true);
+    const t = window.setTimeout(() => setEdgeLit(false), dockCelebration.impulseMs);
+    return () => window.clearTimeout(t);
+  }, [successPulse]);
+  const edgeClass = edgeLit ? (gate.salience ? 'gw-build-edge' : 'gw-build-static') : '';
   return (
-    <Fold
-      title="Ausbau"
-      open={open}
-      onToggle={onToggle}
-      badge={
-        <span className="ml-auto flex items-center gap-1.5 text-[11px] tabular-nums text-[#94A3B8]">
-          {anyBuilding && <Blocks size={13} aria-hidden className="text-[#38BDF8]" />}
-          {fmtNum(Math.floor(parts))} Bauteile
-        </span>
-      }
+    <div
+      className={cn(edgeClass)}
+      style={edgeLit && gate.salience ? { animationDuration: `${dockCelebration.impulseMs}ms` } : undefined}
+      aria-hidden={!edgeLit}
     >
+      <Fold
+        title="Ausbau"
+        open={open}
+        onToggle={onToggle}
+        badge={
+          <span className="ml-auto flex items-center gap-1.5 text-[11px] tabular-nums text-[#94A3B8]">
+            {anyBuilding && <Blocks size={13} aria-hidden className="text-[#38BDF8]" />}
+            {fmtNum(Math.floor(parts))} Bauteile
+          </span>
+        }
+      >
       <ul className="max-h-[300px] divide-y divide-[rgba(148,163,184,0.12)] overflow-y-auto pr-0.5">
         {rows.map((row) => {
           const busy = row.buildingCount > 0 || row.orderedCount > 0;
@@ -81,6 +109,7 @@ export function BuildPanel({
       >
         Jedes Modul bleibt. Je öfter gebaut, desto billiger.
       </p>
-    </Fold>
+      </Fold>
+    </div>
   );
 }

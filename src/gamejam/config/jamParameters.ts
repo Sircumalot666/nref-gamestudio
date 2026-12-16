@@ -348,6 +348,7 @@ export const displayCase = {
   cols: 4,
   rows: 2,
   plaqueCells: 2, // linke Zellen fuer Gruendungs-Plaketten (Migration A10)
+  captionMaxChars: 40, // @req REQ-GJ-32 — Herkunfts-Caption, Laengenkappe
 } as const;
 
 /** @req REQ-GJ-26 — Schmiedeplatte: Glutbett, Banklampen, Amboss-Anker (Paket C). */
@@ -359,5 +360,128 @@ export const forgeSlab = {
   emberCount: 5,
   breathPeriodMs: 3600,
   sparkCarryPerSec: 2.5,
+} as const;
+
+// --- Iteration 3 „SEELE AN BOORD" — W1-Datenvertraege (Req-Band 30–33) ----------
+
+/**
+ * @req REQ-GJ-31 — Arbeitsplatz-Anker der Crew: STABILE Kennungen, einmal
+ * zugewiesen, fuer immer gueltig. Die Engine kennt nur Ids und Zustaendigkeit —
+ * Koordinaten/Pixel bleiben allein Sache der Darstellungsschicht (Paket W2).
+ * `fallback` gilt, solange kein konkreter Platz gewaehlt wurde.
+ */
+export const workAnchors = {
+  fallback: 'core',
+  order: ['werkbank', 'greenhouse-posten', 'antenna-deck', 'labor-bank', 'habitat-lounge'] as const,
+  /**
+   * @req REQ-GJ-31 — Buehnenpunkte je Anker (virtuelle 1600x900). Abgeleitet
+   * von bestaehigen Wahrzeichen (forgeSlab, growSite, ANCHOR_*), NICHT neu
+   * erfunden; die Schilder haengen knapp daneben, nie auf dem Moebel.
+   */
+  stagePoints: {
+    werkbank: { x: 275, y: 682 }, // ueber der Schmiedeplatte (forgeSlab-Mitte)
+    'greenhouse-posten': { x: 590, y: 680 }, // oberhalb der Baustellen-Ankerzone
+    'antenna-deck': { x: 596, y: 572 }, // Mastfuss neben dem Spiegelanker
+    'labor-bank': { x: 978, y: 520 }, // rechtes oberes Rumpfabschnitt
+    'habitat-lounge': { x: 640, y: 618 }, // linkes unteres Rumpfabschnitt
+    core: { x: 742, y: 622 }, // Fallback: suedwestlich des Herzkerns
+  } as const satisfies Record<string, { x: number; y: number }>,
+};
+
+/**
+ * @req REQ-GJ-31 — Namensschild-Metriken. Lesbarkeit: Schrift >= 13 px in der
+ * virtuellen Buehne (effektiv >= 11 px bei typischem Scale >= 0.85).
+ */
+export const nameplate = {
+  fontPx: 13,
+  padX: 8,
+  padY: 4,
+  height: 20,
+  radius: 5,
+  leaderLen: 7, // kleine Halteleine zum Ankerpunkt
+  stackDy: 22, // Stapelversatz, teilt sich ein Anker
+  stackMax: 3, // darueber seitlicher Versatz statt endloser Kette
+  fadeInMs: 250, // balanced: EINMALiges Einblenden
+  bobAmplitudePx: 2, // vivid: sanftes Bobbing, hart begrenzt
+  bobPeriodMs: 3200,
+  calmFillAlpha: 0.88, // calm: reduzierter Kontrast der PLATTE, Text bleibt klar
+  markerDotR: 2.4, // Werkel-Marker (cyan), nur balanced/vivid
+} as const;
+
+/**
+ * @req REQ-GJ-31 — Kaltstart-Beleuchtung „kuehles Atelier“. IDENTISCH in
+ * allen drei Reiz-Modi (Beleuchtung != Animation); ausschliesslich Tokens
+ * aus GW_COLORS (Slate-Rims, Cyan-Funktionslicht, KEIN Violett, Amber nur
+ * wo bestaehige Waerme liegt). Hebt Schwarzanteil ~93 % -> <= 86 %.
+ */
+export const scene = {
+  startLight: {
+    ceilingLiftR: 620, // weicher Decken-Sweep uem Stationszentrum
+    ceilingLiftAlpha: 0.2, // Slate-weiss, flach — keine Theaterbeleuchtung
+    floorFallR: 420, // Falllicht um den Rumpfsockel
+    floorFallAlpha: 0.13,
+    hullRimInnerAlpha: 0.34, // Konturlicht an Hull-Ober-/Unterkanten
+    hullRimLineWidth: 2,
+    windowSheenAlpha: 0.42, // Innenfenster-Gluehen (kühl, ruhelage)
+    windowSheenInset: 2.5,
+    padSpotR: 74, // Bodenspot am Expeditionslandeplatz
+    padSpotAlpha: 0.17,
+    depotConeAlpha: 0.1, // schwacher Lichtkegel zur Laderampe
+    cornerGuardAlpha: 0.5, // Ecken bleiben dunkel (Obsidian-Charakter)
+  },
+} as const;
+
+/**
+ * @req REQ-GJ-33 — Andock-Feier (Canvas-Seite). Timing-Hardcaps laut Konsens
+ * Ziffer 5: Impuls 1 s, Banner maximal 3 s, danach still weg. Der Satz selbst
+ * stammt aus dem Engine-Kit (arrivalNotices) und wird nur konsumiert.
+ */
+export const dockCelebration = {
+  impulseMs: 1000, // Linear-Travel entlang der Hull — kein Partikelsturm
+  bannerTtlMs: 3000,
+  bannerMaxWidth: 520,
+  bannerMaxLines: 2, // Wrap-Grenzbuffer (seltenes Event, gepuffert wiederverwendet)
+  trailSamplePts: 72, // Polygonsampling der Hullkontur (einmal lazy berechnet)
+  trailHeadLen: 0.16, // sichtbares Segmentfenster entlang der Kontur
+} as const;
+
+/** Wohlgeformtheitspruefung eines Ankers (Registry oben ist allein Quelle). */
+export function isKnownWorkAnchor(id: string): boolean {
+  return (
+    id === workAnchors.fallback ||
+    (workAnchors.order as readonly string[]).includes(id)
+  );
+}
+
+/**
+ * @req REQ-GJ-32 — Kuratierte Identitaets-Pools fuer Relikte. Alltagssprache,
+ * selbsterklaerend (Auflage 5): Alltagsgegenstand + klarer Herkunftsort. Die
+ * Herkunftszeilen sind fertige Phrasen — Grammatik bleibt garantiert heil.
+ * Glueh-Wesen (Tier 1–3) ist rein kosmetisch und lehnt sich an den Rang an;
+ * hier liegen KEINE Wirtschaftszahlen (Chancen/Werte unveraendert, Ziffer 2).
+ */
+export const relicIdentity = {
+  names: [
+    'Verbogene Teetasse',
+    'Glaskugel mit Riss',
+    'Messingknopf',
+    'Halbe Sternkarte',
+    'Verrosteter Kompassring',
+    'Knisternde Laterne',
+    'Versilberte Schere',
+    'Krummer Flaschenoeffner',
+    'Thermosdeckel mit Kerbe',
+    'Zahnrad aus Glas',
+  ] as const,
+  origins: [
+    'aus dem Wrack der Meridian-7',
+    'von der stillgelegten Bohrinsel Ost',
+    'aus dem Gepaeckschacht von Schlepper 12',
+    'von der Eisbucht-Boje 44',
+    'aus dem Frachtraum des Lastkahns Ilse',
+    'von der Wetterstation Klippe',
+    'aus dem Segelfach der alten Faehre',
+    'von der Signalboje Nebelhorn',
+  ] as const,
 } as const;
 

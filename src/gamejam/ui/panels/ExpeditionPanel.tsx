@@ -1,20 +1,16 @@
 // C4 · Expedition/Vitrine: Losfliegen mit DAUERHAFT sichtbarer Chance im
-// Klartext, Rueckkehr-Status, Fund wartet ewig; Mini-Vitrinenticker integriert.
-// Details/Glimmen zeigt die Canvas-Vitrine. // @req REQ-GJ-25
+// Klartext, Rueckkehr-Status, Fund wartet ewig. Seit Iteration 3 traegt die
+// Liste Identitaeten (Name + Herkunftszeile, REQ-GJ-32) statt Stufen-Worten,
+// und die letzte Ankunft bleibt als ruhige Zeile memoriert (REQ-GJ-33) —
+// kein Defizitzaehler, kein Mangel-Wort, Fund und Leerlauf gleichwertig.
+// Details/Glimmen zeigt die Canvas-Vitrine. // @req REQ-GJ-25 REQ-GJ-32
 
 import { Timer } from 'lucide-react';
-import type { ExpeditionFlight, GalleryEntry } from '../../engine/simTypes.ts';
+import type { ExpeditionFlight } from '../../engine/simTypes.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import { expedition } from '../../config/jamParameters.ts';
 import { Btn, Fold, oddsPhrase } from './shell.tsx';
 import { cn } from '../cn.ts';
-
-const RELIKT_NAME: Record<'0' | '1' | '2' | '3', string> = {
-  '0': 'Leerlauf',
-  '1': 'Relikt',
-  '2': 'Schimmer-Relikt',
-  '3': 'Golden-Relikt',
-};
 
 function minutesLeft(untilMs: number, now: number): number {
   return Math.max(1, Math.ceil((untilMs - now) / 60000));
@@ -26,6 +22,7 @@ export function ExpeditionPanel({
   canLaunch,
   cost,
   gate,
+  lastArrival,
   open,
   onToggle,
   onLaunch,
@@ -33,10 +30,18 @@ export function ExpeditionPanel({
   nowMs,
 }: {
   active: ExpeditionFlight | null;
-  gallery: GalleryEntry[];
+  gallery: {
+    id: string;
+    outcome: 'find' | 'empty';
+    rewardParts: number;
+    claimed: boolean;
+    relic?: { name: string; originLine: string } | null;
+  }[];
   canLaunch: boolean;
   cost: number;
   gate: SenseGate;
+  /** @req REQ-GJ-33 — zuletzt gelebte Ankunft (Satz), statisch nach dem Event. */
+  lastArrival: { recordId: string; greeting: string } | null;
   open: boolean;
   onToggle: () => void;
   onLaunch: () => void;
@@ -87,11 +92,19 @@ export function ExpeditionPanel({
       )}
 
       {waiting > 0 && (
-        <ul className="mt-2 space-y-1 border-t border-[rgba(148,163,184,0.12)] pt-2">
+        <ul className="mt-2 space-y-1.5 border-t border-[rgba(148,163,184,0.12)] pt-2">
           {finds.slice(0, 2).map((g) => (
             <li key={g.id} className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-xs text-[#F1F5F9]">
-                {RELIKT_NAME[String(g.relicRank ?? 0) as '0' | '1' | '2' | '3']} · +{g.rewardParts} Bauteile
+              <span className="min-w-0 flex-1">
+                {/* @req REQ-GJ-32 — Identitaet statt Stufe: Name tragend,
+                    Herkunft als ruhige Caption; Legacy-Eintraege ohne
+                    gemuentze Identitaet bleiben freundlich namenlos. */}
+                <span className="block truncate text-xs text-[#F1F5F9]">
+                  {g.relic?.name ?? 'Stilles Fundstück'}
+                </span>
+                <span className="block truncate text-[11px] text-[#94A3B8]">
+                  {g.relic?.originLine ?? 'aus einem früheren Flug'} · +{g.rewardParts} Bauteile
+                </span>
               </span>
               <Btn size="sm" variant="warm" onClick={() => onClaim(g.id)} aria-label="Fund abholen">
                 Abholen
@@ -101,10 +114,16 @@ export function ExpeditionPanel({
         </ul>
       )}
       <p
-        className="mt-2 text-[11px] text-[#94A3B8]"
-        title="Die Vitrine in der Szene zeigt jedes Relikt mit seiner Chance — Fund und Leerlauf gleichwertig."
+        className="mt-2 border-t border-[rgba(148,163,184,0.12)] pt-2 text-[11px] leading-relaxed text-[#94A3B8]"
+        title="Die Vitrine in der Szene zeigt jedes Relikt mit seiner Geschichte — Fund und Leerlauf gleichwertig."
       >
-        Vitrine: {relics} Relikte aus {gallery.length} Flügen
+        {lastArrival ? (
+          <>
+            Zuletzt angekommen: <span className="text-[#CBD5E1]">{lastArrival.greeting}</span>
+          </>
+        ) : (
+          'Die Vitrine nimmt jede Rückkehr still auf.'
+        )}
       </p>
     </Fold>
   );

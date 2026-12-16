@@ -38,6 +38,7 @@ import {
   VIEW_W,
   BEAT_ADVANCE_DELAY_MS,
   expedition,
+  isKnownWorkAnchor,
   lightDay,
   modules,
   orbit,
@@ -146,11 +147,13 @@ import { SceneRenderer } from './render/SceneRenderer.ts';
 import { effectiveChunkAngle, projectChunk } from './render/orbitProjector.ts';
 import { loadSave, probeStorage, saveSave, type StorageLike } from '../persistence/saveAdapter.ts';
 import type {
+  ArrivalView,
   BeamRT,
   BlitzOrder,
   CeremonyEvent,
   CeremonyRT,
   CollectFxSignal,
+  CompleteReceipt,
   CouponTier,
   DroneRT,
   FoundingPlaque,
@@ -169,6 +172,7 @@ import type {
   SimView,
   UpgradeKind,
   UpgradeView,
+  WorkAnchorId,
 } from './simTypes.ts';
 import { createFreshSaveV2, STAGE_NAMES } from './simTypes.ts';
 
@@ -183,11 +187,15 @@ export interface BuyReceipt {
   reason?: string;
 }
 
-export interface CompleteReceipt {
-  ok: boolean;
-  sparksEarned?: number;
-  reason?: string;
-}
+/**
+ * Empfangsbestätigung eines echten Abschlusses (REQ-GJ-30): SSOT ist
+ * `simTypes.ts`; hier nur Weiterexport für bestehende Importpfade. Der
+ * Blitz-Pfad (completeCurrentBlitz) emittiert dieselbe FORM — dort ist
+ * baseEarned der Degressions-Ertrag und der Bonus strukturbedingt 0, sodass
+ * echte Arbeit und Blitz optisch auf Augenhoehe abrechnen, ohne eine einzige
+ * Wirtschaftszahl anzutasten.
+ */
+export type { CompleteReceipt };
 
 /** Generische Empfangsbestätigung der Iter-2-Aktionen (rein semantisch). */
 export interface ActionReceipt {
@@ -294,6 +302,13 @@ export class JamEngine {
   private lastDpr = 1;
   /** Wiederverwendeter Render-Sicht-Container (Null-Allokation je Frame). */
   private rs!: RenderState;
+  /**
+   * @req REQ-GJ-33 — W3-Zustellnaht (reine Passage, null Simulation-Logik):
+   * die UI-Schicht legt hier fertige Ankunfts-Sichten ab; syncRs spiegelt sie
+   * unverändert auf rs.arrival. Inhalt und Lebensdauer verantwortet allein
+   * der zustellende Hook (useArrivalWire).
+   */
+  private postedArrival: ArrivalView | null = null;
 
   constructor(opts: JamEngineOptions = {}) {
     this.nowFn = opts.now ?? (() => Date.now());
@@ -1144,7 +1159,9 @@ export class JamEngine {
   completeTask(id: string): CompleteReceipt {
     const st = this.st;
     const task = st.tasks.find((t) => t.id === id);
-    if (!task || task.doneAt !== undefined) return { ok: false, reason: 'unbekannt oder bereits abgeschlossen' };
+    if (!task || task.doneAt !== undefined) {
+      return { ok: false, baseEarned: 0, milestoneBonus: 0, totalEarned: 0, reason: 'unbekannt oder bereits abgeschlossen' };
+    }
     task.doneAt = st.nowMs;
     st.tasksDoneCount++;
 
@@ -1154,8 +1171,12 @@ export class JamEngine {
         : 0;
     st.lastCompletionMs = st.nowMs;
 
-    const earned =
-      SPARKS_PER_TASK + (st.tasksDoneCount % SPARK_MILESTONE_EVERY === 0 ? SPARK_MILESTONE_BONUS : 0);
+    // @req REQ-GJ-30 — Berechnung UNVERÄNDERT: Basis + Bonus am 5er-Rhythmus;
+    // der Receipt trennt beide Anteile, gebucht wird der Gesamtbetrag.
+    const baseEarned = SPARKS_PER_TASK;
+    const milestoneBonus =
+      st.tasksDoneCount % SPARK_MILESTONE_EVERY === 0 ? SPARK_MILESTONE_BONUS : 0;
+    const earned = baseEarned + milestoneBonus;
     st.sparks += earned;
     st.parts += earned; // Bauteile-Spiegel
     st.lifetimeParts += earned;
@@ -1190,7 +1211,8 @@ export class JamEngine {
           starY: pt.y,
           starIndex: st.stars.length - 1,
           comboStep: st.comboStep,
-          sparksEarned: earned,
+          totalEarned: earned,
+          milestoneBonus,
           starLabel: task.label,
         }),
         st.nowMs,
@@ -1214,7 +1236,7 @@ export class JamEngine {
     this.markEcho();
     this.flushSave();
     this.notify(true);
-    return { ok: true, sparksEarned: earned };
+    return { ok: true, totalEarned: earned, baseEarned, milestoneBonus }; // @req REQ-GJ-30
   }
 
   // ----------------------------------------------------------- Upgrades ------
@@ -1488,10 +1510,12 @@ export class JamEngine {
     });
   }
 
-  completeCurrentBlitz(): ActionReceipt {
+  completeCurrentBlitz(): CompleteReceipt {
     const st = this.st;
     const order = st.currentOrder;
-    if (!order) return { ok: false, reason: 'kein Angebot' };
+    if (!order) {
+      return { ok: false, baseEarned: 0, milestoneBonus: 0, totalEarned: 0, reason: 'kein Angebot' };
+    }
     const ev = completeBlitzOrder({
       order,
       bucket: st.bucket,
@@ -1500,7 +1524,7 @@ export class JamEngine {
     });
     if (!ev) {
       this.rotateBlitzOffer(); // Verstreichen bleibt folgenlos (NREF) — nur frisches Angebot
-      return { ok: false, reason: 'Fenster verstrichen — ohne Makel' };
+      return { ok: false, baseEarned: 0, milestoneBonus: 0, totalEarned: 0, reason: 'Fenster verstrichen — ohne Makel' };
     }
     st.parts += ev.amount;
     st.lifetimeParts += ev.amount;
@@ -1509,7 +1533,8 @@ export class JamEngine {
     this.markEcho();
     this.markDirty();
     this.notify(true);
-    return { ok: true, amount: ev.amount };
+    // @req REQ-GJ-30 — Blitz rechnet in derselben FORM ab: Bonus strukturbedingt 0.
+    return { ok: true, baseEarned: ev.amount, milestoneBonus: 0, totalEarned: ev.amount };
   }
 
   collectDebrisChunk(chunkId: string): ActionReceipt {
@@ -1683,6 +1708,10 @@ export class JamEngine {
     this.markEcho();
     this.markDirty();
     this.notify(true);
+    // Kritischer Augenblick: der Start ist sofort auf Platte, bevor irgendein
+    // spaeterer Leser (Autosave-Fenster, QA-Ernte, Tab-Verlust) einen Vor-
+    // Start-Stand sehen kann. // @req REQ-GJ-25
+    this.flushSave();
     return { ok: true, cost };
   }
 
@@ -1823,6 +1852,23 @@ export class JamEngine {
     this.pushEvent({ kind: 'lightDayToggled', active, adjustedScopes: [...scopes], atMs: st.nowMs });
     this.markDirty();
     this.notify(true);
+  }
+
+  /**
+   * Weist einem Crew-Mitglied seinen Arbeitsplatz-Anker zu (REQ-GJ-31):
+   * Registry-validiert, mitgliedgebunden, IDEMPOTENT — erneutes Setzen desselben
+   * Ankers ist ein stiller Erfolg ohne Seiteneffekt. Kein Sanktionspfad.
+   */
+  assignWorkAnchor(memberId: number, anchorId: WorkAnchorId): boolean {
+    const st = this.st;
+    if (!isKnownWorkAnchor(anchorId)) return false;
+    const member = st.crew.members.find((m) => m.id === memberId);
+    if (!member) return false;
+    if (member.workAnchorId === anchorId) return true;
+    member.workAnchorId = anchorId;
+    this.markDirty();
+    this.notify(true);
+    return true;
   }
 
   // ------------------------------------------------------------ Persistenz ---
@@ -1999,6 +2045,17 @@ export class JamEngine {
     };
   }
 
+  /**
+   * @req REQ-GJ-33 — Zustellkanal der Ankunfts-Feier (W3): Nimmt die fertige
+   * Sicht entgegen und latched genau einen Repaint (damit auch `calm` den
+   * statischen Rahmen sieht). `null` raeumt auf und gibt den Repaint ebenso
+   * frei. Keine Bewertung, kein Timing, kein Zustandsautomat — Passage.
+   */
+  postArrival(view: ArrivalView | null): void {
+    this.postedArrival = view;
+    this.markDirty();
+  }
+
   private notifyMaybe(): void {
     const now = performance.now();
     if (now - this.lastNotifyAt >= 250) this.notify(false);
@@ -2068,6 +2125,8 @@ export class JamEngine {
       tasksDoneCount: st.tasksDoneCount,
       selectedChunkId: st.selectedChunkId,
       collectFx: st.collectSig,
+      crew: st.crew.members, // @req REQ-GJ-31 — lebende Referenz, Layer lesen nur
+      arrival: this.postedArrival, // @req REQ-GJ-33 — W3-Naht (syncRs richtet sogleich)
     };
     this.syncRs();
   }
@@ -2112,6 +2171,8 @@ export class JamEngine {
     rs.tasksDoneCount = st.tasksDoneCount;
     rs.selectedChunkId = st.selectedChunkId;
     rs.collectFx = st.collectSig;
+    rs.crew = st.crew.members; // @req REQ-GJ-31
+    rs.arrival = this.postedArrival; // @req REQ-GJ-33 — W3-Naht: UI-zugestellte Sicht, Engine bleibt passiv
   }
 
   /**

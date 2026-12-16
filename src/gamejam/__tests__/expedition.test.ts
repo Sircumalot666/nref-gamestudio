@@ -2,8 +2,13 @@
 // Benachrichtigungspfad; Fund wartet unbegrenzt; Same reproduziert den Flug.
 
 import { describe, expect, it } from 'vitest';
-import { expedition } from '../config/jamParameters.ts';
+import { expedition, yieldHierarchy } from '../config/jamParameters.ts';
 import { JamEngine } from '../engine/JamEngine.ts';
+import { mulberry32 } from '../engine/rng.ts';
+import {
+  backfillRelicIdentity,
+  mintRelicIdentity,
+} from '../engine/systems/expedition.ts';
 import { loadInto, makeV2Save, MemStorage, T0 } from './fixtures.ts';
 
 function makeEngine(memory: MemStorage): JamEngine {
@@ -118,5 +123,105 @@ describe('expedition (REQ-GJ-25)', () => {
     expect(a.eng.rngRecentDraws).toEqual(b.eng.rngRecentDraws);
     a.eng.destroy();
     b.eng.destroy();
+  });
+
+  it('Identity-Twin: gleicher Seed muenzt identische Relikt-Tripel (REQ-GJ-32)', () => {
+    // Unit-Ebene: derselbe Seed + gleiche Ziehungsposition => identisches Triple.
+    const a = mintRelicIdentity(7, 2, mulberry32(4242));
+    const b = mintRelicIdentity(7, 2, mulberry32(4242));
+    expect(a).toEqual(b);
+    expect(a.name.length).toBeGreaterThan(0);
+    expect(a.originLine.startsWith('aus ') || a.originLine.startsWith('von ')).toBe(true);
+    expect(a.glowTier).toBe(2);
+
+    // Integrations-Ebene: zwei Engines mit gleichem Seed treffen dieselbe Wahl.
+    const boot = (): { eng: JamEngine; memory: MemStorage } => {
+      const memory = new MemStorage();
+      loadInto(memory, makeV2Save((s) => {
+        s.parts = 200;
+        s.iter2.rng.seed = 2024;
+      }));
+      const eng = new JamEngine({ storage: memory, now: () => T0 });
+      eng.drainEvents();
+      return { eng, memory };
+    };
+    const x = boot();
+    const y = boot();
+    x.eng.launchExpedition();
+    y.eng.launchExpedition();
+    const fx = x.eng.getSnapshot().expedition.active;
+    const fy = y.eng.getSnapshot().expedition.active;
+    expect(fx?.relic ?? null).toEqual(fy?.relic ?? null);
+    x.eng.destroy();
+    y.eng.destroy();
+  });
+
+  it('Legacy-Backfill ist deterministisch und rangtreu (REQ-GJ-32)', () => {
+    const first = backfillRelicIdentity('gal-3', 2);
+    const second = backfillRelicIdentity('gal-3', 2);
+    expect(first).toEqual(second);
+    expect(first?.glowTier).toBe(2);
+    expect(backfillRelicIdentity('egal-welche-id', null)).toBeNull();
+    // Andere Quelle darf anders wuerfeln, bleibt aber selbst-stabil.
+    const third = backfillRelicIdentity('gal-9', 1);
+    expect(third).toEqual(backfillRelicIdentity('gal-9', 1));
+    expect(third?.glowTier).toBe(1);
+  });
+
+  it('Oekonomie-Felder sind eingefroren (0.35 / [8,20,60] / 0.25)', () => {
+    expect(expedition.relicChanceBase).toBe(0.35);
+    expect(expedition.relicValues).toEqual([8, 20, 60]);
+    expect(yieldHierarchy.idlePlusExpeditionMaxOfFocus).toBe(0.25);
+    expect(yieldHierarchy.windowMs).toBe(90000);
+  });
+
+  // @req REQ-GJ-25 — Regressionsanker fuer den QA-Befund (3x reproduziert):
+  // Direkt nach dem Start muss der aktive Flug SOFORT auf Platte liegen
+  // (kein Debounce-Fenster, in dem ein Leser einen Vor-Start-Stand erntet),
+  // den Flush+Reload als AKTIVER Flug ueberleben und spaeter reguliaer als
+  // Galerie-Eintrag ankommen.
+  it('aktiver Flug ueberlebt Sofort-Flush und Reload als aktiv — kommt als Galerie-Eintrag heim', () => {
+    const memory = new MemStorage();
+    loadInto(memory, makeV2Save((s) => {
+      s.parts = 200;
+      s.iter2.rng.seed = 424242;
+    }));
+    const eng = new JamEngine({ storage: memory, now: () => T0 });
+    eng.drainEvents();
+
+    const rc = eng.launchExpedition();
+    expect(rc.ok).toBe(true);
+    const flown = eng.getSnapshot().expedition.active;
+    expect(flown).not.toBeNull();
+
+    // QA-Nachbau: Plattenablesung SOFORT nach dem Start-Klick, ohne Flush-Hilfe.
+    const rawJustAfter = memory.dump();
+    expect(rawJustAfter).not.toBe('');
+    const persisted = JSON.parse(rawJustAfter) as { iter2?: { expeditions?: { active?: unknown } } };
+    expect(persisted.iter2?.expeditions?.active ?? null).not.toBeNull();
+
+    eng.flushSave();
+    eng.destroy();
+
+    // Reload: derselbe Flug ist weiterhin UNTERWEGS, identitaetsgleich.
+    const eng2 = new JamEngine({ storage: memory, now: () => T0 });
+    eng2.drainEvents();
+    const revived = eng2.getSnapshot().expedition.active;
+    expect(revived).not.toBeNull();
+    expect(revived?.id).toBe(flown?.id);
+    expect(revived?.chanceAtLaunch).toBe(flown?.chanceAtLaunch);
+    expect(revived?.outcome).toBe(flown?.outcome);
+    expect(revived?.plannedReturnMs).toBe(flown?.plannedReturnMs);
+
+    // Rueckkehr: regelgerechte Landung in die Galerie, gleichrangig verzeichnet.
+    const waitMs = (revived?.plannedReturnMs ?? T0) - T0 + 5000;
+    eng2.advance(waitMs);
+    const gallery = eng2.getSnapshot().expedition.gallery;
+    expect(gallery).toHaveLength(1);
+    expect(gallery[0]?.flightId).toBe(flown?.id);
+    expect(gallery[0]?.outcome).toBe(flown?.outcome);
+    expect(gallery[0]?.claimed).toBe(false);
+    expect(eng2.getSnapshot().expedition.active).toBeNull();
+    eng2.destroy();
   });
 });

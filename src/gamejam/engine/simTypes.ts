@@ -250,6 +250,19 @@ export interface JamSnapshot {
 
 export const STAGE_NAMES = ['Glimmen', 'Flackern', 'Flamme', 'Fernecho'] as const;
 
+/**
+ * Empfangsbestätigung eines echten Abschlusses (REQ-GJ-30): Basis und
+ * Meilenstein-Bonus getrennt ausgewiesen, `totalEarned` = gebuchter
+ * Gesamtbetrag. Misserfolg bucht nullen und begründet ohne Vorwurf.
+ */
+export interface CompleteReceipt {
+  ok: boolean;
+  baseEarned: number;
+  milestoneBonus: number;
+  totalEarned: number;
+  reason?: string;
+}
+
 // --- Render-Vertrag (strukturelle Sicht auf den Simulationszustand) --------
 
 import type { ParticlePool } from './render/layers/ParticlePool.ts';
@@ -296,6 +309,23 @@ export interface RenderState {
   tasksDoneCount: number;
   selectedChunkId: string | null;
   collectFx: CollectFxSignal | null;
+  // --- Iteration 3 „SEELE AN BOORD“ — semantische Ergaenzungen (Konsumseite) ---
+  /** Crew mit Name/Phase/stabilem Arbeitsplatz-Anker (Quelle: crewLife). @req REQ-GJ-31 */
+  crew: CrewMember[];
+  /**
+   * @req REQ-GJ-33 — Andock-Zeremonie-Sicht. OPTIONALE Konsumschnitte: Die
+   * Engine fuellt dies ab W1d (arrivalNotices-Kit); bis dahin bleibt das Feld
+   * ungesetzt und die Feier-Schicht kostet null. Rein beschreibend.
+   */
+  arrival?: ArrivalView | null;
+}
+
+/** Ankunfts-Sicht (REQ-GJ-33): Datensatz + fertiger Satz, null Darstellung. */
+export interface ArrivalView {
+  recordId: string;
+  moduleId: string;
+  greeting: string;
+  atMs: number;
 }
 
 // --- Iteration 2 „AUSSENPOSTEN“ — semantische Grundobjekte (Paket A, Teil 1/3) -
@@ -404,6 +434,13 @@ export interface StationModule {
  */
 export type CrewPhase = 'emerge' | 'outbound' | 'working' | 'return' | 'linger';
 
+/**
+ * Arbeitsplatz-Anker (REQ-GJ-31): stabile Kennung aus der Registry
+ * `workAnchors` (jamParameters) oder 'core'. Rein atmosphaerisch — die Engine
+ * kennt nur die Id, Positionen leitet die Darstellungsschicht selbst ab.
+ */
+export type WorkAnchorId = string;
+
 export interface CrewMember {
   id: number;
   name: string;
@@ -411,6 +448,8 @@ export interface CrewMember {
   phaseSince: number;
   phaseUntil: number;
   lastWanderAtMs: number; // Anker der Wander-Cadence
+  // @req REQ-GJ-31 — einmal zugewiesen, fuer immer stabil; kein Beduerfnisfeld.
+  workAnchorId: WorkAnchorId;
 }
 
 export interface QuestStepNamedEvent {
@@ -498,6 +537,21 @@ export interface ExpeditionFlight {
   chanceAtLaunch: number; // UNVERÄNDERLICH bis Rückkehr (Auflage 8)
   outcome: ExpeditionOutcome; // einmal gewürfelt, nie neu gewürfelt
   relicRank: RelicRank | null; // nur bei 'find' belegt
+  // @req REQ-GJ-32 — Identität GENAU EINMAL bei Fangzeit gemünzt, dann eingefroren.
+  // Optional: Legacy-Flüge ohne Feld werden beim Laden deterministisch nachgefüllt.
+  relic?: RelicIdentity | null; // null bei Leerlauf
+}
+
+/**
+ * Benannte Relikt-Identität (REQ-GJ-32): Name + Herkunftszeile aus kuratierten
+ * Pools, Glüh-Wesen 1–3 rein kosmetisch. Kein Wert, kein Rangvergleich, keine
+ * Sammelliste — Neugier ohne Sammelzwang (Auflage 4).
+ */
+export interface RelicIdentity {
+  id: string;
+  name: string;
+  originLine: string;
+  glowTier: 1 | 2 | 3;
 }
 
 /** Dauerhafter Galerie-Eintrag — Fund UND Leerlauf gleichrangig sichtbar. */
@@ -512,6 +566,9 @@ export interface GalleryEntry {
   rewardParts: number; // 0 bei Leerlauf
   claimed: boolean;
   claimedAtMs: number | null;
+  // @req REQ-GJ-32 — beim Freeze unveränderlich; Legacy-Einträge werden
+  // deterministisch (hash-basiert, kein Reroll) nachgefüllt.
+  relic?: RelicIdentity | null;
 }
 
 export interface ExpeditionState {

@@ -48,6 +48,12 @@ export function PanelStyles() {
       @keyframes gwTwinkleDot { 0% { opacity: 0; transform: scale(0.4) rotate(0deg); } 45% { opacity: 1; transform: scale(1) rotate(90deg); } 100% { opacity: 0; transform: scale(0.4) rotate(180deg); } }
       .gw-dot { position: absolute; width: 6px; height: 6px; border-radius: 2px; background: #F59E0B; opacity: 0; }
       .gw-vivid .gw-dot { animation: gwTwinkleDot 0.7s ease-out forwards; }
+      @keyframes gwBuildEdge {
+        0% { box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.8), 0 0 20px rgba(245, 158, 11, 0.28); }
+        100% { box-shadow: 0 0 0 1px rgba(245, 158, 11, 0), 0 0 0 rgba(245, 158, 11, 0); }
+      }
+      .gw-build-edge { animation: gwBuildEdge 1s ease-out both; border-radius: 1rem; }
+      .gw-build-static { box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.55); border-radius: 1rem; }
       @keyframes gwBreath { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
       .gw-breath { animation: gwBreath 2.6s ease-in-out infinite; }
       .gw-calm .gw-breath { animation: none; opacity: 0.9; }
@@ -199,20 +205,29 @@ export function oddsPhrase(p: number): { main: string; exact: string } {
   return { main, exact: `${pct} %` };
 }
 
-/** Kleiner, sensorgestufter Erfolgsimpuls: +N steigt auf, vivid funkelt. */
+/**
+ * Kleiner, sensorgestufter Erfolgsimpuls: +N steigt auf, vivid funkelt.
+ * EINE Komponente fuer ALLE Abschluss-Pfade (Blitz-Knopf UND echtes
+ * Abhaken, REQ-GJ-30): identische Klasse, Groesse und Amplitude — die
+ * Optik-Paritaet ist strukturell, nicht stilistisch. Der optionale
+ * Nachsatz traegt den Meilenstein-Zuschlag als eigenen Hinweis.
+ */
 export function RewardPing({
   amount,
   vivid,
   label = 'Bauteile',
+  note,
 }: {
   amount: number;
   vivid: boolean;
   label?: string;
+  note?: string;
 }) {
   return (
     <span className="relative inline-block" aria-hidden>
       <span className="gw-rise-note inline-block rounded-full bg-[#F59E0B]/15 px-2 py-0.5 text-xs font-semibold text-[#F59E0B]">
         +{fmtNum(Math.floor(amount))} {label}
+        {note ? <span className="font-normal"> · {note}</span> : null}
       </span>
       {vivid && (
         <>

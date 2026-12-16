@@ -217,4 +217,78 @@ describe('JamEngine — Integration', () => {
     expect(typeof snap.parts).toBe('number');
     eng.destroy();
   });
+
+  it('REQ-GJ-30: Receipt-Splits ueber 12 Abschluesse — Bonus am 5er-Rhythmus', () => {
+    const eng = makeEngine(clock, storage);
+    let bonusSum = 0;
+    let baseSum = 0;
+    for (let i = 1; i <= 12; i++) {
+      const id = eng.addTask(`Split ${i}`) as string;
+      const rc = eng.completeTask(id);
+      expect(rc.ok).toBe(true);
+      expect(rc.totalEarned).toBe(rc.baseEarned + rc.milestoneBonus);
+      baseSum += rc.baseEarned;
+      bonusSum += rc.milestoneBonus;
+      if (i % 5 === 0) {
+        expect(rc.milestoneBonus).toBe(2);
+        expect(rc.totalEarned).toBe(3);
+      } else {
+        expect(rc.milestoneBonus).toBe(0);
+        expect(rc.totalEarned).toBe(1);
+      }
+    }
+    expect(baseSum).toBe(12);
+    expect(bonusSum).toBe(4); // Meilensteine bei 5 und 10
+    expect(eng.getSnapshot().sparks).toBe(16);
+    eng.destroy();
+  });
+
+  it('REQ-GJ-30: Blitz rechnet in derselben Receipt-FORM ab (Paritaet)', () => {
+    const eng = makeEngine(clock, storage);
+    const blitzRc = eng.completeCurrentBlitz();
+    expect(blitzRc.ok).toBe(true);
+    expect(blitzRc.milestoneBonus).toBe(0);
+    expect(blitzRc.totalEarned).toBe(blitzRc.baseEarned);
+    expect(blitzRc.totalEarned).toBeGreaterThan(0);
+
+    const id = eng.addTask('Form-Vergleich') as string;
+    const taskRc = eng.completeTask(id);
+    expect(Object.keys(taskRc).sort()).toEqual(Object.keys(blitzRc).sort());
+
+    // Verstrichenes Fenster: folgenlos (NREF), trotzdem wohlgeformte FORM.
+    eng.advance(10 * 60 * 1000);
+    const stale = eng.completeCurrentBlitz();
+    expect(stale.ok).toBe(false);
+    expect(stale.totalEarned).toBe(0);
+    expect(stale.reason).toBeTruthy();
+    eng.destroy();
+  });
+
+  it('REQ-GJ-31: assignWorkAnchor persistiert ueber Reload', () => {
+    const eng1 = makeEngine(clock, storage);
+    const memberId = eng1.getSnapshot().crew[0]?.id;
+    expect(typeof memberId).toBe('number');
+    expect(eng1.assignWorkAnchor(memberId as number, 'labor-bank')).toBe(true);
+    eng1.flushSave();
+    eng1.destroy();
+
+    const eng2 = makeEngine(clock, storage);
+    const kept = eng2.getSnapshot().crew.find((m) => m.id === memberId);
+    expect(kept?.workAnchorId).toBe('labor-bank');
+    // Idempotenz: erneutes Setzen desselben Ankers bleibt stiller Erfolg.
+    expect(eng2.assignWorkAnchor(memberId as number, 'labor-bank')).toBe(true);
+    expect(kept?.workAnchorId).toBe('labor-bank');
+    eng2.destroy();
+  });
+
+  it('REQ-GJ-31: assignWorkAnchor weist Unbekanntes ab (Anker wie Mitglied)', () => {
+    const eng = makeEngine(clock, storage);
+    const memberId = eng.getSnapshot().crew[0]?.id as number;
+    const before = eng.getSnapshot().crew[0]?.workAnchorId;
+
+    expect(eng.assignWorkAnchor(memberId, 'mars-kantine')).toBe(false);
+    expect(eng.assignWorkAnchor(-1, 'labor-bank')).toBe(false);
+    expect(eng.getSnapshot().crew[0]?.workAnchorId).toBe(before);
+    eng.destroy();
+  });
 });

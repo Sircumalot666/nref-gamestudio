@@ -6,20 +6,58 @@
 // über den seedbaren RNG (rng.ts); das Engine-Journal zählt jeden Zug.
 // // @req REQ-GJ-25
 
-import { expedition } from '../../config/jamParameters.ts';
+import { expedition, relicIdentity } from '../../config/jamParameters.ts';
 import type {
   ExpeditionFlight,
   ExpeditionOutcome,
   ExpeditionState,
   GalleryEntry,
+  RelicIdentity,
   RelicRank,
 } from '../simTypes.ts';
-import type { Rng } from '../rng.ts';
+import { hashInt, hashString, type Rng } from '../rng.ts';
 
 export type { ExpeditionState };
 
 export function createExpeditionState(): ExpeditionState {
   return { seq: 0, active: null, gallery: [] };
+}
+
+function clampPick<T>(list: readonly T[], fraction: number): T {
+  const clamped = Math.min(1, Math.max(0, fraction));
+  const idx = Math.min(list.length - 1, Math.floor(clamped * list.length));
+  return list[idx] as T;
+}
+
+/**
+ * Muenzt die Relikt-Identitaet GENAU EINMAL bei der Fangzeit (Startwurf) —
+ * Name/Ort ziehen ueber den SEEDBARREN RNG (journalisiert), das Glueh-Wesen
+ * ist rein kosmetisch und lehnt sich an den Rang an (keine Extra-Ziehung,
+ * Chancen/Werte bleiben unberuehrt). // @req REQ-GJ-32
+ */
+export function mintRelicIdentity(seq: number, rank: RelicRank, rng: Rng): RelicIdentity {
+  return {
+    id: `rel-${seq}`,
+    name: clampPick(relicIdentity.names, rng()),
+    originLine: clampPick(relicIdentity.origins, rng()),
+    glowTier: rank,
+  };
+}
+
+/**
+ * LEGACY-Nachfuellung: identische Frage, aber OHNE RNG-Zug — deterministisch
+ * hash-basiert aus der Quelldatei (Galery-/Flug-Id). Niemals Reroll: gleiche
+ * Id liefern fuer immer dieselbe Identitaet. // @req REQ-GJ-32
+ */
+export function backfillRelicIdentity(sourceId: string, rank: RelicRank | null): RelicIdentity | null {
+  if (rank === null) return null;
+  const h = hashString(sourceId);
+  return {
+    id: `rel-h${(h >>> 0).toString(36)}`,
+    name: clampPick(relicIdentity.names, hashInt(h, 11)),
+    originLine: clampPick(relicIdentity.origins, hashInt(h, 29)),
+    glowTier: rank,
+  };
 }
 
 /** Gewürfelte Flugdauer in GANZEN Minuten, einschließlich beider Bereichsenden. */
@@ -81,6 +119,8 @@ export function beginExpedition(
     chanceAtLaunch: expedition.relicChanceBase,
     outcome,
     relicRank: outcome === 'find' ? rank : null,
+    // @req REQ-GJ-32 — Identitaet FAHRPT bei der Fangzeit; Leerlauf bleibt namenlos.
+    relic: outcome === 'find' ? mintRelicIdentity(state.seq, rank, args.rng) : null,
   };
   state.active = flight;
   return flight;
@@ -106,6 +146,8 @@ export function finishDueFlight(state: ExpeditionState, nowMs: number): GalleryE
     rewardParts: flight.outcome === 'find' ? relicValueFor(flight.relicRank ?? 1) : 0,
     claimed: false,
     claimedAtMs: null,
+    // @req REQ-GJ-32 — Identitaet friert mit dem Eintrag ein (kopiert, nie neu gewürfelt).
+    relic: flight.relic ?? null,
   };
   state.active = null;
   state.gallery.push(entry);

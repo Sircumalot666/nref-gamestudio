@@ -9,7 +9,7 @@ import type { SenseGate } from '../../engine/render/senseGate.ts';
 import { Btn, HeadRow, PanelCard, RewardPing } from './shell.tsx';
 import { cn } from '../cn.ts';
 
-const CURVE_SUFFIX = 'bleibt 1';
+const FLOOR_LABEL = 'bleibt 1';
 
 function mmss(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
@@ -72,6 +72,15 @@ export function OrdersPanel({
 }) {
   const [flash, setFlash] = useState<{ amount: number; key: number } | null>(null);
   const [miss, setMiss] = useState<number | null>(null);
+  // Kurvenposition DES Angebots: Die Engine rotiert das Angebot nach jedem
+  // Commit UND nach jedem Verstrechen — ein lokaler Zaehler je order.id bildet
+  // die geteilte Degressionsquelle exakt ab (REQ-GJ-21).
+  const [stepIdx, setStepIdx] = useState(0);
+
+  // Neues Angebot, neue Kurve: Der Zaehler beginnt bei jeder Rotation bei null.
+  useEffect(() => {
+    setStepIdx(0);
+  }, [order?.id]);
 
   // Restlaufzeit lokal ableiten (Wallclock, Engine-Timestamps sind echt).
   const [nowTs, setNowTs] = useState(Date.now());
@@ -99,8 +108,12 @@ export function OrdersPanel({
 
   const act = () => {
     const res = onAct();
-    if (res.ok && (res.amount ?? 0) > 0) setFlash({ amount: res.amount ?? 0, key: Date.now() });
-    else setMiss(Date.now());
+    if (res.ok && (res.amount ?? 0) > 0) {
+      setFlash({ amount: res.amount ?? 0, key: Date.now() });
+      setStepIdx((idx) => Math.min(order?.yields.length ?? 0, idx + 1));
+    } else {
+      setMiss(Date.now());
+    }
   };
 
   return (
@@ -111,14 +124,49 @@ export function OrdersPanel({
       />
       <div className="flex items-center gap-3">
         <CountRing frac={frac} gate={gate} label={`Noch ${mmss(remainMs / 1000)} Sekunden`} />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-semibold leading-snug text-[#F1F5F9]" title={order.label}>
-            {order.label}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-base font-semibold leading-snug text-[#F1F5F9]" title={order.label}>
+              {order.label}
+            </div>
+            {/* @req Auflage 2 (Iter. 3) — Degression als Schutz gerahmt: lesbarer
+                Satz statt Pfeilkette, Boden dauerhaft sichtbar ueber Null. */}
+            <div
+              className="mt-0.5"
+              title="Wiederholst du die Tat, sinkt der Ertrag sanft — unten bleibt er, nie auf null."
+            >
+              <div className="text-xs leading-snug text-[#94A3B8]">
+                Erste Taten lohnen sich am meisten — und hören nie ganz auf ({FLOOR_LABEL}).
+              </div>
+              <div
+                className="mt-1 flex items-center gap-1"
+                role="img"
+                aria-label={`Ertragskurve: ${order.yields.join(', ')} — ${FLOOR_LABEL}`}
+              >
+                {order.yields.map((val, i) => {
+                  const spent = i < stepIdx;
+                  const current = i === stepIdx;
+                  return (
+                    <span
+                      key={i}
+                      className={cn(
+                        'flex h-5 min-w-6 items-center justify-center rounded-md border px-1 text-[10px] tabular-nums gw-ease',
+                        current
+                          ? 'border-[#38BDF8]/70 bg-[#38BDF8]/15 text-[#F1F5F9]'
+                          : spent
+                            ? 'border-white/10 bg-white/[0.03] text-[#94A3B8]/50'
+                            : 'border-white/15 bg-white/5 text-[#CBD5E1]',
+                      )}
+                    >
+                      {val}
+                    </span>
+                  );
+                })}
+                <span className="flex h-5 items-center rounded-md border border-[#A78BFA]/40 bg-[#A78BFA]/10 px-1.5 text-[10px] text-[#A78BFA]">
+                  {FLOOR_LABEL}
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="mt-0.5 text-xs text-[#94A3B8]" title="Wiederholst du die Tat, sinkt der Ertrag sanft — unten bleibt er, nie auf null.">
-            Ertrag: {order.yields.join(' → ')} → {CURVE_SUFFIX}
-          </div>
-        </div>
       </div>
       <div className="mt-3 flex items-center gap-2">
         <Btn variant="primary" onClick={act} disabled={closed} className="flex-1">

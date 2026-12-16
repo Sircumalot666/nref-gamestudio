@@ -1,12 +1,23 @@
 // Kompakte Aufgaben-Chips: Auswahl, Fokus-Toggle, Abhaken (Einsammeln),
 // Loeschen nur vor Abschluss. Paket-C-Naht: Canvas-Auswahl hebt den Chip
 // sanft hervor (scrollIntoView), Chip-Hover beleuchtet das Orbitalstueck.
-// // @req NJ-NODEGRA · REQ-GJ-20
+// Der Abschluss-Ping (REQ-GJ-30) nutzt dieselbe RewardPing-Instanz wie der
+// Blitz — Optik-Paritaet zwischen echtem Abhaken und Sprint.
+// // @req NJ-NODEGRA · REQ-GJ-20 · REQ-GJ-30
 
 import { Check, Pause, Play, X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { JamTask } from '../engine/simTypes.ts';
+import { RewardPing } from './panels/shell.tsx';
 import { cn } from './cn.ts';
+
+/** Abschluss-Ping fuer den Chip-Streifen (Gesamtlohn inkl. Meilenstein). */
+export interface ChipPing {
+  totalEarned: number;
+  milestoneBonus: number;
+  key: number;
+  vivid: boolean;
+}
 
 function IconBtn({
   onClick,
@@ -36,6 +47,7 @@ export function TaskChips({
   focusId,
   highlightId,
   smooth,
+  completionPing,
   onSelect,
   onToggleFocus,
   onComplete,
@@ -47,6 +59,7 @@ export function TaskChips({
   focusId: string | null;
   highlightId: string | null;
   smooth: boolean;
+  completionPing: ChipPing | null;
   onSelect: (id: string) => void;
   onToggleFocus: (id: string) => void;
   onComplete: (id: string) => void;
@@ -55,7 +68,7 @@ export function TaskChips({
 }) {
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
-  // Canvas-Tap → zugehoeriger Chip rueckt sanft in den Blick (calm: sprungfrei).
+  // Canvas-Tap: zugehoeriger Chip rueckt sanft in den Blick (calm: sprungfrei).
   useEffect(() => {
     if (!highlightId) return;
     const el = rowRefs.current.get(highlightId);
@@ -67,7 +80,7 @@ export function TaskChips({
     }
   }, [highlightId, smooth]);
 
-  if (open.length === 0 && recent.length === 0) return null;
+  if (open.length === 0 && recent.length === 0 && !completionPing) return null;
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-[4.75rem] flex justify-center px-4">
       <div className="pointer-events-auto flex max-w-[min(92vw,760px)] gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -127,6 +140,22 @@ export function TaskChips({
           </div>
         ))}
       </div>
+      {/*
+        Abschluss-Ping (REQ-GJ-30): schwebt zentriert ueber dem Streifen,
+        weil der abgehakte Chip zugleich in die Recent-Zone wandert. Bewusst
+        DIESELBE RewardPing-Komponente wie im Blitz-Panel — gleiche Klasse,
+        gleiche Groesse, gleiche Amplitude (Optik-Paritaet per Bauweise).
+      */}
+      {completionPing && (
+        <div className="absolute -top-9 left-1/2 -translate-x-1/2">
+          <RewardPing
+            key={completionPing.key}
+            amount={completionPing.totalEarned}
+            vivid={completionPing.vivid}
+            note={completionPing.milestoneBonus > 0 ? `Meilenstein +${completionPing.milestoneBonus}` : undefined}
+          />
+        </div>
+      )}
     </div>
   );
 }

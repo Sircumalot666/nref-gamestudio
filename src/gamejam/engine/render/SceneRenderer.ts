@@ -14,6 +14,7 @@ import { DisplayCaseLayer } from './layers/DisplayCaseLayer.ts';
 import { ForgeGlowLayer } from './layers/ForgeGlowLayer.ts';
 import { TransportLayer } from './layers/TransportLayer.ts';
 import { AnchorUiLayer } from './layers/AnchorUiLayer.ts';
+import { NameplateLayer } from './layers/NameplateLayer.ts';
 
 export class SceneRenderer {
   private station = new StationLayer();
@@ -25,6 +26,7 @@ export class SceneRenderer {
   private forgeGlow = new ForgeGlowLayer();
   private transport = new TransportLayer();
   private anchors = new AnchorUiLayer();
+  private nameplates = new NameplateLayer();
   private view: SimView = { scale: 1, ox: 0, oy: 0, w: VIEW_W, h: VIEW_H };
   private dpr = 1;
 
@@ -75,6 +77,7 @@ export class SceneRenderer {
       textSecondary: GW_COLORS.textSecondary,
     });
     this.anchors.draw(ctx, rs);
+    this.nameplates.draw(ctx, rs); // @req REQ-GJ-31 — Schilder ueber der Szene
 
     ctx.restore();
 

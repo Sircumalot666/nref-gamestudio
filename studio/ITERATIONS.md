@@ -678,3 +678,117 @@ Screenshots: iter2-start.png / iter2-active.png / iter2-forge.png — je in calm
 - NREF-Verbote: keine Bestrafung, kein Verfall (Schrott/Pflanzen/Gutscheine/Expeditionsbeuten rosten nie), keine Streaks, kein Leaderboard, kein Prestige-Reset, keine intransparenten Quoten; degressive Erträge stets mit positivem Boden; Fristen rein violett-informativ; keine kommerziellen Drittanbieter in der Belohnungsschleife.
 - Body-Doubling bleibt reservierter, anonymer Zähler — Freigabe erst nach Advocate-Review.
 - Diese Sektion ist append-only; Nachträume erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+---
+
+## Iteration 3 — SEELE AN BOORD (Bauauftrag)
+
+- **Autor:** `@spec-architect` (Zyklusschritt 3, Bauauftrag)
+- **Datum:** 2026-12-15 · **Branch:** `exp/agent-gamejam`
+- **Quellen:** `studio/RESCUE_REPORT.md` (Live-Playtest `@projekt-retter` + Gutachten `@adhs-advocate`: „FREIGEBEN MIT AUFLAGEN"), `studio/DEBATE.md` Runde-3-Konsens (Ziffern 1–7 — Tabu), `specs/nref-constitution.md`, `DESIGN_SYSTEM.md`, `AGENTS.md`
+- **STATUS: FREIGEBEN FÜR UMSETZUNG** (Schritt 4: `@engine-dev` → `@ui-artist`)
+- **Codename:** SEELE AN BOORD — Warmth 4,8/10 → sichtbarer Lohn, sichtbare Crew, Funde mit Namen, Ankunft als Moment
+- **Umsetzungsreihenfolge:** W1 → W2/W3 parallel, sobald die W1-Datenverträge stehen.
+
+**Ziel (2 Sätze):** Der wichtigste Moment des Spiels — das Abhaken einer echten Aufgabe — zahlt seinen kompletten Lohn ab sofort sichtbar in unter einer Sekunde aus, optisch auf Augenhöhe mit jedem Blitz-Klick, und die Station zeigt von der ersten Sekunde an, wer in ihr werkelt. Ankünfte werden mit einem Satz und einem Lichtimpuls gefeiert, und Expeditions-Funde kommen als benannte Relikte mit Herkunftszeile und Glüh-Wesen an Bord — Rang-Labels verschwinden aus dem UI, ohne dass sich eine einzige Wirtschaftszahl ändert.
+
+### 1. Ziel & Wirk-Mapping
+
+| ADHS-Mechanismus (Evidenz) | Spielmechanik (Iter. 3) | Aufgaben-Kopplung |
+| --- | --- | --- |
+| Delay-Aversion / verkürzter Verstärker-Gradient (Sonuga-Barke; Sagvolden, Kat. A) | Gesamtlohn-Ping: `totalEarned` (Basis + Meilenstein-Bonus getrennt ausgewiesen) am abgehakten Chip < 1 s sichtbar; Meilenstein-Rhythmus +3 je 5. Abschluss | Auslöser ist ausschließlich das Abhaken der echten Aufgabe; Blitz zahlt aus derselben Degressionsquelle und kann echte Arbeit optisch nie dauerhaft überholen |
+| SDT-Verbundenheit ohne Leistungsdruck (Deci/Ryan, Kat. A) | Crew-Positions-API mit stabilen Arbeitsplatz-Ankern + dauerhafte Namensschilder (Marlene/Okafor/Silvana) | Rein atmosphärisch: Anker sind gedockte Module (Welt aus eigener Arbeit), nie Aufgaben-Zähler; strukturell null Bedürfnis-/Straffelder |
+| Neugier-Sog / Informationslücke (Kat. B; Dredge-/Spirit-City-Muster) | Relikt-Identität `id/name/herkunftsZeile/glühTier`, seedgeneriert bei Fangzeit, eingefroren; Vitrine zeigt Identität statt Rang | Expedition bleibt Zusatz-Impuls: Chance 35 % und Cap ≤ 25 %/h unangetastet; null Sammelzwang, null Verlustmöglichkeit |
+| SDT-Kompetenz + Zeremonien-Hardcap (Konsens Ziffer 5) | Andock-Feier: semantischer Satzbaukasten (Name + Gut + Ort), genau ein Satz + 1-s-Lichtimpuls am `moduleDocked` | Modulkauf aus echten Bauteilen → die Welt antwortet einmal; calm statisch, 0 Wirtschaftsänderung |
+
+**Scope-Zäune (nicht enthalten):** Der M4-Rest der Rettungsliste (Chance-Satzstellung, Schmiede-„· 0 Bauteile"-Badge, HUD-Tooltip-Kürzung) ist bewusst auf später verschoben; keine Notices im Expeditions-Pfad (Iter-2-Auflage 8 bleibt); keine Neu-Kalibrierung von Erträgen; keine neuen Panels/Währungen; Ereignis-Oberfläche wächst nur um `arrival`.
+
+### 2. Die fünf Advocate-Auflagen (verbindlich, mit Paket-Zuordnung)
+
+- [ ] (1) Der +N-Ping zeigt den echten Gesamtlohn inkl. Meilenstein-Bonus (+2), Basis und Bonus getrennt ausgewiesen; die Optik „Blitz 5 vs. Fokus 1" wird über kontextualisierte Anzeige entschärft — echte Arbeit wirkt nie wie ein Bruchteil eines Blitz-Sprints (W1 Datenvertrag + W3 Anzeige; Schwellen stehen bereits in `jamParameters.ts`)
+- [ ] (2) Die 5-Punkte-Skala zeigt den Boden sichtbar über Null („bleibt 1" bleibt lesbar) und rahmt Degression als Schutz statt Defizit (W3)
+- [ ] (3) Namensschilder in calm: rein statisch, reduzierter Kontrast, höchstens eines je Crew-Mitglied — kein Schilder-Wald, keine Reizflut (W1 Anker-API + W2 Rendering)
+- [ ] (4) Vitrine ohne Defizit-Zähler: kein „X von Y", keine exklusiven oder zeitlimitierten Funde — Neugier ohne Sammelzwang, ohne Verlustmöglichkeit (W1 Modell + W3 Text)
+- [ ] (5) Fund-Namen bleiben sofort begreiflich: Alltagsobjekt + klarer Herkunftsort; Kunstbegriffe nur, wenn selbsterklärend (W1 Pools + W3 Anzeige)
+
+### 3. PAKET W1 — Engine & Datenverträge (`@engine-dev`)
+
+Alle Schwellenwerte/Arrays ausschließlich in `config/jamParameters.ts`; jede Änderung trägt ihre `// @req REQ-GJ-nn` (Band 30–33; 20–29 ist belegt, 30–33 frei). Tests in `src/gamejam/__tests__/`.
+
+- **W1a · Gesamtlohn-Payload (REQ-GJ-30):** `CompleteReceipt` (`engine/JamEngine.ts:186`) wird zu `{ ok, totalEarned, baseEarned, milestoneBonus, reason? }` erweitert (`sparksEarned` fällt weg, Aufrufer werden mitmigriert). `buildTaskCeremony` (`engine/ceremony.ts`) erhält `totalEarned`/`milestoneBonus` statt `sparksEarned`; Float-Text und sr-only-Notice zeigen den GESAMTwert (+3 am Meilenstein statt +1). Die Berechnung in `completeTask` (Basis + `tasksDoneCount % SPARK_MILESTONE_EVERY`) bleibt unverändert.
+  · Parameter: `SPARKS_PER_TASK=1`, `SPARK_MILESTONE_EVERY=5`, `SPARK_MILESTONE_BONUS=2` — UNANGETASTET (Entscheidungs-Log 1)
+  · Dateien: `engine/JamEngine.ts`, `engine/ceremony.ts`
+  · Tests (JamEngine.test.ts, ceremony.test.ts): „totalEarned separates base and milestone bonus", „milestone fires exactly every 5th completion", „ceremony float shows total, not base"
+- **W1b · Crew-Positions-API (REQ-GJ-31):** `CrewMember` (`engine/simTypes.ts`) erhält `workAnchorId: ModuleId | 'core'` — einmalig bei Aufnahme zugewiesen, für immer stabil, deterministisch über die NEUE Reihenfolge `crew.workAnchorOrder`; Fallback `'core'`, solange das Zielmodul nicht gedockt ist. Das Snapshot-Feld `crew` (`engine/JamEngine.ts`, `state/useJamSnapshot.ts`) führt `name`, `phase` und `workAnchorId` mit — „wer arbeitet woran" ist damit rein lesbar beantwortet. Kein Feld für Bedürfnisse/Moral/Forderung wird eingeführt (crewLife-Doktrin unangetastet).
+  · Parameter NEU: `crew.workAnchorOrder: ModuleId[]` (Anker-Positionen werden aus vorhandener `station`-Geometrie abgeleitet — keine neuen Magic Numbers)
+  · Dateien: `engine/simTypes.ts`, `engine/systems/crewLife.ts`, `engine/JamEngine.ts`, `state/useJamSnapshot.ts`
+  · Tests (crewLife.test.ts): „work anchor assigned once, stable for life", „anchor falls back to core until module docked", „workAnchor adds no demand state (structural)"
+- **W1c · Relikt-Identität (REQ-GJ-32):** `RelicIdentity { id: string; name: string; herkunftsZeile: string; gluehTier: string }` in `engine/simTypes.ts`. Gewürfelt GENAU EINMAL bei Flugstart zusammen mit outcome/rang über den seedbaren RNG (`nextSeeded`), reitet auf `ExpeditionFlight.relic`, landet bei Rückkehr im (dann eingefrorenen) `GalleryEntry.relic`; `null` bei Leerlauf. Alte Galerie-Einträge ohne Identität werden beim Laden deterministisch nachgefüllt (Seed = `entry.id`) — Wert/Rang/Chance/claimed unberührt. `relicChanceBase`, `relicValues` und `yieldHierarchy.idlePlusExpeditionMaxOfFocus` UNVERÄNDERT (Konsens Ziffer 2).
+  · Parameter NEU: `expedition.relicNamePool`, `expedition.relicOriginPool`, `expedition.gluehTierPool` (je ≥ 8 kuratierte Einträge; verbindliche RESCUE-Beispiele: „Verbogene Teetasse" + „der Meridian-7"; Glüh-Wesen einwortig begreiflich, z. B. „Lichtwurm")
+  · Dateien: `engine/simTypes.ts`, `engine/systems/expedition.ts`, `persistence/saveAdapter.ts`, `config/jamParameters.ts`
+  · Tests (expedition.test.ts, saveMigration.test.ts): „identity rolled exactly once per seed", „identity immutable after gallery freeze", „legacy entries backfilled deterministically, value untouched"
+- **W1d · Ankunfts-Satzbaukasten (REQ-GJ-33):** Neues Pure-Modul `engine/systems/arrivalNotices.ts`: `buildArrivalSentence({ crewName, objectLabel, placeLabel })` mit den drei Slots Name/Fund(Gut)/Ort; 2–3 kurze Templates (≤ 1 Zeile, Welt-Sprache, null Pflichtenheft-Prosa), deterministische Auswahl über `hashInt(recordId)`. Verdrahtet ausschließlich am `moduleDocked`-Ereignis: Der JamEngine-Tick-Pfad reichert das Event um `greeting` an, `setNotice` zeigt den Satz, der Snapshot erhält `arrival: { recordId, moduleId, greeting, atMs } | null` (TTL analog `NOTICE_TTL_MS`). Begrüßendes Crew-Mitglied = dasjenige mit `workAnchorId === moduleId` (sonst deterministischer Hash-Fallback). Der Expeditions-Pfad bleibt zellenstill — die Iter-2-Tests „no notification events emitted" müssen unverändert grün bleiben.
+  · Parameter NEU: `arrival.impulseMs = 1000` (1-s-Hardcap, Konsens Ziffer 5)
+  · Dateien: `engine/systems/arrivalNotices.ts` (neu), `engine/JamEngine.ts`, `engine/simTypes.ts`, `config/jamParameters.ts`
+  · Tests (arrivalNotices.test.ts neu, JamEngine.test.ts): „sentence deterministic for same recordId", „moduleDocked emits exactly one greeting", „expedition path still emits zero notices"
+
+**W1-Abnahme (prüfbar):**
+1. `npx tsc --noEmit` grün; alle neuen UND bestehenden Vitest-Suiten grün (insbesondere Expeditions-Ruhe- und Meilenstein-Asserts).
+2. Meilenstein-Receipt am 5./10./… Abschluss exakt `{ baseEarned: 1, milestoneBonus: 2, totalEarned: 3 }`, dazwischen `{ 1, 0, 1 }`.
+3. Gleicher Seed → gleiche Relikt-Identität; nach Galerie-Freeze unveränderlich; Legacy-Nachfüllung ändert `rewardParts`/`chanceAtLaunch`/`claimed` nicht (Diff-Assert).
+4. Genau ein `greeting` je `moduleDocked`; null neue Notices im Expeditions-Codepfad (Bestandstest bleibt grün).
+5. Alle neuen Zahlen/Arrays stehen in `config/jamParameters.ts`; jede geänderte Stelle trägt `// @req REQ-GJ-30..33`.
+
+### 4. PAKET W2 — Canvas-Welt & Reiz-Matrix (`@ui-artist`)
+
+- **W2a · Namensschilder (REQ-GJ-31, Auflage 3):** `StationLayer` zeichnet je Crew-Mitglied genau EIN diegetisches Mini-Schild an seinem stabilen Arbeitsplatz-Anker (Position aus `crew.workAnchorOrder` + `station`-Geometrie; Fallback Rumpf-Fensterreihe). Dauerhaft sichtbar — kein Ein-/Ausblenden in IRGENDEINEM Modus; der Werkel-Zustand (`phase === 'working'`) ist höchstens ein dezenter Cyan-Marker am Schild (calm: gar keiner). calm: statisch + reduzierter Kontrast; balanced: ruhig; vivid: sanft atmender Namenszug.
+- **W2b · Start-Beleuchtung (REQ-GJ-31):** Kaltstart-Anhebung über NEUE Parameter `scene.startLight` (kühle Fenster-Ruhelage statt der bisher hartkodierten 0.22, Rumpf-Konturlicht, sanftes Falllicht um den Korpus). Ausschließlich GW_COLORS-Tokenfamilie; Bernstein (#F59E0B) bleibt strikt an echte Abschlüsse gekoppelt (Invariante D2) — die Anhebung ist kühles Atelier-Licht und in allen drei Modi identisch (statisch).
+- **W2c · Glüh-Wesen in der Vitrine (REQ-GJ-32):** `DisplayCaseLayer.relic` setzt neben dem Fund das `gluehTier` als Miniatur-Wesen (2–3 Striche, Glimmen in der bestehenden Rang-Farbpalette — keine neuen Farbtöne); calm statisch, balanced sanftes Glimmen, vivid dezentes Leben. Chance-%-Microprint, Unentdeckt-Silhouetten und Leerlauf-Kiesel unangetastet.
+- **W2d · SensoryContext-Matrix (bindend):** Neue Matrix-Zeilen (§8-Stil): Namensschilder (calm statisch/reduzierter Kontrast | balanced ruhig | vivid sanft atmend), Start-Beleuchtung (alle Modi identisch, statisch), Glüh-Wesen (statisch | sanft | dezent lebendig), Andock-Impuls (calm statischer Bernstein-Rahmen | balanced 1-s-Flash | vivid 1-s-Flash + Button-Bounce über die bestehende `gw-balance-pop`-Familie). Das `.gw-calm`-Root-Regime bleibt die einzige Bewegungs-Schaltstelle.
+
+**W2-Abnahme (prüfbar):**
+1. Playwright-Pixelmessung am Kaltstart (Erweiterung `scripts/qa-iter2-shots.mjs` → `qa-iter3-shots.mjs`): fast-schwarz-Anteil ≤ 86 % (vorher 93,2 %) UND mittlere Helligkeit ≥ 28/255 (vorher 20,8), je Modus gemessen; Werte im PR.
+2. Bernstein-Anteil am Kaltstart ≈ 0 (± Messrauschen); erst nach dem ersten echten Abschluss messbar steigend — Invariante D2 lebt.
+3. Genau 3 Schilder bei `crew.rosterSize=3` (Marlene/Okafor/Silvana als Canvas-Text nachweisbar); genau ein Schild je Mitglied; calm-Idle-Shot (20 s) zeigt null Bewegung.
+4. `gluehTier` nur auf Fund-Zellen (nie auf Leerlauf/Plaketten); keine Pro-Frame-Allokationen (bestehendes Budget-Regime unverändert).
+5. Layer-Diff enthält null Magic Numbers — alle Werte kommen aus `scene.startLight` bzw. `jamParameters.ts`.
+
+### 5. PAKET W3 — Panels & Sprache (`@ui-artist`)
+
+- **W3a · Ping-Integration (REQ-GJ-30, Auflage 1):** `handleComplete` (`JamRoot.tsx:155`) konsumiert den Receipt und führt einen Flash-State analog OrdersPanel (`{ taskId, totalEarned, milestoneBonus, key }`); beide Abschluss-Pfade (Chip-Klick und Enter) speisen denselben State. `TaskChips` rendert die UNVERÄNDERTE `RewardPing`-Komponente (`shell.tsx`) am abgehakten Chip — gleiche Klasse, Größe und Amplitude wie der Blitz-Ping (Optik-Parität). Meilenstein: bei `milestoneBonus > 0` kleines „Meilenstein"-Kontextlabel in Bernstein neben dem Wert. calm: statischer Wert-Badge (bestehende `.gw-calm .gw-rise-note`-Regel greift); vivid: gw-dot-Funkeln. Der GESAMTwert steht < 1 s im DOM.
+- **W3b · Vitrinen-Text (REQ-GJ-32, Auflagen 4+5):** `ExpeditionPanel` zeigt „{relic.name} {relic.herkunftsZeile} · +{rewardParts} Bauteile" statt „Schimmer-Relikt · +N"; die `RELIKT_NAME`-Rang-Wörter verschwinden aus dem UI. Die Zeile „Vitrine: N Relikte aus M Flügen" (X-von-Y-Defizitzähler) wird identitätsführend ersetzt (z. B. „Zuletzt an Bord: {Name}") — kein „X von Y", keine Exklusiv-/Zeitlimit-Sprache. Chance-Klartext (`oddsPhrase` + exakte %) und HudFrame-Cap-Zeile UNANGETASTET.
+- **W3c · Pfeilkette humanisieren (Auflage 2):** `OrdersPanel` ersetzt die Ertrags-Pfeilkette („Ertrag: … → bleibt 1") durch eine 5-Punkte-Skala aus reinen CSS-Zuständen: verbrauchte Kurvenpositionen entsättigt, aktueller Wert leuchtet, das Boden-Segment dauerhaft markiert mit Zustandslabel „bleibt 1" (auch in calm lesbar). Schutz-Rahmen bleibt: Tooltip „Wiederholst du die Tat, sinkt der Ertrag sanft — unten bleibt er, nie auf null." unverändert; die Degression bleibt in ≤ 1 Hover vollständig erklärbar.
+- **W3d · Andock-Feier im Panel (REQ-GJ-33):** `BuildPanel` blendet die Zeile des gerade gedockten Moduls 1 s bernstein auf (Key = `arrival.recordId` aus dem Snapshot; calm: statischer Bernstein-Rahmen statt Flash) und zeigt den Begrüßungssatz als genau eine Zeile in der Zeile (TTL analog Notice, danach still). Kein Modal, keine Partikel, keine Crew-Versammlung (Konsens Ziffer 5); vivid darf den kaufenden Button einmal bouncen.
+
+**W3-Abnahme (prüfbar):**
+1. E2E (`qa-iter3-shots.mjs`): Nach `completeTask` steht der Ping < 1 s im DOM und zeigt `totalEarned`; am 5. Abschluss „+3" + Meilenstein-Label; calm rendert statisch (kein rise).
+2. Optik-Parität: genau EINE `RewardPing`-Implementierung im Bundle (Grep-Audit: keine Zweit-Komponente); Fokus- und Blitz-Ping nutzen identische Klassen.
+3. Vitrine: Identität (Name + Herkunftszeile) lesbar; Grep-Audit über UI-Strings: null Treffer für „Schimmer-Relikt"/„Golden-Relikt" als Label; null „von"-Defizitzähler in der Vitrinenzeile; Chance-% bleibt sichtbar.
+4. `OrdersPanel`: kein „→"-Kurven-Text mehr im DOM; Boden-Label „bleibt 1" in calm lesbar; Formel in ≤ 1 Hover erreichbar.
+5. `BuildPanel`: Zeilen-Flash exakt `arrival.impulseMs` lang (calm statisch); Satz ≤ 1 Zeile; `node scripts/emoji-scan.cjs` Exit 0.
+
+### 6. Gesamt-DoD (alles grün vor Abnahme)
+
+```
+npx tsc --noEmit · npm run test (inkl. neuer Suiten) · npm run build (thesis + full fehlerfrei)
+node scripts/emoji-scan.cjs → Exit 0 · Playwright-Thesis-Gate 15/15 (thesis byteidentisch unberührt)
+Screenshots: iter3-start.png / iter3-active.png — je calm/balanced/vivid begutachtet, Pixelstatistik im PR
+```
+
+### 7. Entscheidungs-Log (BA-verwertbar)
+
+1. **Kontextualisierte Anzeige statt `SPARKS_PER_TASK`-Neukalibrierung (Auflage 1):** Der Fokus-Ertrag ist Kopplungs-Anker für Schmiede-Tiers („ein Fokus-Abschluss") und den 25-%-Cap — eine Erhöhung verschiebt still jede verankerte Schwelle und berührt den Runde-3-Rahmen. Weil Blitz und echte Abschlüsse DIE geteilte Degressionsquelle nutzen (`yieldShared`, REQ-GJ-21), fällt der Blitz ohnehin auf Boden 1; der sichtbare Gesamtlohn plus Meilenstein-Rhythmus (+3 je 5.) macht echte Arbeit optisch überlegen, sobald die Zahl sichtbar ist — null Ökonomie-Änderung, exakt wie vom Gutachten für Maßnahme 1 gefordert.
+2. **Satzbaukasten ausschließlich am `moduleDocked`:** Das „Rückkehr-Event" ist hier die Ankunft des gekauften Moduls; jede Notice im Expeditions-Pfad bräche die bereits abgenommene Iter-2-Auflage 8 (Expeditions-Ruhe). Die Slots (Name/Fund/Ort) sind bewusst generisch gehalten — eine spätere, vom Advocate freigegebene Erweiterung auf Expeditions-Rückkehr braucht keinen Umbau.
+3. **Dauerhafte statt phasengeblendeter Namensschilder:** Auflage 3 verbietet Ein-/Ausblenden in calm; dauerhafte Schilder sind reizarm und stabil, der Werkel-Zustand wird nur optionaler, gedeckelter Akzent.
+4. **Start-Beleuchtung kühl statt warm:** „Sanft beleuchtet" heißt Atelier-Licht aus der Cyan/Slate-Tokenfamilie — Bernstein bleibt der verdiente Lohn echter Abschlüsse (Invariante D2), damit der Verstärkungs-Kern der Belohnungsschleife intakt bleibt.
+
+### 8. Hartregel-Block (unverhandelbar)
+
+- `thesis`-Build bleibt byteidentisch unberührt (Mode-Gate + Playwright-Suite beweist es); alles Neue lebt isoliert in `src/gamejam/`.
+- Runde-3-Konsens (DEBATE.md, Ziffern 1–7) ist Tabu: Schub pausenfest, Expedition als Zusatz-Impuls mit Cap ≤ 25 %/h, Golden in Leichter-Tag-Halbierung, Zeremonien-Wucht sublinear mit 1-s-Hardcap, Amboss äquivalent, Hologramm-Wahlrecht.
+- Null Ökonomie-Änderung: `SPARKS_PER_TASK`, Meilenstein-Werte, `relicValues`, `relicChanceBase`, `yieldHierarchy`, `modules.catalog` bleiben exakt wie abgenommen.
+- Expeditions-Ruhe (Iter-2-Auflage 8) unangetastet: keine Notices/Popups im Expeditions-Pfad.
+- Bernstein-Wärme bleibt an echte Abschlüsse gekoppelt; die Canvas-Juice-Kette (Sternengeburt, Schrott-Chunk, Zeremonie-Welle) wird nicht angetastet (RESCUE D1/D2).
+- ALLE Schwellenwerte ausschließlich in `config/jamParameters.ts`; jede Änderung trägt `// @req REQ-GJ-30..33`.
+- NREF-Verbote unverändert: keine Bestrafung, kein Verfall, keine Streaks, kein Ranking, keine intransparenten Quoten; degressive Erträge stets mit positivem Boden.
+- Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.

@@ -5,9 +5,10 @@
 // Duplikat): identische Leg-Dauern ueber outboundMs/returnMs, Arbeitsdwell
 // aus dem bestehenden Harvest-Fenster. // @req REQ-GJ-24
 
-import { crew, HARVEST_MAX_MS, HARVEST_MIN_MS } from '../../config/jamParameters.ts';
+import { crew, workAnchors, HARVEST_MAX_MS, HARVEST_MIN_MS } from '../../config/jamParameters.ts';
 import { outboundMs, returnMs } from './droneBrain.ts';
-import type { CrewArrivedEvent, CrewMember } from '../simTypes.ts';
+import { hashInt } from '../rng.ts';
+import type { CrewArrivedEvent, CrewMember, WorkAnchorId } from '../simTypes.ts';
 
 /** Namenspool — klein, deterministisch, ohne Schnickschnack. */
 const NAME_POOL = [
@@ -48,6 +49,29 @@ function nextName(seq: number): string {
   return NAME_POOL[(seq - 1 + NAME_POOL.length) % NAME_POOL.length] ?? 'Waechter';
 }
 
+/**
+ * Anker-Vergabe bei Aufnahme (REQ-GJ-31): deterministisch ueber die NEUE
+ * Reihenfolge `workAnchors.order` — Seq 1 bekommt den ersten Platz usw.; die
+ * Zuweisung passiert GENAU EINMAL und wird danach von keinem Codepfad
+ * angeruehrt (advanceCrewMember liest sie nur).
+ */
+function anchorForSeq(seq: number): WorkAnchorId {
+  const order = workAnchors.order;
+  const idx = (((seq - 1) % order.length) + order.length) % order.length;
+  return order[idx] ?? workAnchors.fallback;
+}
+
+/**
+ * LEGACY-Nachfuellung (REQ-GJ-31): Mitglieder alter Saves ohne Ankerfeld
+ * bekommen deterministisch einen Platz aus der Mitglieds-Id (hash-basiert,
+ * kein Reroll) — die Vergabe bleibt danach ebenso unabänderlich.
+ */
+export function workAnchorForMemberId(memberId: number): WorkAnchorId {
+  const order = workAnchors.order;
+  const idx = Math.min(order.length - 1, Math.floor(hashInt(memberId, 71) * order.length));
+  return order[idx] ?? workAnchors.fallback;
+}
+
 function makeMember(seq: number, nowMs: number): CrewMember {
   // Eingleiten nutzt dasselbe Harvest-Fenster als Beruhigungszeit.
   const settle = workingDwellMs(((seq * 0.37) % 1 + 1) % 1);
@@ -58,6 +82,7 @@ function makeMember(seq: number, nowMs: number): CrewMember {
     phaseSince: nowMs,
     phaseUntil: nowMs + settle,
     lastWanderAtMs: nowMs,
+    workAnchorId: anchorForSeq(seq), // @req REQ-GJ-31 — einmal, stabil, ohne Koordinaten
   };
 }
 

@@ -118,11 +118,21 @@ export class DisplayCaseLayer {
     const rank = entry.relicRank ?? 1;
     const s = 7 + rank * 1.6;
 
-    // Rang-Glimmen: 1 kuehl, 2 bernstein, 3 gold (kraeftiger, vivid-Schimmer).
+    // Glueh-Wesen (REQ-GJ-32): Profil aus relic.glowTier (1 kuehle Kerze,
+    // 2 warme Lampe, 3 Bernstein-Halo — AMBER NUR hier legitim). Legacy-
+    // Eintraege ohne Identitaet fallen deterministisch auf den Rang zurueck.
+    const tier = entry.relic ? entry.relic.glowTier : (rank as 1 | 2 | 3);
     const glowCol =
-      rank === 1 ? '125, 211, 252' : rank === 2 ? '245, 158, 11' : '245, 158, 11';
-    const glowA = rank === 1 ? 0.3 : rank === 2 ? 0.4 : 0.55;
-    const breathe = gate.motion ? 0.85 + 0.15 * Math.sin(rs.nowMs / 640 + rank) : 1;
+      tier === 1 ? '148, 163, 184' : '245, 158, 11';
+    const glowA = tier === 1 ? 0.26 : tier === 2 ? 0.4 : 0.55;
+
+    // Reiz-Matrix: 0 statisch | 1 sanftes Glimmen | 2 dezent lebendig.
+    const breathe =
+      gate.relicGlow === 0
+        ? 1
+        : gate.relicGlow === 1
+          ? 0.9 + 0.1 * Math.sin(rs.nowMs / 900 + tier)
+          : 0.85 + 0.15 * Math.sin(rs.nowMs / 640 + tier);
     const rg = ctx.createRadialGradient(x, y, 0, x, y, s * 2.4);
     rg.addColorStop(0, `rgba(${glowCol}, ${(glowA * breathe).toFixed(3)})`);
     rg.addColorStop(1, `rgba(${glowCol}, 0)`);
@@ -132,7 +142,7 @@ export class DisplayCaseLayer {
     ctx.fill();
 
     // Edelstein-Koerper (Rhombus).
-    ctx.fillStyle = rank === 1 ? 'rgba(224, 242, 254, 0.9)' : 'rgba(253, 230, 138, 0.92)';
+    ctx.fillStyle = tier === 1 ? 'rgba(224, 242, 254, 0.9)' : 'rgba(253, 230, 138, 0.92)';
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.4)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -144,8 +154,8 @@ export class DisplayCaseLayer {
     ctx.fill();
     ctx.stroke();
 
-    // Gold-Schimmer: wandernde Spiegellinie NUR vivid (dezente Amplitude).
-    if (gate.particles >= 2 && rank === 3) {
+    // Halo-Schimmer: wandernde Spiegellinie NUR vivider Stufe (dezent).
+    if (gate.relicGlow >= 2 && tier === 3) {
       const t = (rs.nowMs % 2600) / 2600;
       const hx = x - s + t * s * 2;
       ctx.save();
@@ -174,6 +184,20 @@ export class DisplayCaseLayer {
       ctx.beginPath();
       ctx.arc(x, y, s + 5, 0, TAU);
       ctx.stroke();
+    }
+
+    // Herkunfts-Zeile als Mini-Caption unterm Podest (<= 40 Zeichen, sonst
+    // Auslassungspunkte). KEINE Rang-Nummern, keine Zaehler — nur Identitaet.
+    const origin = entry.relic ? entry.relic.originLine : '';
+    if (origin) {
+      const cap =
+        origin.length > displayCase.captionMaxChars
+          ? `${origin.slice(0, displayCase.captionMaxChars - 1)}…`
+          : origin;
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
+      ctx.font = '8.5px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(cap, x, y + 27);
     }
   }
 }
