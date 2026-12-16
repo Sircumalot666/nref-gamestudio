@@ -59,4 +59,42 @@ describe('senseGate — zentrale Reiz-Matrix', () => {
     expect(senseGate('balanced').dockImpulse).toBe('travel-flash');
     expect(senseGate('vivid').dockImpulse).toBe('travel-flash');
   });
+
+  // --- Iteration 4 (K2f): sieben neue Matrix-Zeilen ------------------------------
+  it('Crew-Figuren: calm eingefroren, balanced sanfter Loop, vivid lebendig', () => {
+    expect(senseGate('calm').crewPose).toBe('static-hold');
+    expect(senseGate('balanced').crewPose).toBe('soft-loop');
+    expect(senseGate('vivid').crewPose).toBe('alive');
+  });
+
+  it('Bio-Anbauten sind in allen Modi statisch eingebrannt', () => {
+    expect(senseGate('calm').bioWear).toBe('etched-static');
+    expect(senseGate('balanced').bioWear).toBe('etched-static');
+    expect(senseGate('vivid').bioWear).toBe('etched-static');
+  });
+
+  it('Patina-Schleier stuftig: still | sanft | dezent lebendig', () => {
+    expect(senseGate('calm').patinaGlow).toBe('still');
+    expect(senseGate('balanced').patinaGlow).toBe('sheen');
+    expect(senseGate('vivid').patinaGlow).toBe('rich');
+  });
+
+  it('Key-Licht und Korn sind in allen Modi identische statische Stufen', () => {
+    for (const s of ['calm', 'balanced', 'vivid'] as const) {
+      expect(senseGate(s).keyLight).toBe('staged-fixed');
+      expect(senseGate(s).grain).toBe('fixed-static');
+    }
+  });
+
+  it('Himmelstheater: still gedimmt | statisch hell | Funkeln + Bandleben', () => {
+    expect(senseGate('calm').skyTheatre).toBe('still');
+    expect(senseGate('balanced').skyTheatre).toBe('bright-static');
+    expect(senseGate('vivid').skyTheatre).toBe('alive');
+  });
+
+  it('Meteoren: eingefroren | verweilt | zieht seine Bahn', () => {
+    expect(senseGate('calm').meteors).toBe('frozen');
+    expect(senseGate('balanced').meteors).toBe('held');
+    expect(senseGate('vivid').meteors).toBe('streaming');
+  });
 });

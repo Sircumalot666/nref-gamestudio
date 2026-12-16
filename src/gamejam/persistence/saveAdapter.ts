@@ -23,6 +23,8 @@ import type {
   Coupon,
   CrewMember,
   CrewPhase,
+  GroundFind,
+  WorldMemorySave,
   ExpeditionFlight,
   ExpeditionOutcome,
   GalleryEntry,
@@ -445,6 +447,59 @@ function reviveIter2(raw: unknown): JamSaveV2['iter2'] {
   };
 }
 
+/** @req REQ-GJ-36 — Bodenfund wohlgeformt übernehmen oder still verwerfen. */
+function reviveGroundFind(raw: unknown): GroundFind | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const gv = raw as Partial<GroundFind>;
+  if (
+    typeof gv.id !== 'string' ||
+    typeof gv.foundById !== 'number' ||
+    typeof gv.createdAt !== 'number'
+  ) {
+    return null;
+  }
+  const find: GroundFind = {
+    id: gv.id,
+    foundById: Math.max(0, Math.trunc(gv.foundById)),
+    createdAt: gv.createdAt,
+  };
+  if (typeof gv.x === 'number') find.x = gv.x;
+  return find;
+}
+
+/**
+ * @req REQ-GJ-34..40 — Weltgedächtnis ADDITIV wiederbeleben: fehlende Felder
+ * erhalten Werksdefaults, KEIN Versionsbump; der Writer bleibt v2 und der
+ * Roundtrip bleibt byte-stabil (deterministische Feldreihenfolge).
+ */
+function reviveWorld(raw: unknown): WorldMemorySave {
+  const w = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<WorldMemorySave>;
+  const finds: GroundFind[] = [];
+  const findList = Array.isArray(w.groundFinds) ? w.groundFinds : [];
+  for (const f of findList) {
+    const revived = reviveGroundFind(f);
+    if (revived) finds.push(revived);
+  }
+  const wear: Array<[string, number]> = [];
+  if (Array.isArray(w.wear)) {
+    for (const pair of w.wear) {
+      if (Array.isArray(pair) && pair.length >= 2 && typeof pair[0] === 'string') {
+        wear.push([pair[0], Math.max(0, intNum(pair[1], 0))]);
+      }
+    }
+  }
+  return {
+    patina: Math.max(0, intNum(w.patina, 0)),
+    groundFinds: finds,
+    wear,
+    saturation: Math.min(1, Math.max(0, num(w.saturation, 0))),
+    chainFiredDateKey: typeof w.chainFiredDateKey === 'string' ? w.chainFiredDateKey : null,
+    meteorAnnouncedDateKey:
+      typeof w.meteorAnnouncedDateKey === 'string' ? w.meteorAnnouncedDateKey : null,
+    findSeq: Math.max(0, intNum(w.findSeq, 0)),
+  };
+}
+
 /** v2-Wiederbelebung — konstruktuell vergisst sie alle unbekannten Felder. */
 function reviveSaveV2(raw: unknown, fbNow: number): JamSaveV2 | null {
   if (typeof raw !== 'object' || raw === null) return null;
@@ -484,6 +539,7 @@ function reviveSaveV2(raw: unknown, fbNow: number): JamSaveV2 | null {
         })),
     },
     iter2: reviveIter2(r.iter2),
+    world: reviveWorld(r.world), // @req REQ-GJ-34..40 — additive Defaults
   };
 }
 
@@ -532,6 +588,7 @@ export function migrateLegacyToV2(legacy: JamSave): JamSaveV2 {
       lightDay: { active: false, ledger: [] },
       rng: { seed, draws: 0 },
     },
+    world: reviveWorld(undefined), // @req REQ-GJ-34..40 — Werksdefaults
   };
 }
 

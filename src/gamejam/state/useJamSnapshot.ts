@@ -14,9 +14,12 @@ import type {
   Coupon,
   CrewMember,
   GalleryEntry,
+  GroundFind,
   JamSnapshot,
+  LightStage,
   OrbitChunk,
   QuestStep,
+  SkyPhase,
   StationModule,
 } from '../engine/simTypes.ts';
 
@@ -170,4 +173,26 @@ export function selectLightDayActive(snapshot: JamSnapshot): boolean {
 /** Diskrete Session-Intensität 0..3 (frisch → dämpfend → Schwelle → gewunken). */
 export function selectSessionIntensityLevel(snapshot: JamSnapshot): number {
   return snapshot.session.intensityLevel;
+}
+
+// --- Weltgedächtnis (Iteration 4, K1) — rein fachliche Ergänzungen -------------
+
+/** Ganze Weltgedächtnis-Sicht: Patina, Wear, Funds, Sättigung, Licht, Himmel. */
+export function selectWorldMemory(snapshot: JamSnapshot): JamSnapshot['world'] {
+  return snapshot.world;
+}
+
+/** Aktuelle Licht-Stufe (grund/zeremonie/heimkehr) — statistisch, kein Puls. */
+export function selectLightStage(snapshot: JamSnapshot): LightStage {
+  return snapshot.world.lightStage;
+}
+
+/** Am Boden liegende Funds (gratis, verfallen nie). */
+export function selectGroundFinds(snapshot: JamSnapshot): GroundFind[] {
+  return snapshot.world.groundFinds;
+}
+
+/** Tagesphase des Himmelstempos (Stimmungs-Anker, kein Urteil). */
+export function selectSkyPhase(snapshot: JamSnapshot): SkyPhase {
+  return snapshot.world.skyPhase;
 }

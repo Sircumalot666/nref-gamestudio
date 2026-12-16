@@ -23,6 +23,8 @@ export function ExpeditionPanel({
   cost,
   gate,
   lastArrival,
+  groundFinds,
+  onPickFind,
   open,
   onToggle,
   onLaunch,
@@ -42,6 +44,9 @@ export function ExpeditionPanel({
   gate: SenseGate;
   /** @req REQ-GJ-33 — zuletzt gelebte Ankunft (Satz), statisch nach dem Event. */
   lastArrival: { recordId: string; greeting: string } | null;
+  /** @req REQ-GJ-36 — offene Bodenfinde (K3): gleiche Action wie der Canvas-Tap. */
+  groundFinds: { id: string }[];
+  onPickFind: (findId: string) => void;
   open: boolean;
   onToggle: () => void;
   onLaunch: () => void;
@@ -113,6 +118,28 @@ export function ExpeditionPanel({
           ))}
         </ul>
       )}
+      {groundFinds.length > 0 && (
+        /* @req REQ-GJ-36 — Liegender Fund: dasselbe Aufheben wie in der Szene,
+            nur als ruhige Zeile; entfaellt still, wenn nichts liegt. */
+        <div className="mt-2 border-t border-[rgba(148,163,184,0.12)] pt-2">
+          <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+            Liegender Fund
+          </div>
+          <ul className="space-y-1.5">
+            {groundFinds.map((f) => (
+              <li key={f.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs text-[#CBD5E1]">
+                  Etwas liegt am Boden der Station.
+                </span>
+                <Btn size="sm" variant="ghost" onClick={() => onPickFind(f.id)} aria-label="Fund einsammeln">
+                  Einsammeln
+                </Btn>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <p
         className="mt-2 border-t border-[rgba(148,163,184,0.12)] pt-2 text-[11px] leading-relaxed text-[#94A3B8]"
         title="Die Vitrine in der Szene zeigt jedes Relikt mit seiner Geschichte — Fund und Leerlauf gleichwertig."

@@ -19,9 +19,11 @@ import { QuestPanel } from './ui/panels/QuestPanel.tsx';
 import { BuildPanel, type BuildRow } from './ui/panels/BuildPanel.tsx';
 import { ExpeditionPanel } from './ui/panels/ExpeditionPanel.tsx';
 import { ForgePanel } from './ui/panels/ForgePanel.tsx';
+import { CrewPanel } from './ui/panels/CrewPanel.tsx';
 import { EaseSwitch } from './ui/panels/EaseSwitch.tsx';
 import type { ModuleId, Sense, UpgradeKind } from './engine/simTypes.ts';
-import { modules } from './config/jamParameters.ts';
+import { modules, world as worldParams } from './config/jamParameters.ts';
+import { selectSkyPhase, selectWorldMemory } from './state/useJamSnapshot.ts';
 
 /** Anhaltezeit des Abschluss-Pings — identisch zum Blitz-Panel (Paritaet). */
 const PING_HOLD_MS = 1600;
@@ -107,11 +109,20 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
       if (e.key === '?') engine.toggleDebug();
     };
     const onPointer = () => engine.unlockAudio();
+    // K3: Zeiger-Sonde fuer Hover-Ringe (Bodenfinde) — Virtualkoords, still. @req REQ-GJ-36
+    const onMove = (e: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect();
+      const world = engine.screenToWorld(e.clientX, e.clientY, { left: rect.left, top: rect.top });
+      engine.setPointerProbe(world.x, world.y);
+    };
+    const onLeave = () => engine.setPointerProbe(null);
 
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onPageHide);
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onPointer, { once: true });
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerleave', onLeave);
 
     return () => {
       ro.disconnect();
@@ -119,6 +130,8 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPointer);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerleave', onLeave);
       engine.destroy();
     };
   }, [engine]);
@@ -218,6 +231,13 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     engine.forgeNewCoupon(tier, title);
   const handleRedeem = (cid: string) => engine.redeemCouponById(cid);
   const handleLightDay = (next: boolean) => engine.setLightDay(next);
+  // --- K3-Aktionen (nur bestehende Action-API) --------------------------------
+  const handleAssignAnchor = (memberId: number, anchorId: string) => {
+    engine.assignWorkAnchor(memberId, anchorId);
+  };
+  const handlePickFind = (findId: string) => {
+    engine.pickGroundFindById(findId);
+  };
 
   // Highlight-Kopplung (derselbe Kanal, beide Richtungen):
   const canvasPickTaskId = engine.selectedChunkTaskId;

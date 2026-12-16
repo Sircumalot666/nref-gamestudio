@@ -3,7 +3,7 @@
 - **STATUS ITERATION 3 „SEELE AN BOORD": ABGESCHLOSSEN** — W1 Ökonomie 94/94 · W2 Canvas-Welt · W3 Panels (Crew-Anker, Relikt-Identität, Ankunftsfeier) · QA-Proxy grün, Shots `iter3-start/active.png` frisch · Verify: tsc 0 · gamejam 95/95 (20 Dateien) · Root 227/227 (29 Dateien) · Build grün (Chunk 162,12 kB / gzip 49,0 kB; `kDL-vfVt` thesis / `D6n1Snwv` full) · Playwright 15/15 (thesis-Override, `.env.local` unangetastet) · `qa-iter3-shots.mjs` grün durch (Ping 179 ms, Bernstein 118 ms, Cluster 4/5, 0 Konsolen-/Seitenfehler).
 - **Desync-Fix („Unterwegs" vs. Save `active=null`, 3× repliziert):** Platte-Lesung im Debounce-Fenster (`JamEngine.ts:778`) erntete den Vor-Start-Stand; Fix = synchrone `flushSave()` direkt im Start-Commit (`JamEngine.ts:1714`); Regression `expedition.test.ts:183` (Sofort-Platte → Reload aktiv → Galerie-Heimkehr). Shot-Skript-Injektion bleibt bewusst: skript-only Rückkehrbeschleunigung über den gültigen Save-Pfad, Produktcode unberührt.
 - **Branch:** `exp/agent-gamejam`
-- **Aktuelle Iteration:** 4 („DIE WELT ERZÄHLT") — Bauauftrag geschnitten, Umsetzung startet
+- **Iteration 4:** K1 fertig (tsc0·113/113·build grün); K2
 - **STATUS ITERATION 2: ABGESCHLOSSEN** — Polish-Pass (P1–P4) + Regressions-Fix verifiziert, gesamte Verify-Batterie gegen finalen Bundle-Stand (gamejam-Chunks `1kJKFpRq` thesis / `t3btPA56` full) grün.
 
 ## Polish-Pass (diese Sitzung)

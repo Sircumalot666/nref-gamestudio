@@ -40,9 +40,12 @@ import {
   expedition,
   isKnownWorkAnchor,
   lightDay,
+  MODULE_ID_ORDER,
   modules,
   orbit,
   yieldHierarchy,
+  groundFindVisual,
+  groundFindSpot,
 } from '../config/jamParameters.ts';
 import { JamAudio } from './audio/JamAudio.ts';
 import {
@@ -140,6 +143,26 @@ import {
   updateSessionGuard,
   type SessionGuardState,
 } from './systems/sessionGuard.ts';
+import {
+  accumulateWander,
+  addAmbientWeight,
+  addPatina,
+  chainPendingToday,
+  createWorldMemory,
+  dateKeyOf,
+  deriveLightStage,
+  effectiveLightStage,
+  homecomingImminent,
+  meteorEveningDue,
+  noteModuleTicks,
+  patinaLevelFor,
+  pickGroundFind,
+  relaxSaturation,
+  resetChainForNewDay,
+  skyPhase,
+  tryIgniteChain,
+  wearLevelOf,
+} from './systems/worldMemory.ts';
 import { hueShiftFor, pointForSlot, slotForIndex } from './systems/starPlacement.ts';
 import { tapGain } from './systems/tapCurve.ts';
 import { ParticlePool } from './render/layers/ParticlePool.ts';
@@ -173,6 +196,7 @@ import type {
   UpgradeKind,
   UpgradeView,
   WorkAnchorId,
+  WorldMemoryState,
 } from './simTypes.ts';
 import { createFreshSaveV2, STAGE_NAMES } from './simTypes.ts';
 
@@ -262,6 +286,7 @@ interface SimState {
   forgeBook: CouponForgeState;
   lightDay: LightDayState;
   guard: SessionGuardState;
+  world: WorldMemoryState;
   rngSeed: number;
   rngDraws: number;
   rngGen: Rng;
@@ -309,6 +334,8 @@ export class JamEngine {
    * der zustellende Hook (useArrivalWire).
    */
   private postedArrival: ArrivalView | null = null;
+  /** Allokationsarmer Scratch für den Wear-Tick (je Tick geleert). @req REQ-GJ-35 */
+  private readonly wearScratch = new Map<ModuleId, number>();
 
   constructor(opts: JamEngineOptions = {}) {
     this.nowFn = opts.now ?? (() => Date.now());
@@ -391,6 +418,7 @@ export class JamEngine {
       forgeBook: createCouponForge(),
       lightDay: createLightDayState(),
       guard: createSessionGuard(),
+      world: createWorldMemory(),
       rngSeed,
       rngDraws: iter2.rng.draws,
       rngGen,
@@ -421,6 +449,8 @@ export class JamEngine {
 
     // Iteration 2: Meta-Loop-Zustaende uebernehmen (migrierter oder frischer Save).
     this.hydrateIter2(save);
+    // Iteration 4: Weltgedächtnis übernehmen (fehlende Felder = Werksdefaults).
+    this.hydrateWorld(save);
 
     // Fokus ueber Reload restaurieren (AC-Q5).
     if (this.st.focus) {
@@ -498,6 +528,31 @@ export class JamEngine {
     if (st.crew.members.length === 0) {
       for (const ev of populateInitialCrew(st.crew, st.nowMs)) st.eventLog.push(ev);
     }
+  }
+
+  /**
+   * Iter-4: Weltgedächtnis aus dem (versionsgleichen) Save übernehmen.
+   * Additiv: fehlt die Sektion ganz, beginnt alles still auf Null. // @req REQ-GJ-34..40
+   */
+  private hydrateWorld(save: JamSaveV2): void {
+    const saved = save.world;
+    const base = createWorldMemory();
+    if (!saved) {
+      this.st.world = base;
+      return;
+    }
+    const wear: Partial<Record<ModuleId, number>> = {};
+    for (const [key, value] of saved.wear) wear[key as ModuleId] = value;
+    this.st.world = {
+      ...base,
+      patina: Math.max(0, Math.floor(saved.patina)),
+      groundFinds: saved.groundFinds.map((f) => ({ ...f })),
+      wear,
+      saturation: Math.min(1, Math.max(0, saved.saturation)),
+      chainFiredDateKey: saved.chainFiredDateKey,
+      meteorAnnouncedDateKey: saved.meteorAnnouncedDateKey,
+      findSeq: Math.max(0, Math.floor(saved.findSeq)),
+    };
   }
 
   // ------------------------------------------------------- Lifecycle ---------
@@ -685,6 +740,8 @@ export class JamEngine {
       st.eventLog.push(wave);
       this.notify(true);
     }
+    // 3c) Weltgedächtnis (Iteration 4) — NACH dem Session-Wächter. // @req REQ-GJ-34..40
+    this.updateWorldMemory(dt);
     refreshChunkAges(st.debris, st.nowMs);
     for (const dockEvt of advanceConstruction(st.stations, st.nowMs)) {
       dropAdjustment(st.lightDay, 'moduleTicks', dockEvt.recordId);
@@ -1032,9 +1089,27 @@ export class JamEngine {
    * selektiert HOCHLIGHTEND denselben Gedanken — bewusst OHNE Direktertrag
    * (Advocate-Auflage 1: Ertrag nur ueber echte Aufgaben/Blitz-Pfaden).
    * Grosse Hitbox: mind. 44 CSS-Pixel wirksam. // @req REQ-GJ-20
+   *
+   * K3: Bodenfinde haben Vorrang (kleinste Gabe, groesste Naehe) — reine
+   * Geometrie plus DIE bestehende Action pickGroundFindById; keinerlei neue
+   * Mechanik. // @req REQ-GJ-36
    */
-  resolveCanvasTap(vx: number, vy: number): 'chunk' | 'idle' {
+  resolveCanvasTap(vx: number, vy: number): 'chunk' | 'find' | 'idle' {
     const st = this.st;
+    const findPad = Math.max(
+      groundFindVisual.hitRadiusPx / Math.max(0.2, st.view.scale),
+      groundFindVisual.stoneRx,
+    );
+    const finds = st.world.groundFinds;
+    for (let i = finds.length - 1; i >= 0; i--) {
+      const f = finds[i];
+      if (!f) continue;
+      const spot = groundFindSpot(f.id);
+      if (Math.hypot(spot.x - vx, spot.y - vy) <= findPad) {
+        this.pickGroundFindById(f.id);
+        return 'find';
+      }
+    }
     const pad = Math.max(orbit.hitPaddingPx / Math.max(0.2, st.view.scale), orbit.hitCoreRadius);
     const chunks = st.debris.chunks;
     for (let i = chunks.length - 1; i >= 0; i--) {
@@ -1050,6 +1125,21 @@ export class JamEngine {
       }
     }
     return 'idle';
+  }
+
+  /**
+   * K3: Zeiger-Sonde in Virtualkoordinaten fuer Hover-Ringe (Bodenfinde).
+   * Reine Sicht-Injektion, inplace geschrieben — kein Zustand, kein Save,
+   * kein Ereignis. null = Zeiger verlassen die Buehne. // @req REQ-GJ-36
+   */
+  setPointerProbe(vx: number | null, vy: number = 0): void {
+    if (vx === null) {
+      this.rs.pointerV = null;
+      return;
+    }
+    const p = this.rs.pointerV ?? (this.rs.pointerV = { x: 0, y: 0 });
+    p.x = vx;
+    p.y = vy;
   }
 
   /** Nahtstelle fuer Paket C: zur Auswahl gehoerige echte Aufgabe (oder null). */
@@ -1185,6 +1275,8 @@ export class JamEngine {
     registerManualCompletion(st.bucket, st.nowMs, yieldHierarchy.windowMs);
     spawnChunkFromTask(st.debris, task.id, st.nowMs); // Gedankenborn, still gedeckelt
     this.rotateBlitzOffer();
+    this.recordRealCompletionPatina(); // @req REQ-GJ-34 — echter Abschluss schreibt Patina
+    this.igniteEveningChain(); // @req REQ-GJ-39 — Erst-Zündung gehört EINEM echten Abschluss
 
     const slot = slotForIndex(st.stars.length);
     const pt = pointForSlot(slot, st.rotDeg, this.spread());
@@ -1495,6 +1587,124 @@ export class JamEngine {
     return this.st.rngRecent.slice();
   }
 
+  // --------------------------------------- Iteration 4: Weltgedächtnis -------
+
+  /**
+   * Ein Weltgedächtnis-Tick: Wear-Zuwachs gedockter Module, Bodenfinde-Wurf
+   * während echten Schlenderns, Sättigungsverhallen, Tagesrolle des Zünd-
+   * fensters, Meteoransage und die LICHT-STUFE als reine Ableitung (kein
+   * eigener Takt, kein Puls, keine Dauerbewegung). // @req REQ-GJ-34..40
+   */
+  private updateWorldMemory(dtMs: number): void {
+    const st = this.st;
+    const wm = st.world;
+
+    // Wear: Tick-Zähler je gedocktem Modul (Typ-Aggregat). // @req REQ-GJ-35
+    for (const rec of st.stations.installed) {
+      if (rec.state !== 'docked') continue;
+      this.wearScratch.set(rec.moduleId, (this.wearScratch.get(rec.moduleId) ?? 0) + 1);
+    }
+    for (const [moduleId, add] of this.wearScratch) {
+      const prev = wearLevelOf(wm, moduleId);
+      noteModuleTicks(wm, moduleId, add);
+      const next = wearLevelOf(wm, moduleId);
+      if (next > prev) {
+        this.pushEvent({ kind: 'wearLevelUp', moduleId, level: next, atMs: st.nowMs });
+      }
+    }
+    this.wearScratch.clear();
+
+    // Bodenfinde: nur während echter Schlenderphasen. // @req REQ-GJ-36
+    const walkers = st.crew.members.filter((m) => m.phase === 'outbound');
+    if (walkers.length > 0) {
+      const finds = accumulateWander(wm, {
+        walkerIds: walkers.map((m) => m.id),
+        dtMs,
+        seed: st.rngSeed,
+        nowMs: st.nowMs,
+      });
+      for (const find of finds) {
+        wm.groundFinds.push(find);
+        this.pushEvent({
+          kind: 'groundFindSpawned',
+          findId: find.id,
+          foundById: find.foundById,
+          atMs: st.nowMs,
+        });
+      }
+    }
+
+    // Sättigung verhallt langsam in Grundruhe. // @req REQ-GJ-38
+    relaxSaturation(wm, dtMs);
+
+    // Tagesrolle: Zündfenster still zurücksetzen. // @req REQ-GJ-39
+    resetChainForNewDay(wm, st.nowMs);
+
+    // Meteorabend: Gabe-Ansage GENAU EINMAL je Tag-Dämmerung. // @req REQ-GJ-40
+    if (skyPhase(st.nowMs) === 'daemmerung') {
+      const key = dateKeyOf(st.nowMs);
+      if (meteorEveningDue(key) && wm.meteorAnnouncedDateKey !== key) {
+        wm.meteorAnnouncedDateKey = key;
+        this.pushEvent({ kind: 'meteorEveningBegan', dateKey: key, atMs: st.nowMs });
+      }
+    }
+
+    // Licht-Stufe: Ableitung aus bestehenden Zuständen. // @req REQ-GJ-37
+    const base = deriveLightStage({
+      couponForgeable: st.parts >= tierCost('schlicht'),
+      blitzOpen: st.currentOrder !== null && isBlitzOrderOpen(st.currentOrder, st.nowMs),
+      homecomingImminent: homecomingImminent(
+        st.expeditions.active?.plannedReturnMs ?? null,
+        st.nowMs,
+      ),
+    });
+    const stage = effectiveLightStage(base, wm.saturation);
+    if (stage !== wm.lightStageCache) {
+      const prior = wm.lightStageCache;
+      wm.lightStageCache = stage;
+      this.pushEvent({ kind: 'lightStageChanged', stage, prior, atMs: st.nowMs });
+    }
+  }
+
+  /**
+   * Erst-Zündung (REQ-GJ-39): höchstens EINE Voll-Choreo je Kalendertag,
+   * scharf erst ab Dämmerung; der Tageswechsel resettet still. Jede weitere
+   * Arbeit zahlt unverändert vollen Lohn — ohne zweite Kette, ohne Makel.
+   */
+  igniteEveningChain(nowMs: number = this.st.nowMs): boolean {
+    const key = tryIgniteChain(this.st.world, nowMs);
+    if (key === null) return false;
+    this.pushEvent({ kind: 'chainIgnited', dateKey: key, atMs: this.st.nowMs });
+    addAmbientWeight(this.st.world); // Erst-Zündung nährt die Sättigung
+    return true;
+  }
+
+  /** Patina-Zuwachs aus einem echten Abschluss (nur Zuwachs). // @req REQ-GJ-34 */
+  private recordRealCompletionPatina(): void {
+    const grown = addPatina(this.st.world, 1);
+    if (grown) {
+      this.pushEvent({
+        kind: 'patinaRose',
+        amount: 1,
+        total: grown.total,
+        level: grown.level,
+        atMs: this.st.nowMs,
+      });
+    }
+  }
+
+  /** Bodenfund aufheben (UI-Geste): gratis, kein Anspruch, kein Bedarf. // @req REQ-GJ-36 */
+  pickGroundFindById(findId: string): ActionReceipt {
+    const picked = pickGroundFind(this.st.world, findId);
+    if (!picked) return { ok: false, reason: 'unbekannter Fund' };
+    this.pushEvent({ kind: 'groundFindPicked', findId: picked.id, atMs: this.st.nowMs });
+    addAmbientWeight(this.st.world); // Pickup = Inszenierungs-Nutzung
+    this.markEcho();
+    this.markDirty();
+    this.notify(true);
+    return { ok: true };
+  }
+
   /** Dreht das Blitz-Angebot weiter (deterministische Folge, still gedeckelt). */
   private rotateBlitzOffer(): void {
     const st = this.st;
@@ -1530,6 +1740,8 @@ export class JamEngine {
     st.lifetimeParts += ev.amount;
     this.pushEvent(ev);
     this.rotateBlitzOffer();
+    this.recordRealCompletionPatina(); // @req REQ-GJ-34 — echter Abschluss schreibt Patina
+    this.igniteEveningChain(); // @req REQ-GJ-39 — Erst-Zündung gehört EINEM echten Abschluss
     this.markEcho();
     this.markDirty();
     this.notify(true);
@@ -1562,6 +1774,8 @@ export class JamEngine {
     this.audio.cue('beam.swoosh');
     this.audio.cue('depot.plop', Math.min(4, ev.amount));
     this.pushEvent(ev);
+    this.recordRealCompletionPatina(); // @req REQ-GJ-34 — echte Einsammlung schreibt Patina
+    this.igniteEveningChain(); // @req REQ-GJ-39 — Erst-Zündung gehört EINEM echten Abschluss
     this.markEcho();
     this.markDirty();
     this.notify(true);
@@ -1936,6 +2150,15 @@ export class JamEngine {
         },
         rng: { seed: st.rngSeed, draws: st.rngDraws },
       },
+      world: {
+        patina: st.world.patina,
+        groundFinds: st.world.groundFinds.map((f) => ({ ...f })),
+        wear: this.serializeWear(),
+        saturation: st.world.saturation,
+        chainFiredDateKey: st.world.chainFiredDateKey,
+        meteorAnnouncedDateKey: st.world.meteorAnnouncedDateKey,
+        findSeq: st.world.findSeq,
+      },
     };
   }
 
@@ -2035,6 +2258,17 @@ export class JamEngine {
         dampFactor: passiveDampFactor(st.guard),
         intensityLevel: sessionIntensityLevel(st.guard),
       },
+      world: {
+        patina: st.world.patina,
+        patinaLevel: patinaLevelFor(st.world.patina),
+        wearLevels: this.wearLevelViews(),
+        groundFinds: st.world.groundFinds.map((f) => ({ ...f })),
+        saturation: st.world.saturation,
+        lightStage: st.world.lightStageCache,
+        chainPendingToday: chainPendingToday(st.world, st.nowMs),
+        skyPhase: skyPhase(st.nowMs),
+        meteorEveningDue: meteorEveningDue(dateKeyOf(st.nowMs)),
+      },
     };
   }
 
@@ -2072,6 +2306,24 @@ export class JamEngine {
   private setNotice(text: string): void {
     this.st.notice = text;
     this.st.noticeBorn = this.st.nowMs;
+  }
+
+  /** Wear-Sicht über den Modulkatalog (fehlende Zähler = Stufe 0). @req REQ-GJ-35 */
+  private wearLevelViews(): Record<ModuleId, number> {
+    const out = {} as Record<ModuleId, number>;
+    for (const id of Object.keys(modules.catalog) as ModuleId[]) {
+      out[id] = wearLevelOf(this.st.world, id);
+    }
+    return out;
+  }
+
+  /** Persistente Wear-Paarliste (deterministische Reihenfolge). @req REQ-GJ-35 */
+  private serializeWear(): Array<[string, number]> {
+    const out: Array<[string, number]> = [];
+    for (const [key, value] of Object.entries(this.st.world.wear)) {
+      if (typeof value === 'number') out.push([key, value]);
+    }
+    return out;
   }
 
   private modulePriceViews(): Record<ModuleId, number> {
@@ -2127,6 +2379,18 @@ export class JamEngine {
       collectFx: st.collectSig,
       crew: st.crew.members, // @req REQ-GJ-31 — lebende Referenz, Layer lesen nur
       arrival: this.postedArrival, // @req REQ-GJ-33 — W3-Naht (syncRs richtet sogleich)
+      // Weltgedaechtnis-Sicht (K2): EIN Objekt, syncRs schreibt nur Properties. @req REQ-GJ-34..40
+      worldView: {
+        patinaLevel: 0,
+        wearLevels: {},
+        lightStage: 'grund',
+        skyPhase: 'nacht',
+        meteorEveningDue: false,
+        saturation: 0,
+      },
+      // K3: Bodenfinde-Sicht + Zeigerspinne (lebende Referenzen / Inplace). @req REQ-GJ-36
+      groundFinds: st.world.groundFinds,
+      pointerV: null,
     };
     this.syncRs();
   }
@@ -2173,6 +2437,19 @@ export class JamEngine {
     rs.collectFx = st.collectSig;
     rs.crew = st.crew.members; // @req REQ-GJ-31
     rs.arrival = this.postedArrival; // @req REQ-GJ-33 — W3-Naht: UI-zugestellte Sicht, Engine bleibt passiv
+    rs.groundFinds = st.world.groundFinds; // @req REQ-GJ-36 — K3: lebende Referenz, Layer lesen nur
+    // Weltgedaechtnis-Sicht allokationsarm auffrischen (Property-Schreibungen). @req REQ-GJ-34..40
+    const wv = rs.worldView;
+    if (wv) {
+      wv.patinaLevel = patinaLevelFor(st.world.patina);
+      wv.lightStage = st.world.lightStageCache;
+      wv.skyPhase = skyPhase(st.nowMs);
+      wv.meteorEveningDue = meteorEveningDue(dateKeyOf(st.nowMs));
+      wv.saturation = st.world.saturation;
+      for (const id of MODULE_ID_ORDER) {
+        wv.wearLevels[id] = wearLevelOf(st.world, id);
+      }
+    }
   }
 
   /**

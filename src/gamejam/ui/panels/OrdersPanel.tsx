@@ -65,10 +65,13 @@ export function OrdersPanel({
   order,
   gate,
   onAct,
+  chainLine,
 }: {
   order: BlitzOrder | null;
   gate: SenseGate;
   onAct: () => { ok: boolean; amount?: number };
+  /** @req REQ-GJ-39 — K4/Zustandszeile aus dem Weltgedaechtnis (K3): selektorgetrieben. */
+  chainLine?: string | null;
 }) {
   const [flash, setFlash] = useState<{ amount: number; key: number } | null>(null);
   const [miss, setMiss] = useState<number | null>(null);
@@ -122,6 +125,11 @@ export function OrdersPanel({
         title="Blitz-Auftrag"
         right={<Zap size={14} aria-hidden className={cn('text-[#38BDF8]', gate.motion && 'gw-breath')} />}
       />
+      {chainLine ? (
+        <p className="-mt-1 mb-2 text-xs text-[#A78BFA]" title="Wie die Welt gerade steht — ohne Bewertung.">
+          {chainLine}
+        </p>
+      ) : null}
       <div className="flex items-center gap-3">
         <CountRing frac={frac} gate={gate} label={`Noch ${mmss(remainMs / 1000)} Sekunden`} />
           <div className="min-w-0 flex-1">

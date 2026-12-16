@@ -1,0 +1,28 @@
+# PLAYTEST.md
+
+Hier tragen **nur Menschen** Ergebnisse ein. Agenten lesen diese Datei, schreiben aber nicht hinein.
+
+## So läuft ein Test (etwa 15 Minuten)
+1. Öffne das Spiel im Startzustand, ohne alten Spielstand.
+2. Sag nur: „Probier das mal aus und denk laut.“ Erkläre nichts.
+3. Lass die Person 10 Minuten spielen. Hilf erst, wenn sie ganz feststeckt, und notiere die Stelle.
+4. Stelle die fünf Fragen unten.
+5. Schreibe auf, was die Person **getan** hat. Das zählt mehr als Lob.
+
+## Fragen
+1. Worum geht es in dem Spiel?
+2. Welcher Moment war der beste?
+3. Wo war es langweilig oder unklar?
+4. Was würdest du als Nächstes tun wollen?
+5. Würdest du es morgen wieder öffnen? Warum?
+
+## Weiter oder nachbessern
+- **Weiter**, wenn die meisten die Frage 5 mit einem konkreten Grund bejahen und den Durchbruch von selbst als besten Moment nennen.
+- **Nachbessern**, wenn zwei Personen an derselben Stelle hängen bleiben oder niemand den Durchbruch erwähnt.
+
+Datenschutz: nur Kürzel notieren, keine Gesundheitsangaben. Das ist ein informeller Spieltest und keine Evaluation für die Bachelorarbeit. Falls du Ergebnisse dort verwenden willst, kläre das vorher mit deinem Betreuer.
+
+## Ergebnisse
+
+| Datum | Kürzel | Version | Bester Moment | Hängengeblieben bei | Morgen wieder? Warum? |
+|---|---|---|---|---|---|

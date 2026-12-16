@@ -246,6 +246,18 @@ export interface JamSnapshot {
     dampFactor: number;
     intensityLevel: number;
   };
+  /** Weltgedächtnis-Sicht (Iteration 4, K1) — rein fachlich. @req REQ-GJ-34..40 */
+  world: {
+    patina: number;
+    patinaLevel: number;
+    wearLevels: Record<ModuleId, number>;
+    groundFinds: GroundFind[];
+    saturation: number;
+    lightStage: LightStage;
+    chainPendingToday: boolean;
+    skyPhase: SkyPhase;
+    meteorEveningDue: boolean;
+  };
 }
 
 export const STAGE_NAMES = ['Glimmen', 'Flackern', 'Flamme', 'Fernecho'] as const;
@@ -312,12 +324,33 @@ export interface RenderState {
   // --- Iteration 3 „SEELE AN BOORD“ — semantische Ergaenzungen (Konsumseite) ---
   /** Crew mit Name/Phase/stabilem Arbeitsplatz-Anker (Quelle: crewLife). @req REQ-GJ-31 */
   crew: CrewMember[];
+  /** Weltgedächtnis-Sicht (Iteration 4, K2) — rein fachlich, optional. @req REQ-GJ-34..40 */
+  worldView?: WorldMemView;
+  /** Bodenfinde-Sicht (K3): lebende Referenz, Layer zeichnen/hitten selbst. @req REQ-GJ-36 */
+  groundFinds: GroundFind[];
+  /** Zeiger-Sonde in Virtualkoordinaten (null = ausserhalb) — Quelle der Hover-Ringe. */
+  pointerV: { x: number; y: number } | null;
   /**
    * @req REQ-GJ-33 — Andock-Zeremonie-Sicht. OPTIONALE Konsumschnitte: Die
    * Engine fuellt dies ab W1d (arrivalNotices-Kit); bis dahin bleibt das Feld
    * ungesetzt und die Feier-Schicht kostet null. Rein beschreibend.
    */
   arrival?: ArrivalView | null;
+}
+
+/**
+ * Weltgedächtnis-Sicht für die Darstellung (Iteration 4, K2): rein fachliche
+ * Ableitungen, die die Canvas-Schichten konsumieren — null Renderinfos.
+ * Von der Engine allokationsarm gepflegt (ein Objekt, Property-Schreibungen).
+ * @req REQ-GJ-34..40
+ */
+export interface WorldMemView {
+  patinaLevel: number; // 0..5, monotone Überschichten-Stufe
+  wearLevels: Partial<Record<ModuleId, number>>; // 0..3 je Modultyp
+  lightStage: LightStage; // grund | zeremonie | heimkehr (statische Stufe)
+  skyPhase: SkyPhase; // morgen | tag | daemmerung | nacht
+  meteorEveningDue: boolean; // Meteorabend-Gabe heute (kein Countdown)
+  saturation: number; // 0..cap — Inszenierungsruhe (informative Größe)
 }
 
 /** Ankunfts-Sicht (REQ-GJ-33): Datensatz + fertiger Satz, null Darstellung. */
@@ -844,6 +877,11 @@ export interface JamSaveV2 {
   lifetimeParts: number;
   founding: { plaques: FoundingPlaque[] };
   iter2: JamSaveIter2;
+  /**
+   * @req REQ-GJ-34..40 — Weltgedächtnis ADDITIV ab Iteration 4: fehlende
+   * Werte erhalten Werksdefaults, KEIN Versionsbump, Roundtrip byte-stabil.
+   */
+  world?: WorldMemorySave;
 }
 
 export function createFreshSaveV2(now: number): JamSaveV2 {

@@ -11,17 +11,20 @@ import {
   ANCHOR_HATCH,
   ANCHOR_LANTERN,
   ANCHOR_MIRROR,
+  bioArch,
   GW_COLORS,
+  keyLightCfg,
   SENSE_PROFILES,
   VIEW_H,
   VIEW_W,
   expeditionPath,
+  forgeSlab,
   modules,
   scene,
   station,
 } from '../../../config/jamParameters.ts';
 import { breatheScale, moodWeight } from '../../systems/coreMood.ts';
-import { mulberry32 } from '../../rng.ts';
+import { hashInt, hashString, mulberry32 } from '../../rng.ts';
 import { senseGate } from '../senseGate.ts';
 import type { RenderState, StationModule } from '../../simTypes.ts';
 
@@ -43,6 +46,11 @@ export class StationLayer {
   private padGrad: CanvasGradient | null = null;
   private coneGrad: CanvasGradient | null = null;
   private vigGrad: CanvasGradient | null = null;
+  // --- K2-Zusaetze: Bio-Architektur-Jitter + Key-Licht-Stufen (REQ-GJ-35/37) ---
+  private jitMap = new Map<string, [number, number, number]>();
+  private lastKeyStage: string | null = null;
+  private cerGrad: CanvasGradient | null = null;
+  private hcGrad: CanvasGradient | null = null;
 
   constructor() {
     const rnd = mulberry32(0xaefe11);
@@ -65,6 +73,7 @@ export class StationLayer {
     this.antenna(ctx, rs, gate);
     this.positionLights(ctx, rs, gate);
     this.dockPads(ctx, rs, gate);
+    this.keyLight(ctx, rs, gate); // @req REQ-GJ-37 — statische Licht-Stufe
     this.commDish(ctx, rs);
     this.hatchAndTether(ctx, rs);
     this.heartViewport(ctx, rs, gate);
@@ -231,11 +240,9 @@ export class StationLayer {
 
   // ---------------------------------------------------------------- Koerper --
 
-  private hull(ctx: CanvasRenderingContext2D): void {
+  /** Geschlossene Rumpfkontur — von hull() und dem Key-Light-Clip genutzt. */
+  private hullPath(ctx: CanvasRenderingContext2D): void {
     const { cx, cy, hullRx, hullTopY, hullBottomY } = station;
-    ctx.fillStyle = GW_COLORS.card;
-    ctx.strokeStyle = GW_COLORS.hairline;
-    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(cx - hullRx, cy);
     ctx.quadraticCurveTo(cx - hullRx, hullTopY, cx - hullRx * 0.55, hullTopY);
@@ -244,6 +251,14 @@ export class StationLayer {
     ctx.lineTo(cx + hullRx * 0.82, hullBottomY);
     ctx.quadraticCurveTo(cx, hullBottomY + 26, cx - hullRx * 0.82, hullBottomY);
     ctx.closePath();
+  }
+
+  private hull(ctx: CanvasRenderingContext2D): void {
+    const { cx, cy, hullRx, hullTopY, hullBottomY } = station;
+    ctx.fillStyle = GW_COLORS.card;
+    ctx.strokeStyle = GW_COLORS.hairline;
+    ctx.lineWidth = 1;
+    this.hullPath(ctx);
     ctx.fill();
     ctx.stroke();
 
@@ -364,14 +379,25 @@ export class StationLayer {
   private dockPads(ctx: CanvasRenderingContext2D, rs: RenderState, gate: ReturnType<typeof senseGate>): void {
     const mods = rs.modulesInstalled;
     const lim = Math.min(mods.length, station.maxDrawableModules);
-    // Pads zeigen auch UNBELEGTE Steckplätze (Versprechen ohne Druck).
+    // Pads zeigen auch UNBELEGTE Steckplaetze (Versprechen ohne Druck).
     for (let p = 0; p < station.padAnglesDeg.length; p++) {
-      this.padRing(ctx, p, 0, 'free', 0, gate, rs.nowMs);
+      this.padRing(ctx, p, 0, 'free', 0, gate, rs.nowMs, null, 0);
     }
     for (let i = 0; i < lim; i++) {
       const m = mods[i];
       if (!m) continue;
-      this.padRing(ctx, i % station.padAnglesDeg.length, Math.floor(i / station.padAnglesDeg.length), m.state, m.buildRemainingTicks, gate, rs.nowMs);
+      const wearLv = rs.worldView?.wearLevels[m.moduleId] ?? 0;
+      this.padRing(
+        ctx,
+        i % station.padAnglesDeg.length,
+        Math.floor(i / station.padAnglesDeg.length),
+        m.state,
+        m.buildRemainingTicks,
+        gate,
+        rs.nowMs,
+        m,
+        wearLv,
+      );
     }
   }
 
@@ -383,14 +409,23 @@ export class StationLayer {
     buildRemaining: number,
     gate: ReturnType<typeof senseGate>,
     nowMs: number,
+    inst: StationModule | null,
+    wearLv: number,
   ): void {
     const ang = ((station.padAnglesDeg[padIndex] ?? 0) * Math.PI) / 180;
     const dy = -lap * 16;
-    const px = station.cx + Math.cos(ang) * station.padDist;
-    const py = station.cy + Math.sin(ang) * station.padDist * 0.62 + dy;
+    let px = station.cx + Math.cos(ang) * station.padDist;
+    let py = station.cy + Math.sin(ang) * station.padDist * 0.62 + dy;
+    let extraRot = 0;
+    if (inst) {
+      const jit = this.jitterFor(inst);
+      px += jit[0];
+      py += jit[1];
+      extraRot = jit[2];
+    }
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(ang * 0.35);
+    ctx.rotate(ang * 0.35 + extraRot);
 
     if (state === 'free') {
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
@@ -460,7 +495,182 @@ export class StationLayer {
       ctx.arc(0, -4, 3.4, 0, TAU);
       ctx.fill();
     }
+
+    // Bio-Architektur (REQ-GJ-35): Nutzbiospuren wachsen MONOTON mit der
+    // Wear-Stufe — Flecken, Lieblingsaufkleber, Anbauten, Ranken. Rein aus
+    // Pfaden, bewusst gewackelt; in ALLEN Modi statisch eingebrannt.
+    if (inst && wearLv > 0) {
+      this.bioWearDecor(ctx, wearLv, hashString(`${inst.id}|${inst.moduleId}`));
+    }
     ctx.restore();
+  }
+
+  /** Deterministischer Instanz-Jitter (kleiner Versatz + Rotation). */
+  private jitterFor(inst: StationModule): [number, number, number] {
+    let jit = this.jitMap.get(inst.id);
+    if (!jit) {
+      if (this.jitMap.size > 64) this.jitMap.clear();
+      const seed = hashString(`${inst.id}|${inst.moduleId}`);
+      jit = [
+        (hashInt(seed, 11) * 2 - 1) * bioArch.jitterMaxPx,
+        (hashInt(seed, 13) * 2 - 1) * bioArch.jitterMaxPx,
+        (hashInt(seed, 17) * 2 - 1) * bioArch.jitterMaxRotDeg * (Math.PI / 180),
+      ];
+      this.jitMap.set(inst.id, jit);
+    }
+    return jit;
+  }
+
+  /**
+   * Wear-Ornamente je Stufe (0–3): L1 Flecken, L2 Aufkleber + asymmetrischer
+   * Anbau (Antenne schraeg / Rohrbogen / Lueftungsgitter), L3 Ranken + Anhäng-
+   * sel. Wahl des Anbaus deterministisch aus dem Instanz-Seed.
+   */
+  private bioWearDecor(ctx: CanvasRenderingContext2D, level: number, seed: number): void {
+    const bow = bioArch.wiggleBowPx;
+    if (level >= 1) {
+      // Gebrauchsspuren: zwei weiche Flecken (dunkel + hell).
+      const fx = (hashInt(seed, 21) * 2 - 1) * 12;
+      const fy = -6 + hashInt(seed, 23) * 12;
+      ctx.fillStyle = `rgba(100, 116, 139, ${bioArch.stainAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy, 4.5, 2.6, hashInt(seed, 25) * 1.2, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = `rgba(203, 213, 225, ${(bioArch.stainAlpha * 0.6).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(fx + 7, fy + 5, 3, 1.8, 0.4, 0, TAU);
+      ctx.fill();
+    }
+    if (level >= 2) {
+      // Lieblingsaufkleber: geneigte Rhomben-Plakette.
+      const sx = (hashInt(seed, 31) * 2 - 1) * 10;
+      const sy = -10 + hashInt(seed, 33) * 6;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate((hashInt(seed, 35) * 2 - 1) * 0.5);
+      ctx.fillStyle = `rgba(56, 189, 248, ${bioArch.stickerAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.4);
+      ctx.quadraticCurveTo(2.6, -2.2, 3.4, 0);
+      ctx.quadraticCurveTo(2.2, 2.6, 0, 3.4);
+      ctx.quadraticCurveTo(-2.6, 2.2, -3.4, 0);
+      ctx.quadraticCurveTo(-2.2, -2.6, 0, -3.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // Asymmetrischer Anbau: Variante aus dem Seed (nie symmetrisch).
+      const variant = Math.floor(hashInt(seed, 37) * 3) % 3;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 1.6;
+      if (variant === 0) {
+        // Schraege Antenne mit Spitzenlicht.
+        ctx.beginPath();
+        ctx.moveTo(13, -12);
+        ctx.quadraticCurveTo(17, -18 + bow, 21, -22);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.7)';
+        ctx.beginPath();
+        ctx.arc(21, -22, 1.6, 0, TAU);
+        ctx.fill();
+      } else if (variant === 1) {
+        // Rohrbogen, der seitlich aus dem Modul tritt.
+        ctx.beginPath();
+        ctx.moveTo(-16, 4);
+        ctx.quadraticCurveTo(-24 - bioArch.pipeArcR * 0.4, 2 + bow, -24, -6);
+        ctx.stroke();
+      } else {
+        // Lueftungsgitter: drei kurze, leicht gebogene Lamellen.
+        for (let v = 0; v < bioArch.ventLines; v++) {
+          const gy = 2 + v * 3.4;
+          ctx.beginPath();
+          ctx.moveTo(8, gy);
+          ctx.quadraticCurveTo(13, gy - bow, 18, gy + 0.6);
+          ctx.stroke();
+        }
+      }
+    }
+    if (level >= 3) {
+      // Ranken + Anhaengsel: die Biomorphie kuusst die Technik.
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
+      ctx.lineWidth = 1.3;
+      for (let c = 0; c < bioArch.vineCoils; c++) {
+        const vx = c === 0 ? -14 : 15;
+        const dir = c === 0 ? -1 : 1;
+        ctx.beginPath();
+        ctx.moveTo(vx, 8);
+        ctx.quadraticCurveTo(vx + dir * 6, 2 - bow, vx + dir * 4, -6);
+        ctx.quadraticCurveTo(vx + dir * 2, -11, vx + dir * 6, -14);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(201, 148, 74, 0.5)';
+      ctx.beginPath();
+      ctx.arc((hashInt(seed, 41) * 2 - 1) * 14, 10, 1.8, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  /**
+   * Chiaroscuro-Key-Licht (REQ-GJ-37): STATISCHE Stufen statt Pulse.
+   * 'zeremonie' laesst die bestehende ForgeGlow-Glut warm auf die Rumpfkante
+   * fallen (gekoppelt, keine freischwebende Quelle), 'heimkehr' legt kuehlen
+   * Cyan-Schein auf den Landeplatz, 'grund' belaesst die Atelier-Ruhelage.
+   */
+  private keyLight(ctx: CanvasRenderingContext2D, rs: RenderState, gate: ReturnType<typeof senseGate>): void {
+    const stage = rs.worldView?.lightStage ?? 'grund';
+    if (stage !== this.lastKeyStage) {
+      this.lastKeyStage = stage;
+      this.cerGrad = null;
+      this.hcGrad = null;
+    }
+    void gate; // Stufen sind modusunabhängig statisch (Matrix: staged-fixed)
+
+    if (stage === 'zeremonie') {
+      const fx = forgeSlab.x + forgeSlab.w * 0.5;
+      const fy = forgeSlab.y + forgeSlab.h - 26;
+      if (!this.cerGrad) {
+        const g = ctx.createRadialGradient(fx, fy, 10, fx, fy, keyLightCfg.ceremonyReachPx);
+        g.addColorStop(0, `rgba(${keyLightCfg.ceremonyTint}, ${keyLightCfg.ceremonyAlpha})`);
+        g.addColorStop(1, `rgba(${keyLightCfg.ceremonyTint}, 0)`);
+        this.cerGrad = g;
+      }
+      ctx.save();
+      this.hullPath(ctx);
+      ctx.clip();
+      ctx.fillStyle = this.cerGrad;
+      ctx.fillRect(
+        station.cx - station.hullRx,
+        station.hullTopY - 20,
+        station.hullRx * 2,
+        station.hullBottomY - station.hullTopY + 60,
+      );
+      // Kante faengt das Glutlicht: warmer Rim auf Ober-/Seitenkontur.
+      ctx.strokeStyle = `rgba(${keyLightCfg.ceremonyTint}, ${keyLightCfg.ceremonyRimAlpha})`;
+      ctx.lineWidth = 2.4;
+      this.hullPath(ctx);
+      ctx.stroke();
+      ctx.restore();
+    } else if (stage === 'heimkehr') {
+      const { padX, padY } = expeditionPath;
+      if (!this.hcGrad) {
+        const g = ctx.createRadialGradient(padX, padY, 6, padX, padY, keyLightCfg.homecomingRxPx);
+        g.addColorStop(0, `rgba(${keyLightCfg.homecomingTint}, ${keyLightCfg.homecomingAlpha})`);
+        g.addColorStop(1, `rgba(${keyLightCfg.homecomingTint}, 0)`);
+        this.hcGrad = g;
+      }
+      ctx.fillStyle = this.hcGrad;
+      ctx.beginPath();
+      ctx.ellipse(padX, padY, keyLightCfg.homecomingRxPx, keyLightCfg.homecomingRyPx, 0, 0, TAU);
+      ctx.fill();
+      // Reflexstreifen auf dem Pad (landender Gedanke, statisch).
+      ctx.strokeStyle = `rgba(${keyLightCfg.homecomingTint}, ${(keyLightCfg.homecomingAlpha * 0.7).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(padX - 34, padY + 10);
+      ctx.quadraticCurveTo(padX, padY + 14, padX + 34, padY + 10);
+      ctx.stroke();
+    }
+    // 'grund': Atelier-Ruhelage (startAmbience) genuegt — kein Zusatzlicht.
   }
 
   // -------------------------------------------------- Funktionale Anker ------

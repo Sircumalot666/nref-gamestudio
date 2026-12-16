@@ -4,6 +4,7 @@
 // Jede Konstante traegt ihre Bezugs-ID.
 
 import type { Sense, ModuleId } from '../engine/simTypes.ts';
+import { hashInt, hashString } from '../engine/rng.ts';
 
 // --- Buehne -----------------------------------------------------------------
 export const VIEW_W = 1600;
@@ -509,6 +510,136 @@ export const world = {
  * Glüh-Wesen (Tier 1–3) ist rein kosmetisch und lehnt sich an den Rang an;
  * hier liegen KEINE Wirtschaftszahlen (Chancen/Werte unveraendert, Ziffer 2).
  */
+// --- Iteration 4 „DIE WELT ERZAEHLT“ — K2 Canvas-Verkoerperung (Req-Band 34–40) --
+// Ausschliessliche Heimat aller neuen Darstellungs-Schwellenwerte (Hartregel).
+
+/** Feste Modulreihenfolge — allokationsfreie Iteration im Render-Sync. @req REQ-GJ-35 */
+export const MODULE_ID_ORDER = ['werkstatt', 'greenhouse', 'antenna', 'habitat', 'labor'] as const satisfies readonly ModuleId[];
+
+/**
+ * @req REQ-GJ-35 — Crew-Koerper als Pfadfiguren: exakt zwei Posen ('werkeln'
+ * gebeugt am Anker, 'schlendern' aufrecht zwischen Anker und Pausenzone).
+ * Hauttoene bewusst NEUTRAL im Slate-Spektrum (keine Ethnie-Kodierung);
+ * Figuren treten leicht seitversetzt neben die bestehenden Namensschilder.
+ */
+export const crewFigure = {
+  footDropPx: 26, // Fusslinie unter dem Ankerpunkt (Platte bleibt frei)
+  sideOffsetPx: 14, // Seitversatz zur Namensplatte
+  fanGapPx: 13, // Staffelung mehrerer Figuren am selben Anker
+  headR: 4.6,
+  torsoW: 11,
+  torsoH: 15,
+  legLen: 9,
+  leanWorkingDeg: 13, // 'werkeln': gebeugt Richtung Arbeitsflaeche
+  strideTurnsMin: 1.6, // Schrittzyclen pro Weg (Klammer)
+  strideTurnsMax: 3.4,
+  armSwingLivePx: 4.5, // vivid: fluessiges Armpendel
+  armSwingSoftPx: 1.6, // balanced: sanfter Mikro-Loop (250ms-Transitionen)
+  swayPeriodMs: 3200, // vivides Gewichtsverlagern im Stand
+  elbowBobPeriodMs: 2600, // werkeln: Ellbogen-Mikrohub
+  curveLiftPx: 24, // Wegschloengerung Anker <-> Pausenzone
+  skins: ['#cbd5e1', '#b7c3d6', '#adb9cf', '#c2ccdd', '#a3b2ca'] as const,
+  suits: ['#243149', '#1f2a3d', '#2b3550'] as const,
+  restSpots: [
+    { x: 350, y: 612 },
+    { x: 1108, y: 614 },
+    { x: 516, y: 742 },
+  ] as const, // Pausenzone (freie Buehnenflaechen, kein Moebelkonflikt)
+} as const;
+
+/**
+ * @req REQ-GJ-35 — Bio-Architektur: Nutzbiospuren wachsen MONOTON mit der
+ * Wear-Stufe (nie zurueck). Jitter deterministisch je Modul-INSTANZ; alle
+ * Ornamente rein aus Pfaden, bewusst gewackelt statt 1px-Hairlines.
+ */
+export const bioArch = {
+  jitterMaxPx: 3,
+  jitterMaxRotDeg: 2.4,
+  stainCount: 2,
+  stainAlpha: 0.2,
+  stickerAlpha: 0.5,
+  antennaLen: 13,
+  pipeArcR: 11,
+  ventLines: 3,
+  vineCoils: 2,
+  wiggleBowPx: 1.6,
+} as const;
+
+/**
+ * @req REQ-GJ-34 — Goldenes-Patina-Overlay: GEDAEMPFTES Bernstein (die volle
+ * #F59E0B-Salienz bleibt der Belohnung reserviert — Gold-Kontrast-Reserve;
+ * der Zeremonien-Peak bleibt die hellste warme Stelle der Welt).
+ */
+export const patinaVeil = {
+  tint: '201, 148, 74', // weiches Messing-Amber, nie Signalfarbe
+  edgeAlphas: [0, 0.05, 0.08, 0.11, 0.14, 0.17] as const, // Stufe 0..5
+  ringAlphas: [0, 0.06, 0.1, 0.14, 0.18, 0.22] as const,
+  deckAlphas: [0, 0.03, 0.05, 0.07, 0.09, 0.11] as const,
+  sheenAlphaVivid: 0.05, // einziger Bewegungsanteil (vivid, sehr dezent)
+  sheenPeriodMs: 6400,
+} as const;
+
+/**
+ * @req REQ-GJ-37 — Chiaroscuro-Key-Licht: STATISCHE Stufen statt Pulse.
+ * 'zeremonie' koppelt an die bestehende ForgeGlow-Glut (keine neue freie
+ * Bernstein-Quelle), 'heimkehr' kuehlt am Landeplatz, 'grund' = Atelierruhe.
+ */
+export const keyLightCfg = {
+  ceremonyTint: '214, 142, 64',
+  ceremonyAlpha: 0.16,
+  ceremonyReachPx: 360,
+  ceremonyRimAlpha: 0.22,
+  homecomingTint: '103, 196, 244',
+  homecomingAlpha: 0.17,
+  homecomingRxPx: 150,
+  homecomingRyPx: 46,
+} as const;
+
+/** @req REQ-GJ-37 — Filmkorn: einmal statisch vorgerechnet, DPR-fest. */
+export const filmGrain = {
+  tileCssPx: 128,
+  alpha: 0.045, // innerhalb der Vorgabe 0.03–0.06
+} as const;
+
+/**
+ * @req REQ-GJ-40 — Himmelstheater: Milchstraszenband aus 3 geschichteten
+ * Bogenschaemen (deterministische Punktwolken), Sternfunken ohne Quadrat-
+ * pixel, Horizon-Airglow, Meteorabend deterministisch ueber den Abend
+ * verteilt (reine Gabe — kein Countdown, kein Verlustfenster).
+ */
+export const skyTheatre = {
+  ribbonCount: 3,
+  dotCountPerRibbon: 54,
+  starCount: 64,
+  twinkleEveryNth: 3, // vivid-Twinkle-Subset
+  bandTiltDeg: -6.5,
+  ribbonGapY: 26,
+  bandCenterY: { morgen: 148, tag: 196, daemmerung: 224, nacht: 246 } as const,
+  bandAlpha: { morgen: 0.5, tag: 0.3, daemmerung: 0.75, nacht: 1 } as const,
+  dotTints: {
+    morgen: '214, 197, 255',
+    tag: '226, 232, 240',
+    daemmerung: '196, 181, 253',
+    nacht: '241, 245, 249',
+  } as const,
+  backboneTints: {
+    morgen: '125, 211, 252',
+    tag: '148, 163, 184',
+    daemmerung: '167, 139, 250',
+    nacht: '148, 163, 184',
+  } as const,
+  airGlowY: 648,
+  airGlowAlpha: { morgen: 0.05, tag: 0.03, daemmerung: 0.08, nacht: 0.06 } as const,
+  meteorCount: 3,
+  meteorWindows: [
+    { start: 0.665, span: 0.032 },
+    { start: 0.706, span: 0.03 },
+    { start: 0.748, span: 0.034 },
+  ] as const, // Bruchteile des Kalendertags (Daemmerung bis Abend)
+  meteorLenPx: 190,
+  meteorFrozenUFraction: 0.5, // calm: eingefrorene Bahnposition
+} as const;
+
 export const relicIdentity = {
   names: [
     'Verbogene Teetasse',
@@ -533,4 +664,41 @@ export const relicIdentity = {
     'von der Signalboje Nebelhorn',
   ] as const,
 } as const;
+
+/**
+ * @req REQ-GJ-36 — Bodenfinde auf der Buehne (K3): statische Stein-Markierungen
+ * auf dem freien Vorboden, Hover-Ring (>= 44 CSS-Pixel wirksam) als einzige
+ * Interaktions-Affordance. Ringfarben: warmer Bernsteinton nur in
+ * balanced/vivid (salience), calm bekommt den neutralen Slate-Ring — statisch
+ * in ALLEN Modi (kein Puls, keine Dauerbewegung).
+ */
+export const groundFindVisual = {
+  bandX: [560, 1040] as const, // freier Vorboden zwischen Schmiede und Vitrine
+  bandY: 742,
+  jitterY: 10,
+  stoneRx: 7,
+  stoneRy: 4.6,
+  hitRadiusPx: 44, // wirksame Mindest-Hitbox in CSS-Pixeln (Skala-kompensiert)
+  ringWidthPx: 2,
+  ringCalm: 'rgba(148, 163, 184, 0.35)',
+  ringWarm: 'rgba(245, 158, 11, 0.35)',
+  fill: '#1A2234',
+  rim: 'rgba(148, 163, 184, 0.45)',
+  fleckAlpha: 0.5,
+} as const;
+
+/**
+ * Deterministische Buehnenposition eines Bodenunds (rein aus der Id — die
+ * Szene entscheidet Positionen, die Engine kennt nur Ids). Zwei Hash-Anteile
+ * streuen x/y innerhalb des Freibandens, sodass mehrere Funds kaum kollidieren.
+ */
+export function groundFindSpot(id: string): { x: number; y: number } {
+  const u = hashInt(hashString(id), 91);
+  const v = hashInt(hashString(id), 173);
+  const [x0, x1] = groundFindVisual.bandX;
+  const margin = groundFindVisual.stoneRx * 2;
+  const x = x0 + margin + u * (x1 - x0 - margin * 2);
+  const y = groundFindVisual.bandY + (v - 0.5) * groundFindVisual.jitterY;
+  return { x, y };
+}
 
