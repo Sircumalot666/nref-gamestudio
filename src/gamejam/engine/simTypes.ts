@@ -516,7 +516,14 @@ export type JamSimEvent =
   | CouponForgedEvent
   | CouponRedeemedEvent
   | LightDayToggledEvent
-  | SessionReturnWaveEvent;
+  | SessionReturnWaveEvent
+  | PatinaRoseEvent
+  | WearLevelUpEvent
+  | GroundFindSpawnedEvent
+  | GroundFindPickedEvent
+  | LightStageChangedEvent
+  | ChainIgnitedEvent
+  | MeteorEveningBeganEvent;
 
 // --- Iteration 2 „AUSSENPOSTEN“ — Paket A, Teil 3/3 (Meta-Loops) ----------------
 // Streng datengetrieben: KEINE Renderinformationen. Ereignisse rein semantisch.
@@ -682,6 +689,105 @@ export interface LightDayToggledEvent {
 export interface SessionReturnWaveEvent {
   kind: 'sessionReturnWave';
   watchMs: number;
+  atMs: number;
+}
+
+// --- Iteration 4 „DIE WELT ERZAEHLT“ — K1 Weltgedächtnis (Req-Band 34–40) -------
+// Rein fachliche Datensätze: Zahlen, Kennungen, Zustände — null Darstellung.
+
+/** Drei statische Licht-Stufen (kein Puls, keine Dauerbewegung). @req REQ-GJ-37 */
+export type LightStage = 'grund' | 'zeremonie' | 'heimkehr';
+
+/** Vier Tagesphasen des Himmelstempos (Stimmungs-Anker, kein Urteil). @req REQ-GJ-40 */
+export type SkyPhase = 'morgen' | 'tag' | 'daemmerung' | 'nacht';
+
+/**
+ * Bodenfund (REQ-GJ-36): gratis gefunden, verfällt NIE, kein Anspruch und
+ * kein Bedarf — das Aufheben ist eine reine Geste ohne jeden Wirtschaftswert.
+ * `x` bleibt bewusst optional: Positionen entscheidet allein die Szene.
+ */
+export interface GroundFind {
+  id: string;
+  x?: number;
+  foundById: number; // Crew-Mitglied, das den Fund erspäht hat
+  createdAt: number;
+}
+
+/** Laufzeitzustand des Weltgedächtnisses (Append-only-Anteile persistiert). */
+export interface WorldMemoryState {
+  patina: number; // nur ZUWACHS via echte Abschlüsse // @req REQ-GJ-34
+  groundFinds: GroundFind[]; // verweilen, bis sie aufgehoben werden
+  wear: Partial<Record<ModuleId, number>>; // moduleId -> ticksUsed, nie weniger
+  saturation: number; // 0..cap — Inszenierungsmüdigkeit // @req REQ-GJ-38
+  chainFiredDateKey: string | null; // Kalendertag der letzten Voll-Choreo
+  meteorAnnouncedDateKey: string | null; // Ansage-Buchhalte (Gabe bleibt)
+  findSeq: number; // deterministische Fund-Slot-Nummer (seedjournaled)
+  wanderAccMs: number; // Schlenderminuten-Akkumulator (Laufzeit)
+  lightStageCache: LightStage; // zuletzt abgeleitete Stufe (Laufzeit)
+}
+
+/** Persistenter Schnitt des Weltgedächtnisses (additive Save-Erweiterung). */
+export interface WorldMemorySave {
+  patina: number;
+  groundFinds: GroundFind[];
+  wear: Array<[string, number]>;
+  saturation: number;
+  chainFiredDateKey: string | null;
+  meteorAnnouncedDateKey: string | null;
+  findSeq: number;
+}
+
+/** Patina ist gestiegen (ausschließlich aus echtem Abschluss). @req REQ-GJ-34 */
+export interface PatinaRoseEvent {
+  kind: 'patinaRose';
+  amount: number;
+  total: number;
+  level: number;
+  atMs: number;
+}
+
+/** Ein Modul hat eine Wear-Stufe erreicht (kosmetisch, sperrt nie). @req REQ-GJ-35 */
+export interface WearLevelUpEvent {
+  kind: 'wearLevelUp';
+  moduleId: ModuleId;
+  level: number;
+  atMs: number;
+}
+
+/** Ein Bodenfund lag da (Gratis-Gabe, null Wirtschaft). @req REQ-GJ-36 */
+export interface GroundFindSpawnedEvent {
+  kind: 'groundFindSpawned';
+  findId: string;
+  foundById: number;
+  atMs: number;
+}
+
+/** Ein Bodenfund wurde aufgehoben (reine Geste). @req REQ-GJ-36 */
+export interface GroundFindPickedEvent {
+  kind: 'groundFindPicked';
+  findId: string;
+  atMs: number;
+}
+
+/** Licht-Stufe gewechselt (statistisch, EIN Übergang). @req REQ-GJ-37 */
+export interface LightStageChangedEvent {
+  kind: 'lightStageChanged';
+  stage: LightStage;
+  prior: LightStage;
+  atMs: number;
+}
+
+/** Die EINE Voll-Choreo des Kalendertags ist gezündet. @req REQ-GJ-39 */
+export interface ChainIgnitedEvent {
+  kind: 'chainIgnited';
+  dateKey: string;
+  atMs: number;
+}
+
+/** Meteorabend angesagt — Gabe ohne Countdown, ohne Verlustfenster. @req REQ-GJ-40 */
+export interface MeteorEveningBeganEvent {
+  kind: 'meteorEveningBegan';
+  dateKey: string;
   atMs: number;
 }
 
