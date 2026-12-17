@@ -1161,3 +1161,175 @@ Silvana und Marlene erscheinen höchstens namentlich (keine Rollen, keine Sprach
 - Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
 
 — Ende Iteration 6 —
+
+## Phase 1 — VentureQIDLE-x-NREF-Neubau: Engine, Ökonomie & Aufgaben-Planer (REQ-GJ-55..62)
+
+**Status:** SPEC BESCHLOSSEN 2026-12-17 · Autor: User-Briefing (Pivot) · Umfang: PHASE 1/3 — Konfiguration, Ökonomie-Kern & Aufgaben-Planer.
+**Fundament:** Neues `GAME_VISION.md` („VentureQIDLE x NREF“, 62-Zeilen-Fassung, verbindlich für alles). Die flache Iter-6-Mechanik (3-Bauteile-Ausbauten, HUD-Kasten, Werkstück-Logik, alte Expeditions-/Kisten-Logik) wird demontiert und durch den Kern eines vollwertigen Cozy-Sci-Fi-Idle- und Crafting-Spiels ersetzt. Kisten-/Expeditions-/Schmiede-/Forschungs-Gameplay wird in Phase 2/3 auf dieser Basis neu verankert; Phase 1 liefert dafür bereits Sektoren, Materialien, Module, Relikte und Forschung als reine Konfiguration plus OfflineReport-Modal-Hook.
+
+### 1. Werkpakete (je mit Regeltext, maschinenprüfbaren Akzeptanzkriterien und `@req`-Zuordnung)
+
+#### W1 · Konfiguration: jamParameters-Vollbau (`// @req REQ-GJ-55`)
+
+- **Regeltext:** ALLE Parameter liegen ausschließlich in `src/gamejam/config/jamParameters.ts`, sauber typisiert in camelCase-Blöcken wie bisher; JEDER Key trägt seinen `// @req REQ-GJ-5x`-Kommentar. Inhalt: Aufgabengewichte, Checklisten-Ertrag, Start-Ressourcen, Stationen 0–10 mit Formeln, Sektoren, Materialien, Module, Relikte, Forschung, Kapitel, Rang-XP-Kurve, Offline-Cap 12 h sowie der Leichter-Tag-Faktor 0,5 — dieser halbiert ausschließlich KOSTEN (Stationen, Expeditionen); Aufgabenerträge bleiben unverändert voll erhalten.
+- **Akzeptanz (Audit/Unit):**
+  - Grep: jeder Parameter-Key in `jamParameters.ts` führt einen `@req REQ-GJ-5x`-Kommentar; null Schwellenwert-Literale außerhalb der Datei in `src/gamejam/`.
+  - Unit: Leichter Tag halbiert nur Kosten-Pfade; Aufgabenertrag bei aktivem Leichtem Tag identisch mit Basiswert (Diff-Assert).
+  - TypeScript strict ohne `any` in der Konfiguration; `designParameters.ts` diff-leer.
+
+#### W2 · State & Save v4 (`// @req REQ-GJ-56`)
+
+- **Regeltext:** Neuer Spielzustand v4 mit localStorage-Persistenz. Ältere Saves (v2/v3) werden sauber auf den frischen v4-Startzustand zurückgesetzt — keine alten Testaufgaben, keine Legacy-Zuflüsse, keine Alt-Mechanik-Reste im Snapshot. Ein Alt-Save lädt damit bewusst neutral neu; das ist kein Datenverlust im NREF-Sinn, sondern der deklarierte Neubau-Start (Alt-Stände bleiben unangetastet auf Platte, falls eine spätere Phase eine Rückführung beschließt).
+- **Akzeptanz (Unit/DOM):**
+  - Persistenz: v4-Zustand überlebt Reload (Save-Assert auf Ressourcen, Aufgaben, Rang, audioMuted).
+  - Migration: injizierter v2- und v3-Save ergibt exakt den v4-Startzustand (Assert: Start-Ressourcen gemäß Tabelle, null Task, null Expeditions-/Kisten-/Werkstück-Rest).
+  - Kein Lesepfad greift außerhalb des v4-Adapters auf localStorage zu (Import-Audit).
+
+#### W3 · Tick-Loop & Offline (`// @req REQ-GJ-57`)
+
+- **Regeltext:** Passive Generator-Produktion nach GAME_VISION §4: Stufe 0 = 0/min, ab Stufe 1 `Math.floor(12 * Math.pow(level, 1.35))` Bauteile/Min. Der Tick arbeitet mit ganzzahligem Akkumulator-Muster (angebrochene Minuten werden als ganzzahliger Restbestand fortgeführt, kein Float-Drift, keine verlorenen Bruchteile). Beim Laden wird Offline-Fortschritt bis maximal 12 h Cap gutgeschrieben; das Ergebnis wird als `OfflineReport`-Datenstruktur aufbereitet (Bauteile, Dauer, Kap-Anteil) und über einen Modal-Hook bereitgestellt, den Phase 2 mit dem Willkommens-Modal belegt.
+- **Akzeptanz (Unit):**
+  - Produktion für Stufe 1–10 ganzzahlig und formelkonform (Tabellen-Assert gegen `jamParameters`).
+  - Akkumulator-Test: 60 s Tick-Lauf liefert exakt die Formel-Summe (Diff = 0).
+  - Offline > 12 h wird auf Cap gestutzt; Offline ≤ 12 h vollständig; Output ist ein OfflineReport, keine Direkt-UI-Nebenwirkung im Laden.
+
+#### W4 · Abgeleitete Boni: eine zentrale reine Funktion (`// @req REQ-GJ-58`)
+
+- **Regeltext:** EINE zentrale, reine Funktion leitet aus Stationen, aktiven Modulen, Relikten, Forschung und Rang sämtliche Multiplikatoren ab: Generator-Multiplikator, Aufgaben-Bauteil-Multiplikator, Flugzeit-Faktor, Offline-Cap-Addition, Sternenstaub-Multiplikator, Modul-Slots, Rezept-Tiers, Sektor-Freigaben sowie den Rang-Ertragsfaktor `1 + 0,05 · (Rang − 1)` mit `Math.floor` an der Buchungsgrenze. Kein anderes Modul rechnet Boni selbst.
+- **Akzeptanz (Unit):**
+  - Determinismus: gleicher Input-Zustand erzeugt identisches Boni-Objekt; Funktion ohne Seiteneffekte (Audit).
+  - Je Boni-Kanal ein Assert (Modul aktiv vs. inaktiv, Relikt vorhanden vs. fehlend, Forschung freigeschaltet vs. gesperrt, Rang 1 = Faktor 1).
+  - Rang-Ertragsfaktor-Assert: Buchung von 30 Bauteilen bei Rang 3 ergibt floor(30 · 1,10) = 33.
+
+#### W5 · UI-Grundgerüst: Top-Bar, freie Bühne, Dock (`// @req REQ-GJ-59`)
+
+- **Regeltext:** Top-Bar maximal 52 px hoch mit: Bauteile-Anzeige inkl. +X/min-Produktion, Energiezellen, Sternenstaub, Rang mit XP-Balken, aktuellem Kapitel-Ziel, Leichter-Tag-Indikator, Reiz-Modus-Umschalter und EXAKT EINEM Audio-Mute-Button. Die freie Bühne behält mindestens 75 % der Viewport-Höhe — der alte dunkle Kasten unter der Werkstatt entfällt. Ein Bottom-Dock mit maximal 56 px Höhe trägt 5 Buttons (`Aufgaben`, `Stationen`, `Expeditionen`, `Schmiede`, `Forschung & Regal`), die saubere Drawer öffnen; `Esc` schließt sie. Nicht in Phase 1 befindliche Buttons sind dezent deaktiviert mit ehrlichem Kurz-Hinweis (kein TODO-Platzhalter, keine „coming soon“-Prosa).
+- **Akzeptanz (DOM):**
+  - Höhen-Asserts: Top-Bar ≤ 52 px, Dock ≤ 56 px, freie Bühne ≥ 75 % Höhe (Screenshot-Beweis).
+  - Exakt 1 Mute-Button im Baum (Zähl-Assert), Persistenz über Reload.
+  - `Esc` schließt jeden geöffneten Drawer; deaktivierte Buttons tragen `aria-disabled` und einen ehrlichen Kurz-Hinweis; null TODO-/„coming soon“-Strings im DOM.
+
+#### W6 · Planer-Ansichten: drei Tabs (`// @req REQ-GJ-60`)
+
+- **Regeltext:** Der Drawer „Aufgaben“ besitzt drei Tabs: „Heute im Fokus“ mit Sortier-Buttons (hoch/runter) für freie Reihenfolge, „Vorrat“ als Backlog mit 1-Klick-Verschiebung nach Heute, „Erledigt“ als chronologisches Log (neueste oben). Der geschlossene Drawer blockiert die Bühne nicht.
+- **Akzeptanz (DOM):**
+  - Tab-Rollen (`role="tab"`/`tabpanel`) vollständig; aktiver Tab deutlich, Zustand persistiert.
+  - Sortier-Buttons tauschen Positionen zweier Karten (DOM-Reihenfolge-Assert); Vorrat-Verschiebung benötigt exakt 1 Klick; Erledigt-Log streng chronologisch.
+
+#### W7 · Aufgaben-CDM: Erstellen & Bearbeiten (`// @req REQ-GJ-61`)
+
+- **Regeltext:** Aufgaben besitzen Titel, Kategorie (`Arbeit`, `Studium`, `Alltag`, `Projekt`) und Gewicht mit transparenter Belohnungsvorschau: `Kleiner Schritt` +30 Bauteile / +1 Energiezelle / +15 XP, `Standard` +75 / +2 / +40, `Großer Brocken` +180 / +4 / +100. Optionale Checklisten-Unterpunkte geben je +10 Bauteile und +5 XP. Optionale Tages-Routine: Die Aufgabe kehrt am nächsten Kalendertag automatisch in den Vorrat zurück — ohne Strafe bei Nicht-Erledigung. Jede Karte zeigt ihre exakten Bauteile-/Energiezellen-/XP-Werte vorab als Ganzzahlen.
+- **Akzeptanz (DOM/Unit):**
+  - Erstellen, Bearbeiten, Löschen (CRUD-Asserts inkl. Persistenz nach Reload).
+  - Belohnungsvorschau: angezeigte Werte entsprechen exakt der Gewicht-Konfiguration und sind Ganzzahlen (Text-Assert, null Dezimalzeichen).
+  - Routine-Aufgabe erscheint am Folgetag im Vorrat, ohne Verlust-, Strafe- oder Streak-Meldung.
+
+#### W8 · Verbuchung & Feedback (`// @req REQ-GJ-62`)
+
+- **Regeltext:** Das Abhaken von Unterpunkten und Aufgaben verbucht SOFORT Ressourcen und XP mit `Math.floor`, löst einen Audio-Cue (ausschließlich über das zentrale JamAudio-Mute-Gate; `calm` bleibt still) und Floating-Feedback aus (calm: stiller Textwechsel; balanced: sanftes Aufsteigen; vivid: volles Feedback) und aktualisiert Rang- und Kapitel-Logik. Leichter-Tag-Hook: `costWithLightDay()` halbiert heutige Spielkosten (Stationen, Expeditionen), Aufgabenerträge bleiben voll.
+- **Akzeptanz (DOM/Unit):**
+  - Unterpunkt-Check: Snapshot-Diff exakt +10 Bauteile und +5 XP ganzzahlig; Aufgaben-Abschluss entsprechend Gewichtskonfiguration inkl. Rang-Ertragsfaktor.
+  - Rang-Aufstieg bei XP-Überschreitung (`xpForNextRank`), Kapitel-Meilenstein verbucht Bonus als Ganzzahl.
+  - Sense-Asserts: calm ohne Audio-Puls und ohne Floating-Animation; balanced/vivid entsprechend DESIGN_SYSTEM; Mute blockiert jeden Cue.
+  - `costWithLightDay()`: Station/Expedition-Kosten bei aktivem Leichtem Tag exakt halbiert (floor), Aufgabenerträge unverändert.
+
+### 2. Startwerte-Tabelle (alle „Startwerte zum Ausprobieren“)
+
+| Bereich | Startwert |
+| --- | --- |
+| Station-Upgrade-Kosten | `Math.floor(60 * Math.pow(1.55, lvl))` Bauteile je Stufe |
+| Generator-Produktion | Stufe 0 = 0/min; ab Stufe 1: `Math.floor(12 * Math.pow(level, 1.35))` Bauteile/min |
+| Rang-XP-Kurve | `xpForNextRank(r) = Math.floor(100 * Math.pow(r, 1.5))` (Rang 1–20) |
+| Rang-Ertragsfaktor | `1 + 0,05 · (Rang − 1)` Bauteil-Ertrag pro Rang, Floor an Buchungsgrenze |
+| Start-Energiezellen | 3 (sofortiger Expeditions-Einstieg) |
+| Offline-Cap | 12 h |
+| Leichter Tag | Faktor 0,5, ausschließlich Kosten-Halbierung; Erträge voll |
+| Expeditions-Sockel | S1: Dock 0 · 1 Zelle · 20 s · S2: Dock 2 · 2 Zellen · 45 s · S3: Dock 4 · 3 Zellen · 90 s · S4: Dock 6 · 5 Zellen · 180 s |
+| Werkbank-Freigaben | Rezept-Tiers: Stufe 1 Basis · 3 Fein · 5 Meister; Modul-Slots: Start 1 · Stufe 2: 2 · Stufe 4: 3 · Stufe 6: 4 |
+| Sternenprojektor | +10 % seltene Fundstücke/Sternenstaub je Stufe; verkürztes Dachfenster-Intervall |
+
+Forschungs-Knoten (Sternenstaub + Bauteile):
+
+| Knoten | Sternenstaub | Bauteile | Effekt |
+| --- | --- | --- | --- |
+| 1 | 15 | 100 | +10 % Generator |
+| 2 | 30 | 250 | −10 % Flugzeit |
+| 3 | 60 | 600 | +5 % Aufgaben-Bauteile |
+| 4 | 120 | 1500 | +2 h Offline-Cap |
+| 5 | 240 | 4000 | +1 Modul-Slot |
+| 6 | 480 | 10000 | +10 % Sternenstaub |
+
+Relikte (Namen aus Iteration 6):
+
+| Relikt | Effekt |
+| --- | --- |
+| Kupfer-Kompass | +10 % Expeditionsbeute |
+| Bernstein-Prismenglas | +15 % Sternenstaub |
+| Kleines Pflanzenterrarium | +1 Bauteil/min |
+| Alte Sternenkarte | −15 % Dachfenster-Intervall |
+| Messing-Uhrwerk | +2 h Offline-Cap |
+| Wollplaid | +5 % Aufgaben-XP |
+| Kapitel-5-Ehren-Relikt | +10 % Gesamt-Ertrag |
+
+Module-Rezepte (je 2 Materialien; Schmiede folgt in Phase 2):
+
+| Modul | Rezept |
+| --- | --- |
+| Kupfer-Regler | Kupferspule + Messing-Ritzel |
+| Messing-Getriebe | Messing-Ritzel + Quarz-Kern |
+| Resonanz-Spule | Kupferspule + Sternenglas |
+| Quarz-Speicher | Quarz-Kern + Quarz-Kern |
+| Magnet-Greifer | Kupferspule + Quarz-Kern |
+| Sternen-Prisma | Sternenglas + Aether-Linse |
+| Aether-Fokus | Aether-Linse + Quarz-Kern |
+| Chrono-Kern | Aether-Linse + Messing-Ritzel |
+
+Sektor-Beutewerte (Phase 2):
+
+| Sektor | Bauteile | Materialien | Sternenstaub | Relikt-Chance |
+| --- | --- | --- | --- | --- |
+| S1 Trümmergürtel | 40–70 | Kupferspule 55 % / Messing-Ritzel 45 % | — | — |
+| S2 Eisnebel-Station | 90–160 | Quarz-Kern / Sternenglas 50/50 | 1–3 | — |
+| S3 Relais-Turm | 150–260 | Sternenglas 40 % / Aether-Linse 60 % | 2–5 | 10 % |
+| S4 Tiefraum-Observatorium | 280–450 | Aether-Linse | 5–12 | 25 % |
+
+### 3. Demolition/Keep-Map
+
+**ENTFERNEN** (inkl. deren alter Tests: werkstatt, ausbauSystems, ausbauMigration u. a.):
+
+- `engine/systems/werkstatt.ts`, `engine/systems/upgrades.ts`, `engine/systems/expeditions.ts`, `engine/systems/crates.ts`
+- `engine/JamEngine.ts`
+- `persistence/saveAdapter` (v2/v3-Lese- und Migrationspfade; ersetzt durch Save v4)
+- `state/useJamSnapshot.ts`
+- `ui/workshop/WorkshopHUD.tsx`, `ui/workshop/HotspotLayer.tsx`, `ui/workshop/RoomDressing.tsx`
+- `ui/workshop/overlays/ProjectChooser`, `ui/workshop/overlays/ExpeditionChooser`, `ui/workshop/overlays/CrateReveal`, `ui/workshop/overlays/RelictShelf`, `ui/workshop/overlays/relictCopy`
+
+**BEHALTEN + UMBETEN:**
+
+- `WorkshopScene`/`Stage` (Platten, Okafor, Drohne, Sternfeld — Warmbild künftig über `generator >= 1` bzw. Kapitel 1 statt altem Phasen-Durchbruch).
+- `layoutConstants` (Pane-Mathe; alte Hotspot-Konstanten raus).
+- `fxScheduler` inkl. Test (V-2-Reanimation bleibt funktional).
+- `ParticlePool` (einzig legaler Partikelweg, Sense-Gated).
+- JamAudio-Zentrum (Mute persistiert; neue Cue-Namen für Aufgaben-Abschluss und Unterpunkt).
+- `SensoryContext`, `plateRectToScreen`, die 7 PNG-Assets.
+
+**Unberührt:** Die thesis-Fläche (`src/config`, BA-App) bleibt zu 100 % unberührt.
+
+### 4. Hartregeln (unverhandelbar)
+
+- `thesis`-Modus, `.env.local` und `src/config/designParameters.ts` bleiben zu 100 % unberührt (Gate: Playwright 15/15).
+- Gesamter Code strikt in `src/gamejam/`.
+- 0 Unicode-Emojis im gesamten Repository (Code, UI, Kommentare, Tests).
+- Alle sichtbaren Zahlen sind `Math.floor`-Ganzzahlen; keine Fließkommazahlen im UI.
+- NREF: kein Verfall, keine Strafe, keine Streaks; Routine-Rückkehr ohne Strafe; Offline ohne Verlust; Leichter Tag halbiert ausschließlich Kosten.
+- Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+### 5. Abnahme (Definition of Done, aus User-Briefing)
+
+- `tsc` 0 Fehler.
+- `vitest src/gamejam` grün.
+- Playwright Thesis 15/15.
+- Emoji-Scan 0.
+- Live-Flow (echter Lauf): Aufgabe mit 2 Unterpunkten anlegen → 1 Unterpunkt abhaken → Aufgabe erledigen → Bauteile/Energiezellen/XP steigen als Ganzzahlen; exakt 1 Audio-Button sichtbar; Top-Bar + Dock lassen mindestens 75 % der Bühne frei. Screenshot als Abnahme-Artefakt.
+
+— Ende Phase 1 (Spec) —

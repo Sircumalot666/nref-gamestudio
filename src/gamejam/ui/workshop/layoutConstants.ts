@@ -1,9 +1,7 @@
 // Normalisierte Buehnen-Geometrie fuers 1-Raum-Vertikalschnitt-Diorama.
 // Alle Angaben sind Bruchteile der Raumtafelkante (2720x1530) und dienen als
 // dokumentierte Tuning-Konstanten — keine Magie in den Komponenten.
-// @req REQ-GJ-42..46, REQ-GJ-47..54
-
-import { legacyStation } from '../../config/jamParameters.ts';
+// // @req REQ-GJ-42..46
 
 /** Seitenverhaeltnis der Raumtafeln (Breite / Hoehe). */
 export const PLATE_RATIO = 2720 / 1530;
@@ -96,31 +94,10 @@ export function platePointToScreen(lay: CoverLayout, nx: number, ny: number): { 
 }
 
 // ---------------------------------------------------------------------------
-// HOTSPOT-ANKER (REQ-GJ-51/48/49/50) — unsichtbare Aktivzonen ueber den Motiven.
-// Jeweils(cx, cy, rw, rh) in Tafel-Anteilen; rw/rh sind Halbbreite/-hoehe.
-// Okafor-Anker deckt BEIDE Posen ab (Arbeitsplatz 0.205 bis Mitte des
-// Schlenderkorridors 0.33) — die Flaeche bleibt statisch klickbar, egal wo
-// die Figur gerade steht.
+// SZENEN-ANKER — Buehnenpunkte fuer Bloecke, Partikel-Bursts und Drohne.
+// Jeweils (cx, cy, r) bzw. (cx, cy) in Tafel-Anteilen. Die alten Hotspot-
+// Aktivzonen sind mit der Iter-5/6-Interaktion entfallen.
 // ---------------------------------------------------------------------------
-
-export const HOTSPOTS = {
-  /** Okafor selbst — Korridor-Union beider Posen (schlanker Schnitt, damit
-   *  die Werkbank-Variante in der Union gewinnt: Reihenfolge = Paint-Rang). */
-  okafor: { cx: (0.205 + 0.33) / 2, cy: 0.64, rw: 0.055, rh: 0.15 },
-  /** Sesseleck (cozyCorner): Kanne + Leselicht Zone rechts der Bank. */
-  sessleck: { cx: 0.7, cy: 0.66, rw: 0.05, rh: 0.06 },
-  /** Reliktegalseite: Wandregal ueber der Bank. */
-  regal: { cx: 0.14, cy: 0.42, rw: 0.055, rh: 0.07 },
-  /** Landeplattform: Rampen-Andockplatz unten rechts. */
-  landeplattform: { cx: 0.8, cy: 0.735, rw: 0.06, rh: 0.05 },
-  /** Dachfenster: Union-BBox aller vier Panes. */
-  dachfenster: { cx: 0.487, cy: 0.253, rw: 0.075, rh: 0.055 },
-  /** Werkbank: breites Band ueber der Arbeitsflaeche — LETZTER Key gewinnt
-   *  die Schnittmenge mit Okafor (Bank ist die aktive Moebel-Instanz). */
-  werkbank: { cx: 0.345, cy: 0.62, rw: 0.07, rh: 0.055 },
-} as const;
-
-export type HotspotId = keyof typeof HOTSPOTS;
 
 /** Pendelleuchte ueber der Werkbank — Erwachens-Kern (Zeremonie). */
 export const BENCH_LAMP = { cx: 0.315, cy: 0.3, r: 0.075 } as const;
@@ -149,6 +126,3 @@ export const DOCK = {
   entryCy: 0.42,
   sizeFrac: 0.115,
 } as const;
-
-/** Legacyschalter EINMAL gebunden — Composition entscheidet, nichts anderes. */
-export const LEGACY_VISIBLE = legacyStation.enabled;

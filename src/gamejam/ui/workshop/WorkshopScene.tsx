@@ -9,8 +9,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
-import type { WerkstattPhase } from '../../engine/simTypes.ts';
-import { werkstatt } from '../../config/jamParameters.ts';
+import type { WerkstattPhase } from '../../engine/ventureTypes.ts';
 import { shouldWake } from './fxScheduler.ts';
 import { ParticlePool } from '../../engine/render/layers/ParticlePool.ts';
 import {
@@ -234,9 +233,10 @@ export function WorkshopScene({
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [lay, setLay] = useState<CoverLayout | null>(null);
 
+  // Warmbild kuenftig ueber `generator >= 1` (Kapitel 1) statt altem
+  // Phasen-Durchbruch — die alte Zeremonien-Phase entfaellt ersatzlos.
   const warm = phase !== 'coldEmergency';
-  const ceremony = phase === 'ceremony';
-  const crossMs = ceremony ? 1400 : gate.transitionMs;
+  const crossMs = gate.transitionMs;
 
   // --- Preload (alle 6 Quellen) + Deckflaechen-Fitting ------------------------
   useEffect(() => {
@@ -259,7 +259,7 @@ export function WorkshopScene({
     const fit = () => {
       const cw = el.clientWidth;
       const ch = el.clientHeight;
-      // EINZIGE Cover-Herleitung des Raums — Szene, Clips und Hotspots teilen
+      // EINZIGE Cover-Herleitung des Raums — Szene und Clips teilen
       // dieselbe Funktion (REQ-GJ-52: Deckflaeche und Oeffnung skalieren
       // ZWINGEND gemeinsam).
       const l = coverLayout(cw, ch);
@@ -436,7 +436,6 @@ export function WorkshopScene({
     >
       <style>{`@keyframes wk-bob-b { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
 @keyframes wk-bob-v { from { transform: translateY(-6px); } to { transform: translateY(6px); } }
-@keyframes wk-breathe { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.35); } }
 @keyframes wk-stroll { from { transform: translateX(${-strollHalf}%); } to { transform: translateX(${strollHalf}%); } }
 @keyframes wk-twinkle { from { opacity: 0.35; } to { opacity: 0.95; } }
 @keyframes wk-oven-bal { 0%, 100% { opacity: 0.34; } 50% { opacity: 0.58; } }
@@ -508,8 +507,7 @@ export function WorkshopScene({
             background: 'radial-gradient(circle, rgba(245,158,11,0.55) 0%, rgba(245,158,11,0) 70%)',
             opacity: warm ? 0.85 : 0,
             transitionProperty: 'opacity',
-            transitionDuration: `${ceremony ? 1200 : crossMs}ms`,
-            animation: ceremony && gate.motion ? 'wk-breathe 1.6s ease-in-out infinite' : undefined,
+            transitionDuration: `${crossMs}ms`,
           }}
         />
         <div
@@ -522,7 +520,7 @@ export function WorkshopScene({
             background: 'radial-gradient(circle, rgba(245,158,11,0.4) 0%, rgba(245,158,11,0) 72%)',
             opacity: warm ? 0.7 : 0,
             transitionProperty: 'opacity',
-            transitionDuration: `${ceremony ? 1400 : crossMs}ms`,
+            transitionDuration: `${crossMs}ms`,
           }}
         />
 
@@ -596,7 +594,7 @@ export function WorkshopScene({
           />
         </div>
 
-        {/* Sammeldrohne: erst NACH dem Durchbruch, Anflug zum Andockplatz */}
+        {/* Sammeldrohne: steht dauerhaft sichtbar am Andockplatz */}
         {dronePresent && (
           <div
             className="absolute"
@@ -605,14 +603,6 @@ export function WorkshopScene({
               top: droneBaseTop,
               width: droneSize,
               height: droneSize,
-              transform:
-                ceremony && gate.motion
-                  ? `translate(${(DOCK.entryCx - DOCK.padCx) * box.w}px, ${(DOCK.entryCy - DOCK.hoverCy) * box.h}px)`
-                  : undefined,
-              transition:
-                ceremony && gate.motion
-                  ? `transform ${Math.round(werkstatt.ceremonyMs * 0.75)}ms cubic-bezier(0.3, 0.7, 0.2, 1)`
-                  : undefined,
             }}
           >
             <img

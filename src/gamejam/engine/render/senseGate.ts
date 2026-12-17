@@ -3,7 +3,7 @@
 // ausschliesslich aus diesem Gate, damit die Matrix an genau EINER Stelle
 // auditiert werden kann. // @req REQ-GJ-23..29 (gemeinsame Wirkungsbasis)
 
-import type { Sense } from '../simTypes.ts';
+import type { Sense } from '../ventureTypes.ts';
 
 export interface SenseGate {
   /** Fortlaufende Bewegung (Drift, Blinken, Atmen) ueberhaupt erlaubt. */

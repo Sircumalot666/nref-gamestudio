@@ -1,0 +1,202 @@
+// TopBar — einzeilige Status-Leiste des Shells (max. 52 px Hoehe):
+// Bauteile mit ehrlicher +X/min-Rate, Energiezellen, Sternenstaub, Rang mit
+// duennem XP-Balken, aktuelles Kapitel, Leichter-Tag-Schalter, Reiz-Modus-
+// Segmente und der EINE zentrale Audio-Mute-Button. Ruhige Glas-Optik ohne
+// Eigen-Animation; Uebergangszeiten folgen dem Reiz-Modus (calm = sofort).
+// // @req REQ-GJ-59
+
+import { Award, Cog, Flag, Sparkles, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
+import { cn } from '../cn.ts';
+import type { Sense } from '../../engine/ventureTypes.ts';
+
+const SENSE_SEGMENTS: ReadonlyArray<{ value: Sense; label: string }> = [
+  { value: 'calm', label: 'Ruhig' },
+  { value: 'balanced', label: 'Normal' },
+  { value: 'vivid', label: 'Lebhaft' },
+];
+
+/** Ganzzahl-Anzeige: Selektoren liefern Integer, defensiv nochmal floor. */
+function fmt(value: number): string {
+  return Math.floor(value).toLocaleString('de-DE');
+}
+
+export interface TopBarProps {
+  parts: number;
+  ratePerMin: number;
+  cells: number;
+  stardust: number;
+  rank: number;
+  xp: number;
+  xpForNext: number;
+  chapter: number | null;
+  chapterTitle: string | null;
+  lighterDay: boolean;
+  onToggleLighterDay: () => void;
+  sense: Sense;
+  onSenseChange: (sense: Sense) => void;
+  muted: boolean;
+  onToggleMute: () => void;
+  /** calm: keine CSS-Uebergangszeiten am Chrom (Sensory-Disziplin). */
+  instant: boolean;
+}
+
+export function TopBar(props: TopBarProps) {
+  const hover = props.instant ? 'transition-none' : 'transition-colors duration-200';
+  const xpRatio =
+    props.xpForNext > 0 ? Math.min(1, Math.max(0, props.xp / props.xpForNext)) : 0;
+  const chapterLabel =
+    props.chapter === null
+      ? 'Alle Kapitel erreicht'
+      : props.chapterTitle === null
+        ? `Kapitel ${fmt(props.chapter)}`
+        : `Kapitel ${fmt(props.chapter)} · ${props.chapterTitle}`;
+
+  return (
+    <header
+      data-testid="venture-topbar"
+      className="relative z-20 flex h-[52px] shrink-0 items-center gap-2 overflow-hidden border-b border-[rgba(148,163,184,0.12)] bg-[#121826]/80 px-3 backdrop-blur-md sm:gap-3 sm:px-4"
+    >
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <span
+          data-testid="venture-parts"
+          title="Bauteile"
+          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+        >
+          <Cog size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+          <span className="text-xs font-medium tabular-nums">{fmt(props.parts)}</span>
+          <span data-testid="venture-rate" className="text-[11px] tabular-nums text-[#94A3B8]">
+            +{fmt(props.ratePerMin)}/min
+          </span>
+        </span>
+        <span
+          data-testid="venture-cells"
+          title="Energiezellen"
+          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+        >
+          <Zap size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+          <span className="text-xs font-medium tabular-nums">{fmt(props.cells)}</span>
+        </span>
+        <span
+          data-testid="venture-stardust"
+          title="Sternenstaub"
+          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+        >
+          <Sparkles size={14} className="shrink-0 text-[#A78BFA]" aria-hidden="true" />
+          <span className="text-xs font-medium tabular-nums">{fmt(props.stardust)}</span>
+        </span>
+      </div>
+
+      <span className="hidden h-5 w-px shrink-0 bg-[rgba(148,163,184,0.12)] sm:block" aria-hidden="true" />
+
+      <div className="hidden min-w-0 items-center gap-2 sm:flex">
+        <span
+          data-testid="venture-rank"
+          title={`Rang ${fmt(props.rank)}`}
+          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+        >
+          <Award size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+          <span className="text-xs font-medium tabular-nums">{fmt(props.rank)}</span>
+        </span>
+        <span
+          data-testid="venture-xp-bar"
+          role="progressbar"
+          aria-label="XP bis zum naechsten Rang"
+          aria-valuemin={0}
+          aria-valuenow={Math.floor(props.xp)}
+          aria-valuemax={Math.floor(props.xpForNext)}
+          className="block h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(148,163,184,0.15)]"
+        >
+          <span
+            className="block h-full rounded-full bg-[#38BDF8]"
+            style={{ width: `${Math.round(xpRatio * 100)}%` }}
+          />
+        </span>
+        <span
+          data-testid="venture-xp"
+          className="whitespace-nowrap text-[10px] tabular-nums text-[#94A3B8]"
+        >
+          {fmt(props.xp)} / {fmt(props.xpForNext)} XP
+        </span>
+      </div>
+
+      <span className="hidden h-5 w-px shrink-0 bg-[rgba(148,163,184,0.12)] lg:block" aria-hidden="true" />
+
+      <div
+        data-testid="venture-chapter"
+        className="hidden min-w-0 items-center gap-1.5 lg:flex"
+      >
+        <Flag size={14} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
+        <span className="truncate whitespace-nowrap text-xs text-[#94A3B8]">{chapterLabel}</span>
+      </div>
+
+      <div className="min-w-0 flex-1" />
+
+      <button
+        type="button"
+        data-testid="venture-toggle-lighterday"
+        aria-pressed={props.lighterDay}
+        aria-label={props.lighterDay ? 'Leichter Tag ausschalten' : 'Leichten Tag einschalten'}
+        title={props.lighterDay ? 'Leichter Tag: Kosten heute halbiert' : 'Leichten Tag einschalten'}
+        onClick={props.onToggleLighterDay}
+        className={cn(
+          'flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2',
+          hover,
+          props.lighterDay
+            ? 'border-[rgba(245,158,11,0.45)] bg-[rgba(245,158,11,0.12)] text-[#F59E0B]'
+            : 'border-[rgba(148,163,184,0.12)] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+        )}
+      >
+        <Sun size={14} aria-hidden="true" />
+        <span className="hidden text-[11px] xl:inline">Leichter Tag</span>
+      </button>
+
+      <div
+        role="group"
+        aria-label="Reiz-Modus"
+        className="flex shrink-0 items-center rounded-md border border-[rgba(148,163,184,0.12)] p-0.5"
+      >
+        {SENSE_SEGMENTS.map((segment) => {
+          const active = props.sense === segment.value;
+          return (
+            <button
+              key={segment.value}
+              type="button"
+              data-testid={`venture-sense-${segment.value}`}
+              aria-pressed={active}
+              title={segment.label}
+              onClick={() => props.onSenseChange(segment.value)}
+              className={cn(
+                'whitespace-nowrap rounded px-2 py-1 text-[11px]',
+                hover,
+                active
+                  ? 'bg-[rgba(56,189,248,0.15)] text-[#38BDF8]'
+                  : 'text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+              )}
+            >
+              {segment.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        data-testid="venture-audio-mute"
+        aria-pressed={props.muted}
+        aria-label={props.muted ? 'Ton einschalten' : 'Ton ausschalten'}
+        title={props.muted ? 'Ton einschalten' : 'Ton ausschalten'}
+        onClick={props.onToggleMute}
+        className={cn(
+          'flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[rgba(148,163,184,0.12)] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+          hover,
+        )}
+      >
+        {props.muted ? (
+          <VolumeX size={14} aria-hidden="true" />
+        ) : (
+          <Volume2 size={14} aria-hidden="true" />
+        )}
+      </button>
+    </header>
+  );
+}
