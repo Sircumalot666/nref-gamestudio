@@ -126,3 +126,70 @@ export const DOCK = {
   entryCy: 0.42,
   sizeFrac: 0.115,
 } as const;
+
+/**
+ * PHASE 2 W4 (REQ-GJ-66) — FUNDKISTEN-ANKER: Die wartende Kiste sitzt auf der
+ * Landeplattform, sichtbar LINKS der geparkten Drohne. Anteile der Tafel-
+ * kanten; additiv — die Pane-/Cover-Mathe oben bleibt unberuehrt.
+ */
+export const CRATE = {
+  cx: 0.665, // Tafelbreite, Mitte des Kistenmotivs // @req REQ-GJ-66
+  bottomY: 0.752, // Unterkante auf der Plattform-Marke // @req REQ-GJ-66
+  w: 0.056, // Breitenanteil der Kisten-Box // @req REQ-GJ-66
+  h: 0.062, // Hoehenanteil der Kisten-Box // @req REQ-GJ-66
+} as const;
+
+/**
+ * REPARIER-REGEL (Nutzerbug „Kiste liess sich nicht oeffnen“): Bei schmalen
+ * Viewports liegt die Cover-Tafel breiter als die Buehne (negatives offX) —
+ * der Kisten-Anker wanderte samt Klickzone aus dem Viewport. Diese reine
+ * Funktion klemmt die Kisten-BOX horizontal in Tafel-Anteilen so, dass ihre
+ * Screenlage links UND rechts jeweils mind. `marginPx` vom Buehnenrand
+ * entfernt bleibt; Vertikalachse und Motivgroesse bleiben unberuehrt (die
+ * Kiste klebt weiter an der Plattform-Marke). Bei grossen Viewports ergibt
+ * sich exakt die unbehandelte Grundlage. // @req REQ-GJ-66
+ */
+export interface CrateBoxFractions {
+  left: number; // Tafel-Anteil der linken Kante // @req REQ-GJ-66
+  top: number; // Tafel-Anteil der oberen Kante // @req REQ-GJ-66
+  width: number; // Tafel-Anteil der Breite // @req REQ-GJ-66
+  height: number; // Tafel-Anteil der Hoehe // @req REQ-GJ-66
+}
+
+export function clampedCrateBox(params: {
+  offX: number; // Cover-Offset X der Tafel auf der Buehne (px) // @req REQ-GJ-66
+  drawW: number; // gezeichnete Tafelbreite (px) // @req REQ-GJ-66
+  viewW: number; // sichtbare Buehnenbreite (px) // @req REQ-GJ-66
+  marginPx: number; // geforderter Mindestseitenabstand (px) // @req REQ-GJ-66
+}): CrateBoxFractions {
+  const baseLeft = CRATE.cx - CRATE.w / 2;
+  const lower = (params.marginPx - params.offX) / params.drawW;
+  const upper = (params.viewW - params.marginPx - params.offX) / params.drawW - CRATE.w;
+  const left = Math.min(Math.max(baseLeft, lower), Math.max(lower, upper));
+  return { left, top: CRATE.bottomY - CRATE.h, width: CRATE.w, height: CRATE.h };
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 2 W1 — DIEGETISCHE HOTSPOTS (REQ-GJ-63). Vier unsichtbare Klick-
+// Zonen als normierte Tafelkoordinaten (Anteile der 2720x1530-Tafel),
+// platziert ueber dieselbe Buehnen-Geometrie wie die Ebenen darunter.
+// Additiv: Die Pane-/Cover-Mathe oben bleibt unberuehrt.
+// ---------------------------------------------------------------------------
+
+/** Okafor-Gangkorridor: Anteil der Tafelbreite des Schlender-Wegs von der
+ *  Werkbank Richtung Raummitte (hinaus und zurueck, ease-in-out). // @req REQ-GJ-63 */
+export const OKAFOR_WALK = {
+  spanCx: 0.32, // 32 % der Tafelbreite // @req REQ-GJ-63
+} as const;
+
+/** Diegetische Hotspot-Rechtecke in Tafelkoordinaten. // @req REQ-GJ-63 */
+export const DIEGETIC_HOTSPOTS = {
+  /** Werkbank links-mitte (Bankfront + Pendelleuchte). // @req REQ-GJ-63 */
+  werkbank: { x: 0.03, y: 0.22, w: 0.19, h: 0.64 },
+  /** Generatorkessel Raummitte-rechts am Motiv. // @req REQ-GJ-63 */
+  generator: { x: 0.5, y: 0.34, w: 0.19, h: 0.46 },
+  /** Okafor: sein Animationsbereich um Werkbank und Gang. // @req REQ-GJ-63 */
+  okafor: { x: 0.14, y: 0.44, w: 0.37, h: 0.42 },
+  /** Landeplattform mit Rampe rechts. // @req REQ-GJ-63 */
+  landeplattform: { x: 0.68, y: 0.52, w: 0.24, h: 0.4 },
+} as const;

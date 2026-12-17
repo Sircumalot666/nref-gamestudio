@@ -1,21 +1,25 @@
-// useVentureSnapshot — Snapshot-Schicht des Neubaus (Phase 1, W2/W3):
-// useSyncExternalStore ueber dem persistenten v4-Store. JEDE Mutation laeuft
-// ueber commit(): dirty-flag + Autosave-Debounce + sofortiger Schrieb bei
-// pagehide/visibilitychange->hidden (LEKTION P2). Tick-Loop: EIN
-// 1000-ms-Interval treibt advance NUR bei sichtbarem Tab; bei Wieder-
-// sichtbarkeit faehrt EIN Catchup-tick ueber lastTickMs nach — genau EIN
-// Ticker und EIN Listener-Token pro Seite (Module-Guard unten). Reine
+// useVentureSnapshot — Snapshot-Schicht des Neubaus (Phase 1, W2/W3 +
+// Phase-2-Anbindung W3/W5/W6/W7): useSyncExternalStore ueber dem
+// persistenten v4-Store. JEDE Mutation laeuft ueber commit(): dirty-flag +
+// Autosave-Debounce + sofortiger Schrieb bei pagehide/visibilitychange->
+// hidden (LEKTION P2). Tick-Loop: EIN 1000-ms-Interval treibt advance NUR
+// bei sichtbarem Tab — plus arriveIfDue (Expeditions-Ankunft im Tick-Pfad,
+// REQ-GJ-65) und die stille Signal-Sichtbarkeitsregel (REQ-GJ-67); bei
+// Wieder-Sichtbarkeit faehrt EIN Catchup-tick ueber lastTickMs nach — genau
+// EIN Ticker und EIN Listener-Token pro Seite (Module-Guard unten). Reine
 // partsAcc-Drift ohne Bauteil-Buchung bleibt bewusst un-dirty: das
 // (partsAcc, lastSeenMs)-Paar der letzten Sicherung replays den Zwischen-
 // raum exakt (Beweis in ventureTick.test.ts), ein Blanket-Dirty waere
-// Save-Spam. // @req REQ-GJ-56, REQ-GJ-57
+// Save-Spam. // @req REQ-GJ-56, REQ-GJ-57, REQ-GJ-65, REQ-GJ-67
 
 import { useSyncExternalStore } from 'react';
-import { xpForNextRank } from '../config/jamParameters.ts';
+import { stationLevel, xpForNextRank } from '../config/jamParameters.ts';
 import type {
   ChapterProgress,
+  ExpeditionsState,
   OfflineReport,
   ResourceBundle,
+  SectorId,
   Sense,
   StationId,
   StationState,
@@ -29,7 +33,7 @@ import {
   type StorageLike,
 } from '../persistence/ventureSave.ts';
 import { advance, generatorRatePerMin } from '../engine/venture/tick.ts';
-import { applyOfflineProgress } from '../engine/venture/offline.ts';
+import { applyOfflineProgress, collectOffline as collectOfflineInState, type OfflineCollectOutcome } from '../engine/venture/offline.ts';
 import { deriveBonuses } from '../engine/venture/derived.ts';
 import {
   checkSubItem as checkSubItemInState,
@@ -46,9 +50,30 @@ import {
   type TaskInput,
 } from '../engine/venture/tasks.ts';
 import {
+  chapterProgress,
   stationUpgrade as stationUpgradeInState,
+  stationUpgradeCostFor,
+  type ChapterProgressData,
   type StationUpgradeOutcome,
 } from '../engine/venture/chapters.ts';
+import {
+  arriveIfDue,
+  openCrate as openCrateInState,
+  startExpedition as startExpeditionInState,
+  type OpenCrateOutcome,
+  type StartExpeditionOutcome,
+} from '../engine/venture/expeditions.ts';
+import {
+  collectSignal as collectSignalInState,
+  forceSignalDue,
+  onVisibilityChange as onSignalVisibilityChange,
+  signalDue,
+  signalWindowActive,
+  signalWindowProgress01,
+  stepSignalWindow,
+  type SignalOutcome,
+} from '../engine/venture/skylight.ts';
+import { ACTIVE_SIGNAL_WINDOW_MS } from '../engine/ventureTypes.ts';
 
 // --- Selektoren (rein; Phase-2-UI verbraucht sie) ------------------------------
 
@@ -110,6 +135,78 @@ export function selectMuted(state: VentureState): boolean {
   return state.muted;
 }
 
+/** Expeditions-Sicht: Status, Sektor, eta und Restzeit (0, wenn faellig/frei).
+ * reine Daten — KEINE Belohnungsdaten (KEIN Vorab-Spoiler). // @req REQ-GJ-65 */
+export interface ExpeditionView {
+  status: ExpeditionsState['status']; // @req REQ-GJ-65
+  sectorId: SectorId | null; // @req REQ-GJ-65
+  etaMs: number | null; // @req REQ-GJ-65
+  restzeitMs: number; // @req REQ-GJ-65
+}
+
+/** Expeditions-Zustand inklusive Restzeit des laufenden Flugs. // @req REQ-GJ-65 */
+export function selectExpedition(state: VentureState, nowMs: number): ExpeditionView {
+  const e = state.expedition;
+  return {
+    status: e.status,
+    sectorId: e.sectorId,
+    etaMs: e.etaMs,
+    restzeitMs: e.status === 'away' && e.etaMs !== null ? Math.max(0, e.etaMs - nowMs) : 0,
+  };
+}
+
+/** Wartet eine Fundkiste auf dem Lande-Pad? (Exakt EINE Kiste.) // @req REQ-GJ-65 */
+export function selectCrateReady(state: VentureState): boolean {
+  return state.expedition.status === 'crateReady'; // @req REQ-GJ-65
+}
+
+/** Aktuelles Niveau einer Station. // @req REQ-GJ-65 */
+export function selectStationLevel(state: VentureState, stationId: StationId): number {
+  return state.stations[stationId].level;
+}
+
+/** Anzeige-Kosten der NAECHSTEN Station-Stufe via costWithLightDay (Leichter
+ * Tag halbiert, mindestens 1); 0 auf Maximalstufe. // @req REQ-GJ-65 */
+export function selectStationCost(state: VentureState, stationId: StationId): number {
+  if (state.stations[stationId].level >= stationLevel.max) return 0;
+  return stationUpgradeCostFor(state, stationId);
+}
+
+/** Kapitel-Fortschritt der Top-Bar (aktives Kapitel, Schritte, Phase-3). // @req REQ-GJ-69 */
+export function selectChapterProgress(state: VentureState): ChapterProgressData {
+  return chapterProgress(state);
+}
+
+/** Naechstes Dachfenster-Signal: Plan-Zeit und Faelligkeit (UI rendert es
+ * nur bei sichtbarem Tab — Engine liefert Due-Berechnung). // @req REQ-GJ-67 */
+export function selectNextSignal(state: VentureState, nowMs: number): { nextAtMs: number; due: boolean } {
+  return { nextAtMs: state.nextSignalAtMs, due: signalDue(state, nowMs) };
+}
+
+/**
+ * AKTIVES SIGNAL-FENSTER der Buehne (UI-B W5): Der Streifen ist nur
+ * waehrend des Transit-Fensters sichtbar/anklickbar — die Fenster-Domäne
+ * lebt in der Engine (Arming im Tick, stiller Verfall), der Selektor ist
+ * reine Ableitung. // @req REQ-GJ-67
+ */
+export interface SignalWindowView {
+  active: boolean; // @req REQ-GJ-67
+  startedAtMs: number | null; // @req REQ-GJ-67
+  windowMs: number; // @req REQ-GJ-67
+  progress01: number; // @req REQ-GJ-67
+}
+
+/** Aktives Dachfenster-Fenster inklusive Animation-Sync-Fortschritt. // @req REQ-GJ-67 */
+export function selectSignalWindow(state: VentureState, nowMs: number): SignalWindowView {
+  const active = signalWindowActive(state, nowMs); // @req REQ-GJ-67
+  return {
+    active, // @req REQ-GJ-67
+    startedAtMs: active ? (state.activeSignalStartedAtMs ?? null) : null, // @req REQ-GJ-67
+    windowMs: state.activeSignalWindowMs ?? ACTIVE_SIGNAL_WINDOW_MS, // @req REQ-GJ-67
+    progress01: signalWindowProgress01(state, nowMs), // @req REQ-GJ-67
+  };
+}
+
 // --- Store -----------------------------------------------------------------------
 
 /** Test-injizierbare Abhaengigkeiten. // @req REQ-GJ-56 */
@@ -135,6 +232,17 @@ export interface VentureStoreActions {
   setSensory(sense: Sense): void;
   toggleMute(): void;
   stationUpgrade(stationId: StationId): StationUpgradeOutcome;
+  startExpedition(sectorId: SectorId): StartExpeditionOutcome; // @req REQ-GJ-65
+  openCrate(): OpenCrateOutcome; // @req REQ-GJ-65
+  collectSignal(): SignalOutcome; // @req REQ-GJ-67
+  collectOffline(): OfflineCollectOutcome; // @req REQ-GJ-68
+  /**
+   * DEV-TEST-HAKEN (?signalForceDue=1): sofort faelliges Signal erzwingen —
+   * ausschliesslich fuer Playwright-Abnahmen; ohne den Query-Parameter
+   * existiert dieser Pfad nicht (kein Produktions-Einfluss).
+   * // @req REQ-GJ-67 testhook
+   */
+  devForceSignalDue(): void;
 }
 
 /** Store-Vertrag: Snapshot + Subscribe + Aktionen + Testgriffe. // @req REQ-GJ-56 */
@@ -170,6 +278,16 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   const isVisible = deps.isVisible ?? defaultIsVisible;
 
   let state = loadVentureState(deps.storage, now());
+  // EPHEMERES SIGNAL-FENSTER normalisieren (UI-B W5): Aeltere v4-Staende
+  // ohne die optionalen Felder laden neutral — ~6-s-Fenster, kein laufender
+  // Start (faellige Signale plant das Init ohnehin frisch). // @req REQ-GJ-67
+  if (state.activeSignalWindowMs === undefined || state.activeSignalStartedAtMs === undefined) {
+    state = {
+      ...state,
+      activeSignalWindowMs: ACTIVE_SIGNAL_WINDOW_MS, // @req REQ-GJ-67
+      activeSignalStartedAtMs: null, // @req REQ-GJ-67
+    };
+  }
   let lastTickMs = 0;
   let lastRolloverDay = '';
   let disposed = false;
@@ -192,8 +310,21 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   const offline = applyOfflineProgress(state, initNow, ratePerMin(state), deriveBonuses(state).offlineCapHours);
   state = offline.state;
   lastTickMs = offline.nextTickMs;
+  let initDirty = offline.report.partsGained > 0;
   const initRoll = rolloverRoutines(state, todayIso(initNow));
   state = initRoll.state;
+  if (initRoll.changed) initDirty = true;
+  // Expeditions-Ankunft im LOAD-Pfad (W3): ein waehrend der Abwesenheit
+  // abgelaufener Flug landet die Kiste — Zeitstempel-Domain, kein Refund,
+  // kein Verdampfen, idempotent. // @req REQ-GJ-65
+  const initArrival = arriveIfDue(state, initNow);
+  state = initArrival.state;
+  if (initArrival.arrived) initDirty = true;
+  // Faellige Dachfenster-Signale (Abwesenheit oder alter Stand) still neu
+  // planen — verpasst = verpasst, KEIN Nachziehen (W5, Opt-in). // @req REQ-GJ-67
+  const beforeSignal = state;
+  state = onSignalVisibilityChange(state, true, initNow);
+  if (state !== beforeSignal) initDirty = true;
   lastRolloverDay = todayIso(initNow);
 
   const save = new VentureSaveScheduler({
@@ -206,10 +337,11 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   });
 
   // Offline-Credit ist eine echte Buchung: sofort dauerhaft schreiben
-  // (nie dem Debounce ueberlassen); reiner Rollover darf debouncen.
+  // (nie dem Debounce ueberlassen); Rollover, Ankunft und Signal-Neuplanung
+  // duerfen debouncen (dirty, kein Blanket-Schrieb). // @req REQ-GJ-65, REQ-GJ-67
   if (offline.report.partsGained > 0) {
     save.writeNow();
-  } else if (initRoll.changed) {
+  } else if (initDirty) {
     save.markDirty();
   }
 
@@ -234,6 +366,15 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       lastRolloverDay = today;
       if (roll.changed) commit(roll.state);
     }
+    // Expeditions-Ankunft im TICK-Pfad (W3): faelliger Flug landet die
+    // Kiste — echte Buchung (Evidenz + Pad), idempotent. // @req REQ-GJ-65
+    const arrival = arriveIfDue(state, nowMs);
+    if (arrival.arrived) commit(arrival.state);
+    // AKTIVES SIGNAL-FENSTER (UI-B W5): frisch faelliges Signal wird genau
+    // einmal armiert (Fensterstart), nach Ablauf still neu geplant —
+    // verpasst = verpasst, null Nachteil, kein Nachzug. // @req REQ-GJ-67
+    const signalWindow = stepSignalWindow(state, nowMs);
+    if (signalWindow.changed) commit(signalWindow.state);
     const out = advance(state, lastTickMs, nowMs, ratePerMin(state));
     lastTickMs = out.nextTickMs;
     if (out.partsGained > 0) {
@@ -270,6 +411,29 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       commit(result.state);
       return result;
     },
+    startExpedition: (sectorId) => {
+      const result = startExpeditionInState(state, sectorId, now());
+      commit(result.state);
+      return result;
+    },
+    openCrate: () => {
+      const result = openCrateInState(state, now());
+      commit(result.state);
+      return result;
+    },
+    collectSignal: () => {
+      const result = collectSignalInState(state, now());
+      commit(result.state);
+      return result;
+    },
+    collectOffline: () => {
+      const result = collectOfflineInState(state);
+      commit(result.state);
+      return result;
+    },
+    // DEV-TEST-HAKEN (?signalForceDue=1): sofort faelliges Signal — nur fuer
+    // Playwright-Abnahmen, kein Produktions-Pfad. // @req REQ-GJ-67 testhook
+    devForceSignalDue: () => commit(forceSignalDue(state, now())), // @req REQ-GJ-67 testhook
   };
 
   const api: VentureStore = {
@@ -319,8 +483,19 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       interval = setInterval(tick, 1000);
       const onPageHide = (): void => save.flush();
       const onVisibility = (): void => {
-        if (isVisible()) tick();
-        else save.flush();
+        if (isVisible()) {
+          // Wiederkehr: verpasste (faellige) Signale verschwinden still und
+          // werden frisch geplant — KEIN Nachziehen (W5, Opt-in) — danach
+          // EIN Catchup-tick ueber lastTickMs. // @req REQ-GJ-67
+          commit(onSignalVisibilityChange(state, true, now()));
+          tick();
+        } else {
+          // Verbergen: laufende Signale einfach verschwinden lassen (Opt-in,
+          // null Nachteil), Pad und Fluge bleiben unberuehrt — danach der
+          // dirty-gepruefte Flush. // @req REQ-GJ-67
+          commit(onSignalVisibilityChange(state, false, now()));
+          save.flush();
+        }
       };
       g.window.addEventListener('pagehide', onPageHide);
       g.document.addEventListener('visibilitychange', onVisibility);
@@ -339,6 +514,14 @@ let sharedStore: VentureStore | null = null;
 export function getSharedVentureStore(): VentureStore {
   if (sharedStore === null) {
     sharedStore = createVentureStore({ now: () => Date.now(), storage: resolveStorage(), attachWindow: true });
+    // DEV-TEST-HAKEN (?signalForceDue=1, Playwright-Abnahmen): Erzwingt ein
+    // sofort faelliges Dachfenster-Signal mit laufendem Fenster — ohne den
+    // Query-Parameter existiert dieser Pfad nicht (kein Produktions-
+    // Einfluss). // @req REQ-GJ-67 testhook
+    const search = (globalThis as { location?: { search?: string } }).location?.search;
+    if (search !== undefined && new URLSearchParams(search).get('signalForceDue') === '1') {
+      sharedStore.actions.devForceSignalDue(); // @req REQ-GJ-67 testhook
+    }
   }
   return sharedStore;
 }

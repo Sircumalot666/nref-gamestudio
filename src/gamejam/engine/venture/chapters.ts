@@ -1,13 +1,16 @@
-// chapters — Kapitel-Fortschritt + Station-Ausbau (Phase 1).
-// ch1 = Generator >= 1 (Warmbild-Bindung der Buehne); ch2-5 pruefen
-// ChapterEvidence (Phase-2-Spielbeweise) plus Modul-/Forschungs-/Station-
-// Zustand — in Phase 1 als Datenmodell + Prueflogik, Ausloesung per
-// Unit-Test durch direkte State-Manipulation bewiesen. Bonus-Verbuchung:
+// chapters — Kapitel-Fortschritt + Station-Ausbau (Phase 1) plus Phase-2-
+// Laufzeit-Auswertung (evaluateChapters) und Top-Bar-Fortschritts-Daten
+// (chapterProgress). ch1 = Generator >= 1 (Warmbild-Bindung der Buehne);
+// ch2-5 pruefen ChapterEvidence (Phase-2-Spielbeweise) plus Modul-/
+// Forschungs-/Station-Zustand. AUSLOESUNG in Phase 2: NUR ch1/ch2 duerfen
+// feuern — ch3-5 sind Phase-3-Reservat: ihre Evidenzen werden aufgezeichnet,
+// muessen aber leer bleiben (Reservat-Beweis im Test). Bonus-Verbuchung:
 // ch1 (+50 Bauteile, +2 Zellen) bucht sofort auf die Ressourcen, ch2+
-// landen im chapterGrants-Spool, den Phase 2/3 materialisiert.
+// landen im chapterGrants-Spool; ch2 ("Erster Flug": +1 Kupferspule,
+// +1 Messing-Ritzel) materialisiert beim Kisten-OEffnen atomar (Phase 2).
 // stationUpgrade: Kosten floor(60·1,55^lvl) via costWithLightDay (Leichter
 // Tag halbiert AUSSCHLIESSLICH Kosten — Bauteile UND Zellen —, mindestens 1;
-// Ertraege bleiben unberuehrt). // @req REQ-GJ-56, REQ-GJ-58
+// Ertraege bleiben unberuehrt). // @req REQ-GJ-56, REQ-GJ-58, REQ-GJ-69
 
 import {
   chapters as chapterConfigs,
@@ -18,6 +21,7 @@ import {
 import type {
   ChapterGrant,
   ChapterProgress,
+  MaterialId,
   SectorId,
   StationId,
   VentureState,
@@ -69,7 +73,7 @@ export function stationUpgrade(
     resources: { ...state.resources, parts: state.resources.parts - cost },
     stations: { ...state.stations, [stationId]: { level: station.level + 1 } },
   };
-  return { state: checkChapters(paid, nowMs), paidParts: cost, upgraded: true };
+  return { state: evaluateChapters(paid, nowMs), paidParts: cost, upgraded: true };
 }
 
 /** Bedingungs-Erfuellung eines Kapitels auf Basis des reinen Zustands. // @req REQ-GJ-56 */
@@ -146,4 +150,94 @@ function bookChapter(state: VentureState, chapterId: number, nowMs: number): Ven
     materialized: false,
   };
   return { ...state, chapters, chapterGrants: [...state.chapterGrants, grant] };
+}
+
+/**
+ * Phase-2-Laufzeit-Auswertung: NUR Kapitel 1 und 2 duerfen feuern.
+ * Kapitel 3-5 sind Phase-3-Reservat — ihre Evidenzen (Module, Forschung,
+ * Stationen >= 3) werden aufgezeichnet, loesen aber NIEMALS aus, selbst
+ * wenn alle Bedingungen erfuellt waeren (Reservat-Beweis im Test). Neu
+ * erreichte Kapitel buchen einmalig (idempotent): ch1 direkt auf die
+ * Ressourcen, ch2 in den Grants-Spool mit sofortiger Materialisierung.
+ * // @req REQ-GJ-69
+ */
+export function evaluateChapters(state: VentureState, nowMs: number): VentureState {
+  let next = state;
+  for (const chapterId of [1, 2] as const) {
+    const progress = next.chapters.find((c) => c.chapter === chapterId);
+    if (progress === undefined || progress.achieved) continue;
+    if (!chapterConditionMet(next, chapterId)) continue;
+    next = bookChapter(next, chapterId, nowMs);
+  }
+  return materializeGrants(next);
+}
+
+/**
+ * Materialisiert offene Kapitel-Grants: Phase 2 bucht die ch2-Materialien
+ * (Kupferspule, Messing-Ritzel) ins Inventar — einmalig via materialized-
+ * Flag, atomar mit der ausloesenden Transaktion. Modul-Slots, Relikte und
+ * Sektoren-Freigaben der Kapitel 3-5 traegt Phase 3 in die Welt (Reservat).
+ * // @req REQ-GJ-65, REQ-GJ-69
+ */
+function materializeGrants(state: VentureState): VentureState {
+  let next = state;
+  for (const grant of state.chapterGrants) {
+    if (grant.materialized) continue;
+    const entries = Object.entries(grant.materials);
+    if (entries.length === 0) continue;
+    const inventory = { ...next.inventory };
+    for (const [materialId, amount] of entries) {
+      inventory[materialId as MaterialId] += amount;
+    }
+    next = {
+      ...next,
+      inventory,
+      chapterGrants: next.chapterGrants.map((g) =>
+        g === grant ? { ...g, materialized: true } : g,
+      ),
+    };
+  }
+  return next;
+}
+
+/** Kapitel-Fortschritt der Top-Bar als reine Daten (W7): aktives Kapitel,
+ * Schritte (ch1: Generator-Stufe 0/1; ch2: 0/2 Schritte [Expedition,
+ * Kiste]) und die ehrliche Phase-3-Markierung fuer ch3-5 — kein Fake-
+ * Fortschritt, keine Attrappe. // @req REQ-GJ-69 */
+export interface ChapterProgressData {
+  active: number; // aktives (erstes offenes) Kapitel 1..5 // @req REQ-GJ-69
+  steps: number | null; // erfuellte Schritte; null = Phase-3-Reservat // @req REQ-GJ-69
+  totalSteps: number | null; // 1 (ch1) bzw. 2 (ch2); null = Reservat // @req REQ-GJ-69
+  phase3: boolean; // ehrliche Markierung ch3-5 (Reservat Phase 3) // @req REQ-GJ-69
+  title: string; // Klartext-Titel des aktiven Kapitels // @req REQ-GJ-69
+}
+
+/**
+ * Kapitel-Fortschritt fuer die Top-Bar: ch1 als Generator-Stufe (0/1),
+ * ch2 als Zwei-Schritte-Fortschritt (Expedition abgeschlossen / Kiste
+ * geoeffnet), ch3-5 dezent als Phase-3-Reservat markiert — Evidenzen und
+ * Bedingungsdaten bleiben sichtbar, ohne vorgetaeuschten Fortschritt.
+ * // @req REQ-GJ-69
+ */
+export function chapterProgress(state: VentureState): ChapterProgressData {
+  const firstOpen = state.chapters.find((c) => !c.achieved);
+  const active = firstOpen?.chapter ?? 5; // @req REQ-GJ-69
+  const cfg = chapterConfigs.find((c) => c.id === active);
+  const title = cfg?.title ?? '';
+  if (active >= 3) {
+    return { active, steps: null, totalSteps: null, phase3: true, title }; // @req REQ-GJ-69
+  }
+  if (active === 1) {
+    const generatorDone = state.stations.generator.level >= 1 ? 1 : 0; // @req REQ-GJ-69
+    return { active, steps: generatorDone, totalSteps: 1, phase3: false, title };
+  }
+  const expeditionDone = state.chapterEvidence.expeditionsCompleted >= 1 ? 1 : 0; // @req REQ-GJ-69
+  const crateDone = state.chapterEvidence.cratesOpened >= 1 ? 1 : 0; // @req REQ-GJ-69
+  return {
+    active,
+    steps: expeditionDone + crateDone,
+    totalSteps: 2,
+    phase3: false,
+    title,
+  };
 }

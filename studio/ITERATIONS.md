@@ -1333,3 +1333,124 @@ Sektor-Beutewerte (Phase 2):
 - Live-Flow (echter Lauf): Aufgabe mit 2 Unterpunkten anlegen → 1 Unterpunkt abhaken → Aufgabe erledigen → Bauteile/Energiezellen/XP steigen als Ganzzahlen; exakt 1 Audio-Button sichtbar; Top-Bar + Dock lassen mindestens 75 % der Bühne frei. Screenshot als Abnahme-Artefakt.
 
 — Ende Phase 1 (Spec) —
+
+## Phase 2 — Lebendige Buehne, Stationen & Expeditionen (REQ-GJ-63..70)
+
+**Status:** SPEC BESCHLOSSEN 2026-12-17 · Autor: User-Briefing (Spec-Deputat Phase 2) · Umfang: PHASE 2/3 — lebendige Bühne, Stationen-Ausbau, Expeditions-Engine, Kisten-Zeremonie, Dachfenster-Signale, Offline-Modal, live Kapitel-Fortschritt.
+**Fundament:** Baut ausschließlich auf dem Phase-1-Neubau auf (Save v4, Tick mit Akkumulator, `deriveBonuses`, `costWithLightDay`, Store mit `commit()`/Save-Scheduler, `chapterEvidence`/`chapterGrants` als Datenmodell, `OfflineReport`-Hook, `WerkstattPhase`). Bestandsbefund: Die Expeditions-Domain fehlt komplett — `useVentureSnapshot` führt keine Flug-/Kisten-Aktionen, `VentureState` keine Zeitstempel-, Pad- oder Journal-Felder; sie wird hier als Neubau auf v4 verankert (neue Felder additiv, Save-Version bleibt 4, ältere v4-Stände laden neutral befüllt). Der Dock trägt bereits die deaktivierten Platzhalter „Stationen“/„Expeditionen“ („Folgt in Phase 2“), die Top-Bar eine statische Kapitel-Anzeige — beide werden in Phase 2 lebendig. Schmiede sowie Forschung & Regal bleiben Phase 3 vorbehalten (Unterabschnitt 4). Alle genannten Assets existieren unter `public/gamejam/assets/`.
+
+### 1. Werkpakete (je mit Regeltext, maschinenprüfbaren Akzeptanzkriterien und `@req`-Zuordnung)
+
+#### W1 · Lebendige Bühne: Okafor, Drohne, Dachfenster & Hotspots (`// @req REQ-GJ-63`)
+
+- **Regeltext:** Okafor wechselt regelmäßig zwischen Werkbank (`characters/okafor-at-bench-working.png`) und langsamem Gang über die Bühne (`characters/okafor-strolling-profile.png`, horizontal gespiegelt je Laufrichtung); die Takt-Werte liegen als Startwerte in `jamParameters`. Im `calm`-Modus bleibt Okafor ruhig an der Werkbank — null Positions- oder Spiegelungswechsel. Klick auf Okafor zeigt einen kurzen kontextabhängigen Werkstatt-Gedanken: mindestens 8 Varianten, Auswahl abhängig von Stations-Ständen, Expeditions-/Kisten-Zustand und Kapitel-1-Fortschritt; keine sofortige Wiederholung des zuletzt gezeigten Gedankens. Die Drohne (`props/drone-collector-hover.png`) steht dauerhaft geparkt auf der rechten Landeplattform, solange kein Flug läuft — `balanced`/`vivid` mit sanftem Schweben, `calm` statisch. Das Dachfenster zeigt `environment/starfield-deep-space.png` pane-exakt ohne schwarzen Balken — die bestehende Pane-Mathe (`layoutConstants`: `SKYLIGHT_PANES`, `plateRectToScreen`) bleibt beweisbar intakt (Regressionstest). Vier diegetische Hotspots (Werkbank, Generator, Okafor, Landeplattform): Hover UND Tastaturfokus erzeugen einen warmen Lichtsaum plus klares Label; Klick öffnet die passende Fläche — Werkbank -> Stationen-Drawer mit Fokus Werkbank-Karte, Generator -> Stationen-Drawer mit Fokus Generator-Karte, Okafor -> Gedanke, Landeplattform -> Expeditionen-Drawer. Die Bühne bleibt frei (keine Kasten-Wände, mindestens 75 % Höhe); verboten sind primitive Canvas-Figuren, -Gebäude und -Props — die Bühne zeigt ausschließlich die verifizierten PNG-Assets.
+- **Akzeptanz (DOM/Unit):**
+  - Okafor-Zustandsmaschine pendelt Werkbank und Gang; Spiegelung nur je Laufrichtung; `calm`-Assert: Werkbank-Pose statisch, null Bewegung.
+  - Gedanke: mindestens 8 Varianten im Bestand; Kontextwahl berücksichtigt Expeditions-/Kisten-/ch1-Zustand; zwei aufeinanderfolgende Gedanken sind verschieden (Assert).
+  - Drohne geparkt sichtbar, solange kein Flug läuft; Schweben ausschließlich in `balanced`/`vivid`; `calm` statisch.
+  - Pane-Regressionstest: Dachfenster deckt die Glasscheiben flächendeckend, null schwarzer Balken (Layout-Assert gegen `layoutConstants` plus Screenshot-Beweis).
+  - Hotspots: Lichtsaum + Label bei Hover und Tastaturfokus (Focus/aria-Assert); Klick-Routing auf den richtigen Drawer inklusive Fokus-Karte (DOM-Assert).
+  - Null Kasten-Wand im DOM; Bühnenanteil mindestens 75 %; null primitive Canvas-Zeichenpfade (Asset-Audit).
+
+#### W2 · Stationen-Panel: Dock-Tab aktiv, 4 Ausbau-Karten (`// @req REQ-GJ-64`)
+
+- **Regeltext:** Der Dock-Tab „Stationen“ wird aktiv und ersetzt den bisherigen deaktivierten „Folgt in Phase 2“-Zustand; „Schmiede“ und „Forschung & Regal“ bleiben deaktiviert mit ehrlichem Kurz-Hinweis „Folgt in Phase 3“ (Phase-3-Exklusivität, KEINE halben Attrappen). Vier Karten (Generator, Drohnen-Dock, Werkbank, Sternenprojektor) zeigen: aktuelle Stufe (0–10), aktuellen Effekt, nächsten Effekt (bei Stufe 10 entfällt er) und ganzzahlige Bauteil-Kosten via `costWithLightDay`; bei aktivem Leichtem Tag trägt jede Kostenanzeige einen klaren Hinweis-Chip „Leichter Tag: Kosten halbiert“. Jede Karte besitzt einen Upgrade-Knopf — Ausbau nur mit ausreichend Bauteilen, andernfalls still deaktiviert (keine Ablehnungs-Prosa, keine Strafe). Erreicht der Generator Stufe 1: sofortiger warmer Raum (Platten-Blend auf `workshop-cutaway-warm.png`), die bestehende Kapitel-1-Verbuchung (+50 Bauteile, +2 Energiezellen) plus kurzes Audio-/Floating-Feedback — im `calm`-Modus ruhig, ohne Blitz.
+- **Akzeptanz (DOM/Unit):**
+  - Dock: „Stationen“ aktiv; „Schmiede“/„Forschung & Regal“ mit `aria-disabled` und „Folgt in Phase 3“; null „Folgt in Phase 2“-Strings im gesamten DOM.
+  - Karten-Asserts: Stufe, aktueller + nächster Effekt und Kosten ganzzahlig (null Dezimalzeichen); Kosten = `costWithLightDay`(`floor(60 · 1,55^lvl)`); Leichter-Tag-Chip sichtbar genau dann, wenn aktiv.
+  - Upgrade mit ausreichend Bauteilen: Snapshot-Diff exakt Kosten-Abzug und +1 Stufe; Idempotenz bei Maximalstufe; ohne ausreichend Bauteile: No-Op, Knopf still deaktiviert.
+  - Generator 0 -> 1: Warmbild-Bindung über `WerkstattPhase.warmHome`, ch1-Buchung +50/+2 exakt einmal (Idempotenz-Assert), Feedback Sense-gated (calm: ruhig, kein Blitz).
+
+#### W3 · Expeditions-Engine: Neubau auf v4 (`// @req REQ-GJ-65`)
+
+- **Regeltext:** Der Dock-Tab „Expeditionen“ wird aktiv und öffnet einen Drawer mit vier Sektoren-Karten (Voraussetzungen, Zellen-Kosten via `costWithLightDay`, Flugzeit, freundliche Ablehnungsgründe). `startExpedition(sectorId)` prüft Preconditions und lehnt typisiert und freundlich ab: Dock-Stufe zu niedrig (Sektortabelle), Energiezellen kleiner als die via `costWithLightDay` halbierten Kosten (Leichter Tag), ein Flug läuft bereits, ein ungeöffnetes Kisten-Pad blockiert die Plattform — exakt EINE Kiste je Werkstatt. Energiezellen werden beim START abgezogen (nicht erst bei Rückkehr); die Drohne hebt sichtbar ab. Der Flug ist eine reine Zeitstempel-Domain (`launchedAtMs`/`etaMs`, effektives `etaMs` = Start + Basis · `flightTimeFactor` aus `deriveBonuses`): Ein Reload mitten im Flug ändert nichts; die Ankunft wird beim nächsten Tick oder Load erkannt und verarbeitet — kein Refund, kein Verdampfen. Bei Rückkehr landet die Drohne und platziert eine klickbare Fundkiste auf der Landeplattform (`cratePending`); der Dock-Tab „Expeditionen“ zeigt einen Indikator-Punkt. `openCrate` verbucht ATOMAR: Bauteile (Spanne aus der Sektortabelle, gefaltet mit `expeditionLootFactor`), Materialien (Chancen/IDs aus der Sektortabelle), Sternenstaub (Spanne, gefaltet mit `stardustFactor`), ggf. ein Relikt (Relikt-Chance aus der Sektortabelle plus `rareChanceBonus`; Restpool ohne Duplikate; leerer Pool -> Bauteile-Fallback) — die EINE Rundungsstelle sitzt an der Buchungsgrenze (LEKTION P3). Jede Ziehung landet in einem deterministischen Loot-Journal mit persistentem Seq-Zähler (reproduzierbar in Tests). Relikt-Erstantritt und Kapitel 2 „Erster Flug“ (Expedition abgeschlossen + Kiste geöffnet -> +1 Kupferspule, +1 Messing-Ritzel) laufen über den bestehenden `chapterGrants`-Spool und werden beim Kisten-Öffnen atomar materialisiert. KEIN Vorab-Spoiler: HUD/Top-Bar zeigen die Belohnung NICHT vor dem Öffnen — nur der Kisten-Marker existiert.
+- **Akzeptanz (Unit):**
+  - Precondition-Asserts je Typ (Dock-Stufe, Zellen, laufender Flug, belegtes Pad): typisierte, freundliche Ablehnungs-Rückgabe, null Zustandsänderung bei Ablehnung.
+  - Zeitstempel-Persistenz: Reload-Szenario (Store-Neuaufbau) mitten im Flug erhält `launchedAtMs`/`etaMs` exakt; die Ankunft beim nächsten Tick/Load erhöht `chapterEvidence.expeditionsCompleted` und trägt den Sektor in `sectorsFlown` je einmal ein; kein Doppel-Start während des Flugs.
+  - Zellen-Abzug beim Start exakt (Diff-Assert), inklusive Leichter-Tag-Halbierung (`floor`, mindestens 1).
+  - `openCrate`: atomare Verbuchung aller Kanäle in EINER Transaktion (Bauteile, Material, Sternenstaub, Relikt, `cratesOpened`, ch2-Grant-Materialisierung); Doppel-Öffnen ist No-Op; das Pad wird frei.
+  - Loot deterministisch: gleicher Seq-Zähler + gleicher Sektor -> gleiche Ziehung (Assert); Relikt nur aus dem Restpool, nie doppelt; leerer Pool -> Bauteile-Fallback gebucht.
+  - DOM-Assert: vor dem Öffnen null Belohnungswerte in HUD/Top-Bar; nur der Kisten-Marker sichtbar.
+
+#### W4 · Kisten-Zeremonie: UI am Fundort (`// @req REQ-GJ-66`)
+
+- **Regeltext:** Das Kisten-Overlay erscheint am Fundort-Motiv auf der Bühne — kein Slotmachine-Zirkus: eine ruhige Deckel-Öffnung/Enthüllung (balanced ca. 500 ms, Dauer als Startwert `crateRevealDurationMs` in `jamParameters`), im `vivid`-Modus zusätzlich dezente Funken ausschließlich über den bestehenden `ParticlePool`-Pfad, im `calm`-Modus ohne Bewegung — das Ergebnis erscheint statisch. Danach Ergebnis-Klartext: Bauteile/Material/Sternenstaub/Relikt in Worten plus Icons; dazu Floating-Feedback und ein warmer Audio-Cue (nur über das zentrale JamAudio-Mute-Gate; `calm` bleibt still). Schließen entfernt die Kiste und gibt das Pad für den nächsten Flug frei. Kern: Die Verbuchung erfolgt ERST beim Öffnen — atomar mit der Enthüllungs-Transaktion.
+- **Akzeptanz (DOM/Unit):**
+  - Sense-Asserts: `calm` statisch ohne Bewegung und ohne Audio; `balanced` Enthüllung ca. 500 ms; `vivid` dezente Funken ausschließlich via `ParticlePool`; Mute blockiert jeden Cue.
+  - Ergebnis-Klartext ganzzahlig (null Dezimalzeichen), Icons als SVG/Bild-Assets, null Emojis, null Quoten-Prosa.
+  - Schließen: Kiste verschwindet, `cratePending` aufgehoben, folgender `startExpedition` möglich.
+
+#### W5 · Dachfenster-Signale: Opt-in-Lichtblicke (`// @req REQ-GJ-67`)
+
+- **Regeltext:** Periodisch zieht ein anklickbares Licht-Signal durchs Dachfenster — reines Opt-in: Ignorieren hat null Nachteil, kein Verfall, kein Verpassen-Rückstand. Erscheinen (Startwerte): Intervall-Basis 6 Minuten, Verkürzung 8 % je Sternenprojektor-Stufe (`signalIntervalReductionPerLevelPct`, bestehend), Minimum 40 % der Basis (`minSignalFactor`, bestehend); die neuen Keys `signalIntervalBaseMin`, `signalBasePartsMin`, `signalBasePartsMax`, `signalStardustPerProjectorLevel` liegen in `jamParameters`. Sichtbarkeit: `calm` stark gedämpft (still, kaum wahrnehmbar, KEINE Pflicht), `balanced`/`vivid` deutlich. Klick verbucht ganzzahlige Bonus-Bauteile (Ziehung in [12, 24]) plus — ab Sternenprojektor-Stufe 2 — zusätzlich Sternenstaub (+2 je Stufe über 1; bewusst flach, ohne weitere Ertrags-Multiplikatoren), mit Audio-Cue und Floating-Feedback (`calm` still, ohne Bewegung). Signale laufen nur bei sichtbarem Tab; bei Abwesenheit KEIN Nachziehen.
+- **Akzeptanz (Unit/DOM):**
+  - Intervall-Assert: effektives Intervall = Basis · max(`minSignalFactor`, 1 - (`signalIntervalReductionPerLevelPct` / 100) · Stufe); Projektoren-Stufen kürzen bis zum Minimum, nie darunter.
+  - Bonus-Assert: Bauteile ganzzahlig in [12, 24]; Sternenstaub = (Stufe - 1) · `signalStardustPerProjectorLevel` ab Stufe 2, sonst 0; Verbuchung atomar (Diff-Assert).
+  - Sichtbarkeits-Assert: unsichtbarer Tab erzeugt kein Signal; nach Wiederkehr wird KEIN Signal nachgeholt.
+  - Sense-Asserts: `calm` still und ohne Bewegung; Mute blockiert jeden Cue.
+
+#### W6 · Offline-Modal: sanfte Abholung (`// @req REQ-GJ-68`)
+
+- **Regeltext:** Beim Laden nach Abwesenheit — nur wenn der Generator mindestens Stufe 1 besitzt — erscheint ein sanftes Modal mit der Abwesenheitsdauer in Menschen-Worten („Du warst 3 Std 12 Min weg“) und dem ganzzahligen Bauteil-Ertrag (Cap bleibt 12 h, `applyOfflineProgress` bleibt Basis); ein Klick auf „Abholen“ verbucht. Die Verbuchung ist idempotent: Der `OfflineReport` wird nach der Abholung geleert, Doppel-Buchung ausgeschlossen. Bei 0 Ertrag erscheint kein Modal.
+- **Akzeptanz (Unit/DOM):**
+  - Modal-Assert: nur sichtbar bei `partsGained > 0` und Generator-Stufe >= 1; Dauer-Wortlung ganzzahlig gerundete Minuten (Std/Min); 0 Ertrag -> kein Modal.
+  - Abholung: exakt EINMALIGE Buchung (Doppelklick-Assert); Report danach null; Reload nach Abholung zeigt kein Modal.
+  - Offline > 12 h bleibt auf Cap gestutzt (bestehender Offline-Test bleibt grün).
+
+#### W7 · Kapitel-Fortschritt live in der Top-Bar (`// @req REQ-GJ-69`)
+
+- **Regeltext:** Das Kapitel-Ziel in der Top-Bar zeigt das aktive Kapitel plus live Fortschritt: ch1 als Generator-Stufe (0/1), ch2 als Zwei-Schritte-Fortschritt (Expedition abgeschlossen / Kiste geöffnet), ch3–5 dezent als „Phase 3“ markiert — ehrlich, keine Attrappe, kein Fake-Fortschritt. Der Übergang ch1 -> ch2 geschieht automatisch nach der Verbuchung, ohne manuellen Schritt.
+- **Akzeptanz (DOM/Unit):**
+  - Live-Update: nach der Generator-1-Verbuchung zeigt die Leiste sofort Kapitel 2 samt Fortschritt 0/2 — ohne Reload, ohne Klick.
+  - ch3–5 als „Phase 3“ markiert; null vorgetäuschter Fortschritt; Kapitel-Anzeige persistiert über Reload.
+
+#### W8 · Gates & Abnahme (`// @req REQ-GJ-70`)
+
+- **Regeltext (Gates):** Alle Werte ausschließlich in `jamParameters` (neue Keys tragen `// @req REQ-GJ-63..70`-Kommentare; Expeditions-Loot stammt unverändert aus der bestehenden Sektortabelle — nichts neu erfinden). `thesis`-Modus, `.env.local`, `src/config/designParameters.ts` und `playwright.full.config.ts` bleiben unberührt (Hash-Pflicht). Code ausschließlich in `src/gamejam/`. 0 Unicode-Emojis. Sichtbare Zahlen strikt `Math.floor`-Ganzzahlen. Die Bühne rendert ausschließlich die verifizierten PNG-Assets — keine primitiven Canvas-Figuren, -Gebäude, -Props. NREF-Verbote unverändert: kein Verfall, keine Strafe, keine Streaks; Signale sind Opt-in ohne Nachteil; Offline ohne Verlust. Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
+- **Abnahme (Definition of Done):**
+  - `tsc` 0 Fehler; `vitest src/gamejam` grün.
+  - Playwright Thesis 15/15; `.env`-Hash unverändert.
+  - Emoji-Scan 0 im UI-Code; Konsole/Pageerror 0/0.
+  - 4 echte Screenshot-Flows: (1) Kaltstart — Notstrom-Raumbild, Drohne geparkt auf der Landeplattform, kein Balken; (2) Aufgabe erledigen -> Generator auf Stufe 1 -> warmer Raum + ch1-Verbuchung; (3) Expedition S1: Abflug -> 20 s -> wartende Kiste -> Öffnen -> Verbuchung erst nach Klick; (4) calm-vs-vivid-Vergleich desselben Zustands.
+  - Exakt 1 Audio-Button im Baum; Top-Bar ≤ 52 px, Dock ≤ 56 px, Bühne frei (≥ 75 %).
+
+### 2. Startwerte-Ergänzung (Signal-Werte als neue Keys; Loot aus bestehender Tabelle)
+
+Neue Keys in `jamParameters` (alle „Startwerte zum Ausprobieren“; jeder neue Key trägt seinen `// @req`-Kommentar — Signal: REQ-GJ-67, Kisten-Enthüllung: REQ-GJ-66):
+
+| Bereich | Key | Startwert |
+| --- | --- | --- |
+| Signal-Intervall | `signalIntervalBaseMin` | 6 (Minuten Basis) |
+| Signal-Intervall | `signalIntervalReductionPerLevelPct` | 8 (% je Sternenprojektor-Stufe; bestehend, wird referenziert) |
+| Signal-Intervall | `minSignalFactor` | 0,4 (Minimum 40 % der Basis; bestehend, wird referenziert) |
+| Signal-Bauteil-Bonus | `signalBasePartsMin` / `signalBasePartsMax` | 12 / 24 (ganzzahlig, inklusive) |
+| Signal-Sternenstaub | `signalStardustPerProjectorLevel` | 2 — ab Sternenprojektor-Stufe 2: (Stufe - 1) · 2 |
+| Kisten-Enthüllung | `crateRevealDurationMs` | 500 (`balanced`; `calm` statisch, `vivid` zusätzlich Funken via `ParticlePool`) |
+
+Expeditions-Loot: unverändert aus der bestehenden Phase-1-Sektortabelle (`sectors` in `jamParameters`, siehe Phase-1-Startwerte-Tabelle) — Bauteil-Spannen, Material-Chancen/IDs, Sternenstaub-Spannen, Relikt-Chancen. Nichts davon wird neu erfunden; Phase 2 liest nur.
+
+### 3. Keep/Lernen-Block
+
+**KEEP (bleiben Basis, Funktion unangetastet):**
+
+- `layoutConstants` samt Pane-Mathe (`SKYLIGHT_PANES`, `plateRectToScreen`) — pane-exaktes Dachfenster, mit Regressionstest.
+- `ParticlePool` (einziger legaler Partikelweg, Sense-gated) und `fxScheduler` inklusive Test.
+- JamAudio-Zentrum (Mute persistiert; neue Cue-Namen für Expedition, Kiste, Signal).
+- `costWithLightDay` (halbiert ausschließlich Kosten: Stationen UND Expeditions-Zellen; Erträge voll).
+- `deriveBonuses` (einzige Bonus-Funktion: `flightTimeFactor`, `expeditionLootFactor`, `stardustFactor`, `rareChanceBonus`, Offline-Cap; kein Modul rechnet selbst).
+- Store-Architektur aus `useVentureSnapshot` (`commit()`, Save-Scheduler, EIN Ticker, `windowTokenOwner`); Expeditions-Aktionen werden als neue reine Domain-Funktionen plus Store-Aktionen ergänzt.
+
+**LERNEN (LEKTIONEN P1–P4 aus Iteration 6, in Phase 2 weitergetragen):**
+
+- P1 — keine Lost-Update-Flushes: Buchungen laufen über `commit()` mit Save-Debounce und sofortigem Flush bei `pagehide`/`visibilitychange`.
+- P2 — keine Doppel-Credits: exakt EIN Ticker/Listener-Token pro Seite; die Kiste wird genau einmal geöffnet und genau einmal verbucht.
+- P3 — atomare Buchungen: `openCrate` verbucht Loot, Evidence und ch2-Grant-Materialisierung in EINER Transaktion; Faktoren intern Float, EINE Rundungsstelle an der Buchungsgrenze.
+- P4 — deterministisches Journal: persistenter Seq-Zähler macht jede Loot-Ziehung reproduzierbar; Zeitstempel-Flüge verdampfen oder refundieren nie.
+
+### 4. Phase-3-Reservat
+
+- „Schmiede“ und „Forschung & Regal“ bleiben dezent deaktiviert mit ehrlichem Kurz-Hinweis „Folgt in Phase 3“.
+- KEINE halben UIs: kein Inventar-Vorschau-Drawer, keine Rezept-Attrappen, keine Forschungs-Platzhalter, keine Modul-Slot-Prosa.
+- Phase 2 verbucht Materialien und Relikte dennoch in die bestehenden v4-Felder (`inventory`, `relics`, `chapterGrants`) — Phase 3 kann dann unverändert andocken.
+
+— Ende Phase 2 (Spec) —

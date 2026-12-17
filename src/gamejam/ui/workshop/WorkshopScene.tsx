@@ -2,26 +2,51 @@
 // Die 7 freigegebenen PNGs SIND die Wahrheit; Ebenen liegen als Images
 // uebereinander, Crossfaeden folgen dem senseGate. // @req REQ-GJ-42..46
 //
-// Dachfenster (REQ-GJ-52): das Sternenfeld wird PER SCHEIBE geclippt —
+// Dachfenster (REQ-GJ-52): das Sternenfeld wird PER SCHEIBE geclipt —
 // vier gemessene Glasscheiben (SKYLIGHT_PANES), je ein eigenes
 // preserveAspectRatio="slice"-Bild. Keine gemeinsame Grossbox mehr, keine
 // Zwickel, kein schwarzer Balken — die Geometrie IST die Motivtruth.
+//
+// Phase 2 W1 (REQ-GJ-63): Okafor lebt im zyklischen Animator (OkaforActor),
+// vier diegetische Hotspots (Werkbank, Generator, Okafor, Landeplattform)
+// tragen die Interaktion und Okafor antwortet mit kontextabhaengigen
+// Werkstatt-Gedanken.
+//
+// Phase 2 W3/W5 (UI-B, REQ-GJ-65/66/67): Die Drohne ist zustandsgesteuert —
+// idle (Bob) -> away (EINMALIGE Abflug-Animation ~1 s Richtung Dachfenster
+// + Fade, GPU-transform only; calm: harter Wechsel) -> crateReady (Rueck-
+// kehr-Landung ~1 s, danach sitzt sie BOBBEND neben der Kiste). Der Rest-
+// zeit-Fortschrittssaum lebt an der Rampen-Marke (3-4 px, #38BDF8 -> #F59E0B
+// Verlauf; calm: duenner statischer Strich). Die Fundkiste (CrateOnPad) und
+// das Dachfenster-Signal (SkylightSignal) sind Kinder der Szene.
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import type { WerkstattPhase } from '../../engine/ventureTypes.ts';
+import type { CrateLoot } from '../../engine/venture/expeditions.ts';
 import { shouldWake } from './fxScheduler.ts';
 import { ParticlePool } from '../../engine/render/layers/ParticlePool.ts';
+import { crateViewportMarginPx, drone as droneParams } from '../../config/jamParameters.ts';
+import { DiegeticHotspots } from './DiegeticHotspots.tsx';
+import { OkaforActor } from './OkaforActor.tsx';
+import { OkaforThought, type OkaforThoughtContext } from './OkaforThought.tsx';
+import { CrateOnPad } from '../expedition/CrateOnPad.tsx';
+import { SkylightSignal } from './SkylightSignal.tsx';
+import { flightProgress01 } from '../expedition/expeditionTexts.ts';
+import type { StationId } from '../../engine/ventureTypes.ts';
 import {
   BENCH_LAMP,
   DOCK,
   GENERATOR_CORE,
-  OKAFOR,
   SKYLIGHT_PANES,
   WORKSHOP_ASSETS,
+  CRATE,
+  clampedCrateBox,
   coverLayout,
   plateRectToScreen,
   type CoverLayout,
+  type CrateBoxFractions,
 } from './layoutConstants.ts';
 
 export interface WorkshopFx {
@@ -44,17 +69,50 @@ export interface ConstellationStar {
 interface WorkshopSceneProps {
   gate: SenseGate;
   phase: WerkstattPhase;
-  /** Eine Aufgabe liegt aktiv im Fokus: Okafor werkelt. */
-  working: boolean;
-  dronePresent: boolean;
   fx: WorkshopFx;
   /** Echte verdiente Sterne — NUR sichtbar, wenn der Projektor fertig ist. */
   stars?: ReadonlyArray<ConstellationStar>;
   constellationOn?: boolean;
   /** Generator fertig: der Heizkoerper atmet bernsteinfarben (calm: aus). @req REQ-GJ-53 */
   ovenAlive?: boolean;
-  /** Drohne unterwegs: duenner Fortschrittssaum an der Plattform-Marke. @req REQ-GJ-49 */
-  expeditionLive?: { progress01: number; targetLabel: string } | null;
+  /** Expeditions-Zeitstempel-Domain (Drohnen-Flug, Kiste, Saum). // @req REQ-GJ-65 */
+  expedition: {
+    status: 'idle' | 'away' | 'crateReady';
+    launchedAtMs: number | null;
+    etaMs: number | null;
+  };
+  /** „Zur Kiste"-Puls-Sequenz (Drawer): jede Erhoehung pulst EINEN Ring. // @req REQ-GJ-66 */
+  cratePulseKey: number;
+  /** Kiste geoeffnet: Zeremonie + Cue + FX in JamRoot. // @req REQ-GJ-66 */
+  onCrateOpened: (loot: CrateLoot) => void;
+  /** Signal-Abholung: dezenter Cue (JamAudio-Zentrum in JamRoot). // @req REQ-GJ-67 */
+  onSignalCollected: () => void;
+  /** Kontext der Okafor-Gedanken (warm/away/crate). // @req REQ-GJ-63 */
+  okaforCtx: OkaforThoughtContext;
+  /** Klick-Routing Werkbank/Generator in den Stationen-Drawer. // @req REQ-GJ-63 */
+  onOpenStations: (station: StationId) => void;
+  /** Landeplattform-Hotspot oeffnet den Expeditionen-Drawer. // @req REQ-GJ-65 */
+  onOpenExpeditions: () => void;
+}
+
+/** Abflug-/Landungsdauer der Drohne (~1 s, Startwert; calm: sofort). // @req REQ-GJ-65 */
+const DRONE_TRANSIT_MS = 1000; // @req REQ-GJ-65
+/** Abflug-Steigdistanz in Prozent der Drohnen-Box (Richtung Dachfenster). // @req REQ-GJ-65 */
+const DRONE_DEPART_Y_PCT = -140; // @req REQ-GJ-65
+const DRONE_DEPART_X_PCT = -70; // @req REQ-GJ-65
+
+/** Drohnen-Flugzustand der Buehne (UI-Ableitung der Expeditions-Domain). */
+export type DroneFlight = 'parked' | 'departing' | 'gone' | 'landing' | 'seated';
+
+/**
+ * Anfangs-Zustand der Drohne: Frisch geladen mit laufendem Flug ist sie
+ * schlicht weg (keine nachgeholte Abflug-Animation), mit wartender Kiste
+ * sitzt sie ruhig daneben. Reine Funktion (Unit-testbar). // @req REQ-GJ-65
+ */
+export function initialDroneFlight(status: 'idle' | 'away' | 'crateReady'): DroneFlight {
+  if (status === 'away') return 'gone'; // @req REQ-GJ-65
+  if (status === 'crateReady') return 'seated'; // @req REQ-GJ-65
+  return 'parked';
 }
 
 /** Decode-Cache: Remounts laden die grossen Tafeln nie doppelt (Performance). */
@@ -202,13 +260,17 @@ function SkylightGlass(props: {
 export function WorkshopScene({
   gate,
   phase,
-  working,
-  dronePresent,
   fx,
   stars = [],
   constellationOn = false,
   ovenAlive = false,
-  expeditionLive = null,
+  expedition,
+  cratePulseKey,
+  onCrateOpened,
+  onSignalCollected,
+  okaforCtx,
+  onOpenStations,
+  onOpenExpeditions,
 }: WorkshopSceneProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -218,6 +280,60 @@ export function WorkshopScene({
   // Burst-Pfade die selbstterminierende Schleife ausserhalb des Draw-Effects
   // wiederbeleben koennen (siehe Draw-Effect unten).
   const loopRef = useRef<(ts: number) => void>(() => {});
+
+  // Sprechblasen-Zaehler der Buehne: jeder Klick auf Okafor erhoeht den
+  // Sequenz-Zaehler; die Blase verwaltet Rotation und Auto-Ausblendung
+  // selbst. // @req REQ-GJ-63
+  const [thoughtSeq, setThoughtSeq] = useState(0);
+  const askOkafor = useCallback(() => setThoughtSeq((s) => s + 1), []);
+
+  // Drohnen-Flugzustand (UI-B W3): Zustandsmaschine auf der Expeditions-
+  // Status-Kante — Abflug und Landung sind EINMALIGE ~1-s-Animationen,
+  // calm wechselt hart. // @req REQ-GJ-65
+  const [flight, setFlight] = useState<DroneFlight>(() => initialDroneFlight(expedition.status));
+  const prevStatusRef = useRef(expedition.status);
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = expedition.status;
+    if (prev === expedition.status) return undefined;
+    if (expedition.status === 'away') {
+      // idle -> away: EINMALIGE Abflug-Animation (~1 s, GPU-transform only);
+      // calm: sofortiger harter Wechsel ohne Bewegung. // @req REQ-GJ-65
+      if (!gate.motion) {
+        setFlight('gone');
+        return undefined;
+      }
+      setFlight('departing');
+      const timer = window.setTimeout(() => setFlight('gone'), DRONE_TRANSIT_MS);
+      return () => window.clearTimeout(timer);
+    }
+    if (expedition.status === 'crateReady') {
+      // Rueckkehr-Landung (~1 s): Drohne gleitet von oben aufs Pad; danach
+      // sitzt sie ruhig BOBBEND neben der Kiste. calm: beide statisch.
+      // // @req REQ-GJ-65
+      if (!gate.motion) {
+        setFlight('seated');
+        return undefined;
+      }
+      setFlight('landing');
+      const timer = window.setTimeout(() => setFlight('seated'), DRONE_TRANSIT_MS);
+      return () => window.clearTimeout(timer);
+    }
+    setFlight('parked');
+    return undefined;
+  }, [expedition.status, gate.motion]);
+
+  // Rampen-Saum-Uhr: nur waehrend eines laufenden Flugs tickt eine schlanke
+  // 500-ms-Uhr fuer die Fuellung (verstrichene Zeit 0 -> 100 %). Der Store
+  // notifiziert nicht je Sekunde — die Ableitung lebt hier. // @req REQ-GJ-65
+  const [seamNowMs, setSeamNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (expedition.status !== 'away') return undefined;
+    setSeamNowMs(Date.now());
+    const timer = window.setInterval(() => setSeamNowMs(Date.now()), 500);
+    return () => window.clearInterval(timer);
+  }, [expedition.status]);
+  const seamProgress01 = flightProgress01(expedition.launchedAtMs, expedition.etaMs, seamNowMs);
 
   // @req REQ-GJ-53 — Reanimation der FX-Zeichenschleife. Beide Burst-Pfade
   // (fx-Edges + workshop:sparkburst) beraten sich hier: Nur wenn kein Frame
@@ -412,19 +528,34 @@ export function WorkshopScene({
 
   const pct = useCallback((v: number) => `${(v * 100).toFixed(3)}%`, []);
 
-  const okaforHeight = pct(OKAFOR.heightFrac);
-  const okaforLeft = pct((working ? OKAFOR.workCx : OKAFOR.strollMidCx) - OKAFOR.heightFrac / 2);
-  const okaforBottom = pct(1 - OKAFOR.footY);
-
   const droneSize = pct(DOCK.sizeFrac);
   const droneBaseLeft = pct(DOCK.padCx - DOCK.sizeFrac / 2);
   const droneBaseTop = pct(DOCK.hoverCy - DOCK.sizeFrac / 2);
 
+  // Bugfix „Kiste liess sich nicht oeffnen“ (REP-1): Bei schmalen Viewports
+  // liegt die Cover-Tafel BREITER als die Buehne (negatives offX) — der
+  // Kisten-Anker rutschte samt Klickzone aus dem Viewport. Die Box wird nun
+  // horizontal geklemmt (mind. crateViewportMarginPx Luft je Seite, Schwell-
+  // wert allein in jamParameters); Desktop-Layouts bleiben unveraendert.
+  // // @req REQ-GJ-66
+  const crateBox = useMemo<CrateBoxFractions>(() => {
+    if (lay === null) {
+      return { left: CRATE.cx - CRATE.w / 2, top: CRATE.bottomY - CRATE.h, width: CRATE.w, height: CRATE.h };
+    }
+    return clampedCrateBox({
+      offX: lay.offX,
+      drawW: lay.drawW,
+      viewW: lay.drawW + 2 * lay.offX,
+      marginPx: crateViewportMarginPx,
+    });
+  }, [lay]);
+
   const bloomCommon = 'pointer-events-none absolute rounded-full blur-2xl';
-  const strollHalf = (OKAFOR.strollMidCx - OKAFOR.workCx) * 100;
 
   const sceneLabel = warm
-    ? 'Die Werkstatt in warmem Bernsteinlicht. Okafor an der Werkbank, Sammeldrohne am Andockplatz.'
+    ? expedition.status === 'away'
+      ? 'Die Werkstatt in warmem Bernsteinlicht. Okafor an der Werkbank, die Drohne ist unterwegs.'
+      : 'Die Werkstatt in warmem Bernsteinlicht. Okafor an der Werkbank, Sammeldrohne am Andockplatz.'
     : 'Die Werkstatt im kuehlen Notstromlicht. Okafor an der Werkbank.';
 
   return (
@@ -434,9 +565,7 @@ export function WorkshopScene({
       role="img"
       aria-label={sceneLabel}
     >
-      <style>{`@keyframes wk-bob-b { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
-@keyframes wk-bob-v { from { transform: translateY(-6px); } to { transform: translateY(6px); } }
-@keyframes wk-stroll { from { transform: translateX(${-strollHalf}%); } to { transform: translateX(${strollHalf}%); } }
+      <style>{`@keyframes wk-drone-bob { from { transform: translateY(${-droneParams.bobPx}px); } to { transform: translateY(${droneParams.bobPx}px); } }
 @keyframes wk-twinkle { from { opacity: 0.35; } to { opacity: 0.95; } }
 @keyframes wk-oven-bal { 0%, 100% { opacity: 0.34; } 50% { opacity: 0.58; } }
 @keyframes wk-oven-vivid { 0%, 100% { opacity: 0.42; } 50% { opacity: 0.78; } }
@@ -565,38 +694,20 @@ export function WorkshopScene({
           </div>
         )}
 
-        {/* Okafor: exakt die beiden freigegebenen Posen, Kreuzblendung */}
-        <div
-          className="absolute"
-          style={{
-            left: okaforLeft,
-            bottom: okaforBottom,
-            height: okaforHeight,
-            aspectRatio: '1 / 1',
-            ...(gate.motion && !working
-              ? { animation: 'wk-stroll 26s ease-in-out infinite alternate' }
-              : {}),
-          }}
-        >
-          <img
-            src={WORKSHOP_ASSETS.okaforWorking}
-            alt=""
-            draggable={false}
-            className="absolute inset-0 h-full w-full object-contain object-bottom"
-            style={{ opacity: working ? 1 : 0, transitionProperty: 'opacity', transitionDuration: `${crossMs}ms` }}
-          />
-          <img
-            src={WORKSHOP_ASSETS.okaforStrolling}
-            alt=""
-            draggable={false}
-            className="absolute inset-0 h-full w-full object-contain object-bottom"
-            style={{ opacity: working ? 0 : 1, transitionProperty: 'opacity', transitionDuration: `${crossMs}ms` }}
-          />
-        </div>
+        {/* Okafor: zyklischer Zustandsautomat bench -> walk -> bench; Pose-
+            Wechsel blenden weich ueber (0,35 s), calm bleibt an der Bank.
+            // @req REQ-GJ-63 */}
+        <OkaforActor gate={gate} />
 
-        {/* Sammeldrohne: steht dauerhaft sichtbar am Andockplatz */}
-        {dronePresent && (
+        {/* Sammeldrohne, zustandsgesteuert (UI-B W3): idle bobbt sie am
+            Andockplatz; beim Start steigt sie EINMALIG ~1 s Richtung Dach-
+            fenster und blendet aus (GPU-transform only; calm: harter
+            Wechsel); bei der Rueckkehr gleitet sie aufs Pad und sitzt
+            danach ruhig BOBBEND neben der Fundkiste. // @req REQ-GJ-65 */}
+        {flight !== 'gone' && (
           <div
+            data-testid="drone-flight"
+            data-drone-flight={flight}
             className="absolute"
             style={{
               left: droneBaseLeft,
@@ -605,45 +716,72 @@ export function WorkshopScene({
               height: droneSize,
             }}
           >
-            <img
-              src={WORKSHOP_ASSETS.drone}
-              alt=""
-              draggable={false}
-              className="h-full w-full object-contain"
-              style={{
-                animation: gate.motion
-                  ? gate.particles >= 2
-                    ? 'wk-bob-v 3.2s ease-in-out infinite alternate'
-                    : 'wk-bob-b 3.8s ease-in-out infinite alternate'
-                  : undefined,
-              }}
-            />
+            {flight === 'departing' ? (
+              <motion.img
+                src={WORKSHOP_ASSETS.drone}
+                alt=""
+                draggable={false}
+                className="h-full w-full object-contain"
+                initial={{ opacity: 1, x: 0, y: 0 }}
+                animate={{ opacity: 0, x: `${DRONE_DEPART_X_PCT}%`, y: `${DRONE_DEPART_Y_PCT}%` }}
+                transition={{ duration: DRONE_TRANSIT_MS / 1000, ease: 'easeIn' }}
+              />
+            ) : flight === 'landing' ? (
+              <motion.img
+                src={WORKSHOP_ASSETS.drone}
+                alt=""
+                draggable={false}
+                className="h-full w-full object-contain"
+                initial={{ opacity: 0, y: `${DRONE_DEPART_Y_PCT}%` }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: DRONE_TRANSIT_MS / 1000, ease: 'easeOut' }}
+              />
+            ) : (
+              <img
+                src={WORKSHOP_ASSETS.drone}
+                alt=""
+                draggable={false}
+                className="h-full w-full object-contain"
+                style={{
+                  animation: gate.motion
+                    ? `wk-drone-bob ${droneParams.bobMs}ms ease-in-out infinite alternate`
+                    : undefined,
+                }}
+              />
+            )}
           </div>
         )}
 
-        {/* Duenner Fortschrittssaum an der Plattform-Marke (Drohne unterwegs):
-            kein Zahlenbadge — die Laenge spricht. @req REQ-GJ-49 */}
-        {expeditionLive && (
+        {/* Restzeit-Fortschrittssaum an der rechten Rampen-Kante (nur
+            waehrend away): 3-4 px hohe Leiste, Fuellung = verstrichene Zeit
+            (0 -> 100 %), #38BDF8 -> #F59E0B Verlauf; calm zeigt dieselbe
+            Information als duennen statischen Strich ohne Farbverlauf.
+            Kein Zahlenbadge — die Laenge spricht. // @req REQ-GJ-65 */}
+        {expedition.status === 'away' && (
           <div
+            data-testid="ramp-seam"
             aria-hidden="true"
             className="absolute"
             style={{
-              left: pct(DOCK.padCx - 0.055),
+              left: pct(DOCK.padCx - 0.07),
               top: pct(DOCK.padCy + 0.028),
-              width: pct(0.11),
-              height: 3,
+              width: pct(0.14),
+              height: gate.motion ? 4 : 2,
               borderRadius: 2,
               background: 'rgba(148,163,184,0.18)',
             }}
           >
             <div
+              data-testid="ramp-seam-fill"
               style={{
-                width: `${Math.round(Math.min(1, Math.max(0, expeditionLive.progress01)) * 100)}%`,
+                width: `${Math.round(Math.min(1, Math.max(0, seamProgress01)) * 100)}%`,
                 height: '100%',
                 borderRadius: 2,
-                background: '#38BDF8',
-                opacity: 0.75,
-                transition: 'width 250ms linear',
+                background: gate.motion
+                  ? 'linear-gradient(90deg, #38BDF8, #F59E0B)'
+                  : '#38BDF8',
+                opacity: 0.8,
+                transition: gate.motion ? 'width 500ms linear' : 'none',
               }}
             />
           </div>
@@ -656,6 +794,28 @@ export function WorkshopScene({
           className="pointer-events-none absolute inset-0"
           style={{ width: box.w, height: box.h }}
         />
+
+        {/* Diegetische Hotspots + Sprechblasen: die einzige Interaktions-
+            Schicht ueber der Buehne (unsichtbare Buttons, warmer Lichtsaum
+            bei Hover/Fokus). // @req REQ-GJ-63 */}
+        <DiegeticHotspots
+          gate={gate}
+          onOpenStations={onOpenStations}
+          onOkaforAsk={askOkafor}
+          onLandingPad={onOpenExpeditions}
+        />
+        <OkaforThought seq={thoughtSeq} ctx={okaforCtx} gate={gate} />
+
+        {/* Dachfenster-Signal (UI-B W5): klickbarer Licht-Streifen waehrend
+            des Transit-Fensters — rendert sich selbst null, wenn keins
+            laeuft. // @req REQ-GJ-67 */}
+        <SkylightSignal lay={lay} gate={gate} onCollected={onSignalCollected} />
+
+        {/* Wartende Fundkiste auf dem Pad (NEBEN der Drohne) — erst NACH der
+            Hotspot-Schicht, damit ihr Klick gewinnt. // @req REQ-GJ-65, REQ-GJ-66 */}
+        {expedition.status === 'crateReady' && (
+          <CrateOnPad gate={gate} pulseKey={cratePulseKey} onOpened={onCrateOpened} box={crateBox} />
+        )}
       </div>
     </div>
   );

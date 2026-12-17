@@ -7,6 +7,7 @@
 
 import { Award, Cog, Flag, Sparkles, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
 import { cn } from '../cn.ts';
+import type { ChapterProgressData } from '../../engine/venture/chapters.ts';
 import type { Sense } from '../../engine/ventureTypes.ts';
 
 const SENSE_SEGMENTS: ReadonlyArray<{ value: Sense; label: string }> = [
@@ -20,6 +21,18 @@ function fmt(value: number): string {
   return Math.floor(value).toLocaleString('de-DE');
 }
 
+/**
+ * Kapitel-Fortschritt als EINE Klartext-Zeile (W7, reine Funktion):
+ * ch1/ch2 als „X von N Schritte" (Sing/Plural bewusst), ch3-5 ehrlich als
+ * „Phase 3" markiert — kein Fake-Fortschritt, keine Attrappe.
+ * // @req REQ-GJ-69
+ */
+export function chapterProgressText(data: ChapterProgressData): string {
+  if (data.phase3) return 'Phase 3'; // @req REQ-GJ-69
+  const stepWord = (data.totalSteps ?? 1) === 1 ? 'Schritt' : 'Schritte'; // @req REQ-GJ-69
+  return `${Math.floor(data.steps ?? 0)} von ${Math.floor(data.totalSteps ?? 0)} ${stepWord}`; // @req REQ-GJ-69
+}
+
 export interface TopBarProps {
   parts: number;
   ratePerMin: number;
@@ -28,8 +41,8 @@ export interface TopBarProps {
   rank: number;
   xp: number;
   xpForNext: number;
-  chapter: number | null;
-  chapterTitle: string | null;
+  /** Live-Kapitel-Fortschritt (W7): null = alle Kapitel erreicht. // @req REQ-GJ-69 */
+  chapterProgress: ChapterProgressData | null;
   lighterDay: boolean;
   onToggleLighterDay: () => void;
   sense: Sense;
@@ -44,12 +57,11 @@ export function TopBar(props: TopBarProps) {
   const hover = props.instant ? 'transition-none' : 'transition-colors duration-200';
   const xpRatio =
     props.xpForNext > 0 ? Math.min(1, Math.max(0, props.xp / props.xpForNext)) : 0;
+  const progress = props.chapterProgress;
   const chapterLabel =
-    props.chapter === null
+    progress === null
       ? 'Alle Kapitel erreicht'
-      : props.chapterTitle === null
-        ? `Kapitel ${fmt(props.chapter)}`
-        : `Kapitel ${fmt(props.chapter)} · ${props.chapterTitle}`;
+      : `Kapitel ${fmt(progress.active)} · ${progress.title} · ${chapterProgressText(progress)}`;
 
   return (
     <header

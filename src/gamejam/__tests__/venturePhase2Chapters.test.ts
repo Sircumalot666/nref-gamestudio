@@ -1,0 +1,198 @@
+// venturePhase2Chapters — Abnahme der Phase-2-Kapitel-Auswertung (REQ-GJ-69):
+// (g) ch2-Evidenz (Expedition abgeschlossen + Kiste geoeffnet) feuert genau
+// einmal ueber den echten Fluss mit sofortiger Grant-Materialisierung;
+// ch3-5 sind Phase-3-RESERVAT: evaluateChapters loest sie NIEMALS aus, selbst
+// wenn alle Bedingungen erfuellt waeren (Reservat-Beweis — im Gegensatz zum
+// Datenmodell checkChapters, das Phase 3 vorbereitet und testgebunden ist).
+// Dazu chapterProgress: Top-Bar-Daten ch1 (0/1), ch2 (0/2 Schritte
+// [Expedition, Kiste]), ch3-5 als ehrliche phase3-Markierung.
+// // @req REQ-GJ-69
+
+import { describe, expect, it } from 'vitest';
+import {
+  chapterConditionMet,
+  chapterProgress,
+  evaluateChapters,
+  stationUpgrade,
+} from '../engine/venture/chapters.ts';
+import { arriveIfDue, openCrate, startExpedition } from '../engine/venture/expeditions.ts';
+import type { VentureState } from '../engine/ventureTypes.ts';
+import { freshState, withModules, T_TODAY } from './ventureTestUtils.ts';
+
+function withParts(state: VentureState, parts: number): VentureState {
+  return { ...state, resources: { ...state.resources, parts } };
+}
+
+function allStationsLevel(state: VentureState, level: number): VentureState {
+  return {
+    ...state,
+    stations: {
+      generator: { level },
+      droneDock: { level },
+      workbench: { level },
+      starProjector: { level },
+    },
+  };
+}
+
+/** Echter Phase-2-Fluss: s1 fliegen, landen, Kiste oeffnen. */
+function fullFirstFlight(state: VentureState, atMs: number): VentureState {
+  const launched = startExpedition(state, 's1', atMs).state;
+  const landed = arriveIfDue(launched, atMs + 20_000).state;
+  return openCrate(landed, atMs + 21_000).state;
+}
+
+describe('evaluateChapters: Phase-2-Gate ch1/ch2 (REQ-GJ-69)', () => {
+  it('ch1 feuert wie gehabt: Generator >= 1 bucht +50 Bauteile, +2 Zellen', () => {
+    const out = evaluateChapters(allStationsLevel(freshState(T_TODAY), 1), T_TODAY);
+    expect(out.chapters[0].achieved).toBe(true);
+    expect(out.resources).toEqual({ parts: 50, cells: 5, stardust: 0 });
+  });
+
+  it('ch2-Evidenz: Expedition abgeschlossen + Kiste geoeffnet — echter Fluss, Grant materialisiert', () => {
+    const done = fullFirstFlight(freshState(T_TODAY), T_TODAY);
+    expect(chapterConditionMet(done, 2)).toBe(true);
+    expect(done.chapters[1].achieved).toBe(true);
+    // ch2-Grant: +1 Kupferspule, +1 Messing-Ritzel — im Spool UND atomar
+    // ins Inventar materialisiert (Materialisierung geschieht beim
+    // Kisten-OEffnen, in derselben Transaktion).
+    expect(done.chapterGrants).toHaveLength(1);
+    expect(done.chapterGrants[0]).toEqual({
+      chapter: 2,
+      parts: 0,
+      cells: 0,
+      stardust: 0,
+      materials: { kupferspule: 1, messingRitzel: 1 },
+      moduleSlots: 0,
+      relic: null,
+      unlockSector: null,
+      grantedAtMs: T_TODAY + 21_000,
+      materialized: true,
+    });
+    expect(done.inventory.kupferspule).toBeGreaterThanOrEqual(1);
+    expect(done.inventory.messingRitzel).toBeGreaterThanOrEqual(1);
+  });
+
+  it('ch2-Halbevidenz: nur Flug ohne Kiste bleibt unerfuellt', () => {
+    const launched = startExpedition(freshState(T_TODAY), 's1', T_TODAY).state;
+    const landed = arriveIfDue(launched, T_TODAY + 20_000).state;
+    const after = evaluateChapters(landed, T_TODAY + 20_500);
+    expect(chapterConditionMet(landed, 2)).toBe(false);
+    expect(after.chapters[1].achieved).toBe(false);
+    expect(after.chapterGrants).toHaveLength(0);
+  });
+
+  it('ch1/ch2 sind idempotent: zweite Auswertung bucht nichts doppelt', () => {
+    const done = fullFirstFlight(withParts(allStationsLevel(freshState(T_TODAY), 1), 100), T_TODAY);
+    const again = evaluateChapters(done, T_TODAY + 999_999);
+    expect(again.resources).toEqual(done.resources);
+    expect(again.inventory).toEqual(done.inventory);
+    expect(again.chapterGrants).toHaveLength(1);
+    expect(again.chapters[1].achievedAtMs).toBe(done.chapters[1].achievedAtMs);
+  });
+});
+
+describe('evaluateChapters: Phase-3-RESERVAT ch3-5 (REQ-GJ-69)', () => {
+  it('RESERVAT: ch3 loest NICHT aus, obwohl ALLE Bedingungen erfuellt sind', () => {
+    // Module geschmiedet UND ausgeruestet, Stationen auf 3: Fuer das reine
+    // Datenmodell (chapterConditionMet) ist ch3 "erfuellt" — doch das
+    // Phase-2-Laufzeit-Gate evaluateChapters haelt das Reservat: Schmiede-
+    // und Ausrueste-Fluesse existieren erst in Phase 3.
+    const state = withModules(allStationsLevel(freshState(T_TODAY), 3), 'kupferRegler');
+    state.chapterEvidence.modulesForged = 1;
+    expect(chapterConditionMet(state, 3)).toBe(true); // Datenmodell: erfuellt
+    const after = evaluateChapters(state, T_TODAY);
+    expect(after.chapters[2].achieved).toBe(false); // Gate: NICHT ausgeloest
+    expect(after.chapterGrants.find((g) => g.chapter === 3)).toBeUndefined();
+  });
+
+  it('RESERVAT: ch4 loest NICHT aus, obwohl Forschung + Sektoren-2-Flug vorliegen', () => {
+    const state = freshState(T_TODAY);
+    state.research[1].unlocked = true;
+    state.chapterEvidence.sectorsFlown.push('s2');
+    expect(chapterConditionMet(state, 4)).toBe(true);
+    const after = evaluateChapters({ ...state }, T_TODAY);
+    expect(after.chapters[3].achieved).toBe(false);
+  });
+
+  it('RESERVAT: ch5 loest NICHT aus, obwohl 3 Module + alle Stationen >= 3', () => {
+    const state = withModules(
+      allStationsLevel(freshState(T_TODAY), 3),
+      'kupferRegler',
+      'resonanzSpule',
+      'aetherFokus',
+    );
+    state.chapterEvidence.modulesForged = 3;
+    expect(chapterConditionMet(state, 5)).toBe(true);
+    const after = evaluateChapters({ ...state }, T_TODAY);
+    expect(after.chapters[4].achieved).toBe(false);
+    expect(after.chapterGrants.find((g) => g.chapter === 5)).toBeUndefined();
+  });
+
+  it('stationUpgrade laeuft durch dasselbe Gate: ch3 bleibt aus, ch1 feuert', () => {
+    // Beweis ueber den RUNTIME-Pfad: ein Ausbau bewertet die Kapitel nur
+    // durch evaluateChapters — das Reservat haelt auch hier.
+    const state = withModules(allStationsLevel(withParts(freshState(T_TODAY), 500), 3), 'kupferRegler');
+    state.chapterEvidence.modulesForged = 1;
+    const out = stationUpgrade(state, 'starProjector', T_TODAY);
+    expect(out.upgraded).toBe(true);
+    expect(out.state.chapters[0].achieved).toBe(true); // ch1 feuert
+    expect(out.state.chapters[2].achieved).toBe(false); // ch3: Reservat
+  });
+});
+
+describe('chapterProgress: Top-Bar-Daten (REQ-GJ-69)', () => {
+  it('ch1 aktiv: Generator-Stufe 0/1 — Schritte 0 und 1', () => {
+    expect(chapterProgress(freshState(T_TODAY))).toEqual({
+      active: 1,
+      steps: 0,
+      totalSteps: 1,
+      phase3: false,
+      title: 'Notstrom beenden',
+    });
+    const warmed = allStationsLevel(freshState(T_TODAY), 1);
+    expect(chapterProgress(warmed).steps).toBe(1);
+  });
+
+  it('ch2 aktiv: 0/2 Schritte [Expedition, Kiste] — schrittweise live', () => {
+    const launched = startExpedition(freshState(T_TODAY), 's1', T_TODAY).state;
+    const landed = arriveIfDue(launched, T_TODAY + 20_000).state;
+    const halfway = chapterProgress(evaluateChapters(allStationsLevel(landed, 1), T_TODAY + 20_000));
+    expect(halfway).toEqual({
+      active: 2,
+      steps: 1,
+      totalSteps: 2,
+      phase3: false,
+      title: 'Erster Flug',
+    });
+    // Nach dem OEffnen ist ch2 erreicht — ab dann zaehlt ch3 als Phase 3.
+    const done = openCrate(allStationsLevel(landed, 1), T_TODAY + 21_000).state;
+    expect(chapterProgress(done).active).toBe(3);
+    expect(chapterProgress(done).phase3).toBe(true);
+    expect(chapterProgress(done).steps).toBeNull();
+    expect(chapterProgress(done).totalSteps).toBeNull();
+  });
+
+  it('Live-Uebergang ch1 -> ch2 ohne Reload: Ausbau macht Kapitel 2 sofort aktiv', () => {
+    // Generator 0 -> 1 via stationUpgrade: die Top-Bar-Daten zeigen sofort
+    // ch2 samt Fortschritt 0/2 — kein Reload, kein zusaetzlicher Klick.
+    const state = stationUpgrade(withParts(freshState(T_TODAY), 500), 'generator', T_TODAY).state;
+    const progress = chapterProgress(state);
+    expect(progress.active).toBe(2);
+    expect(progress.steps).toBe(0);
+    expect(progress.totalSteps).toBe(2);
+    expect(progress.phase3).toBe(false);
+  });
+
+  it('ch3-5: ehrliche phase3-Markierung, null Fake-Fortschritt', () => {
+    const done = fullFirstFlight(withParts(allStationsLevel(freshState(T_TODAY), 1), 500), T_TODAY);
+    const progress = chapterProgress(done);
+    expect(progress).toEqual({
+      active: 3,
+      steps: null,
+      totalSteps: null,
+      phase3: true,
+      title: 'Erstes Werkstück',
+    });
+  });
+});

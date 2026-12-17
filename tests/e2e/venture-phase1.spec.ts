@@ -1,0 +1,409 @@
+// venture-phase1.spec.ts — PFLICHT-ABNAHME PHASE 1 des VentureQIDLE-Neubaus
+// (LIVE-GAMEJAM-MODUS). Ersetzt die durch das Demolition-Ticket obsolet
+// gewordene nightwatch-full.spec.ts (Alt-UI geloescht, Spec superseded) als
+// wiederholbare Suite des kanonischen Pflicht-Flows. Laeuft NUR gegen einen
+// mit VITE_APP_MODE=full gebauten Dist (npm run build; Preview-Port 4173).
+//
+// Deckung der Suite:
+// - Struktur (// @req REQ-GJ-59): TopBar <= 52 px, Dock <= 56 px, freie
+//   Buehne >= 75 % der Viewport-Hoehe bei GESCHLOSSENEM Drawer, EXAKT EIN
+//   Audio-Button im DOM (Zaehl-Selektoren: data-testid, aria-label und
+//   Volume-Icon-Klasse; toggle-bar ueber aria-pressed), ehrlich deaktivierte
+//   Dock-Wege ohne Klick-Wirkung (Phase 2: Stationen ist AKTIV und oeffnet
+//   den Stationen-Drawer, REQ-GJ-64; Expeditionen ist ab Phase 2 W3 AKTIV
+//   und oeffnet den Expeditionen-Drawer, REQ-GJ-65; Schmiede/Forschung
+//   folgen mit Phase 3), Esc schliesst den Drawer mit Fokus-Restore.
+// - Kanonischer Pflicht-Flow (// @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62):
+//   Aufgabe "Playtest-Aufgabe" (Kategorie Alltag, Gewicht Standard, 2 Unter-
+//   punkte) mit exakter Vorschau-Zeile "+75 Bauteile · +2 Energiezellen ·
+//   +40 XP", Unterpunkt-Buchung +10 Bauteile / +5 XP, Aufgaben-Abschluss
+//   +75 / +2 / +40, TopBar-Endstand 85/5/45 mit Ganzzahl-Beweis (exakte
+//   Strings, Regex ^\d+$ bzw. ^\d+ \/ \d+ XP$, kein Dezimalpunkt, before/
+//   after-DOM-Vergleich) und Erledigt-Log-Karte oben im dritten Tab.
+// - Persistenz (// @req REQ-GJ-56): Reload haelt 85/5/45 und den Log-Eintrag.
+// - Stummheit (// @req REQ-GJ-53, REQ-GJ-62): Mute (aria-pressed true)
+//   blockiert jeden Abschluss-Cue — bewiesen ueber den am AudioContext-Proto-
+//   typ instrumentierten Oszillator-Zaehler (0 neue Oszillatoren unter Mute;
+//   der ungemutete Erstabschluss erzeugt welche als Kontrollbeweis des
+//   Messinstruments, denn JamAudio selbst bietet keine Count-API).
+// - Badge-Audit: 0 Bracket-Badge-Muster "[Zahl]" im DOM.
+// - Konsole/Pageerror: 0/0 ueber alle Szenarien (frischer Kontext je Test,
+//   localStorage zu Beginn jedes Tests leer).
+// - Startwerte (// @req REQ-GJ-55): 0 Bauteile / 3 Energiezellen / 0 XP.
+
+import { test, expect, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SHOTS_DIR = path.resolve(process.cwd(), 'tests', 'e2e', 'screenshots');
+const SHOT = path.join(SHOTS_DIR, 'ph1-aufgaben-flow.png');
+const SAVE_KEY = 'gamejam.venture.v4';
+const TASK_TITLE = 'Playtest-Aufgabe';
+const SECOND_TITLE = 'Zweitprüfung';
+const ITEM_ONE = 'Fenster auf';
+const ITEM_TWO = 'Vorhang zur Seite';
+const REWARD_LINE = '+75 Bauteile · +2 Energiezellen · +40 XP';
+
+interface TopBar {
+  parts: string;
+  cells: string;
+  xp: string;
+}
+
+/** Roh-Strings der TopBar-Anzeigen (Basis des Ganzzahl-Beweises). */
+async function readTopBar(page: Page): Promise<TopBar> {
+  return page.evaluate(() => {
+    const valueSpan = (testid: string): string => {
+      const host = document.querySelector(`[data-testid="${testid}"]`);
+      const value = host?.querySelector('span:not([data-testid])');
+      return value?.textContent ?? '<FEHLT>';
+    };
+    const xpHost = document.querySelector('[data-testid="venture-xp"]');
+    return {
+      parts: valueSpan('venture-parts'),
+      cells: valueSpan('venture-cells'),
+      xp: xpHost?.textContent ?? '<FEHLT>',
+    };
+  });
+}
+
+/** Wartet, bis die TopBar exakt die erwarteten Anzeige-Strings zeigt. */
+async function waitForTopBar(page: Page, expected: TopBar): Promise<void> {
+  await page.waitForFunction(
+    (exp) => {
+      const value = (testid: string): string => {
+        const host = document.querySelector(`[data-testid="${testid}"]`);
+        return host?.querySelector('span:not([data-testid])')?.textContent ?? '';
+      };
+      const xp = document.querySelector('[data-testid="venture-xp"]')?.textContent ?? '';
+      return value('venture-parts') === exp.parts && value('venture-cells') === exp.cells && xp === exp.xp;
+    },
+    expected,
+    { timeout: 8000 },
+  );
+}
+
+/** Ganzzahl-Beweis: reine Ziffern ohne Dezimalpunkt/Tausender-Trenner. */
+async function expectGanzzahl(values: TopBar): Promise<void> {
+  await expect(values.parts).toMatch(/^\d+$/);
+  await expect(values.cells).toMatch(/^\d+$/);
+  await expect(values.xp).toMatch(/^\d+ \/ \d+ XP$/);
+  await expect(`${values.parts}|${values.cells}|${values.xp}`).not.toMatch(/[.,]/);
+}
+
+/** Konsole- (Typ error) und Pageerror-Sammler; Assert am Testende: 0/0. */
+function attachCleanliness(page: Page, sink: string[]): void {
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') sink.push(`console: ${msg.text()}`);
+  });
+  page.on('pageerror', (err) => sink.push(`pageerror: ${err.message}`));
+}
+
+/**
+ * Oszillator-Zaehler: Patch auf AudioContext.prototype.createOscillator vor
+ * App-Start (JamAudio besitzt keine Count-API; der Zaehler misst jede
+ * echte Oszillator-Erzeugung der App — Mute verhindert sie vollstaendig,
+ * weil JamAudio.cue vor jeder Erzeugung am Gain-Gate zurueckkehrt).
+ */
+async function installOscillatorCounter(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __oscCount: number };
+    w.__oscCount = 0;
+    const patch = (ctor: unknown): void => {
+      const proto = (ctor as { prototype: { createOscillator: () => OscillatorNode } }).prototype;
+      const original = proto.createOscillator;
+      proto.createOscillator = function (this: unknown): OscillatorNode {
+        w.__oscCount += 1;
+        return original.call(this) as OscillatorNode;
+      };
+    };
+    const w2 = window as unknown as { AudioContext?: unknown; webkitAudioContext?: unknown };
+    if (w2.AudioContext !== undefined) patch(w2.AudioContext);
+    if (w2.webkitAudioContext !== undefined) patch(w2.webkitAudioContext);
+  });
+}
+
+async function readOscCount(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as { __oscCount?: number }).__oscCount ?? -1);
+}
+
+/** Bracket-Badge-Muster "[Zahl]" im sichtbaren DOM — erwartete 0. */
+async function badgeAudit(page: Page): Promise<number> {
+  const matches = await page.evaluate(() => document.body.innerText.match(/\[\d+\]/g) ?? []);
+  return matches.length;
+}
+
+async function openTasksDrawer(page: Page): Promise<void> {
+  await page.getByTestId('venture-dock-tasks').click();
+  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
+}
+
+interface TaskDraft {
+  title: string;
+  category?: 'Arbeit' | 'Studium' | 'Alltag' | 'Projekt';
+  weight?: 'small' | 'standard' | 'big';
+  items?: readonly string[];
+  expectPreview?: string;
+}
+
+/** Legt eine Aufgabe ueber den Planer-Dialog an (robuste Testid-Selektoren). */
+async function createTask(page: Page, draft: TaskDraft): Promise<void> {
+  await page.getByTestId('planner-new-task').click();
+  const form = page.getByTestId('planner-form');
+  await expect(form).toBeVisible();
+  await page.getByTestId('planner-form-title').fill(draft.title);
+  if (draft.category !== undefined) {
+    await page.getByTestId(`planner-form-category-${draft.category}`).click();
+  }
+  if (draft.weight !== undefined) {
+    await page.getByTestId(`planner-form-weight-${draft.weight}`).click();
+  }
+  if (draft.expectPreview !== undefined) {
+    await expect(page.getByTestId('planner-form-preview')).toHaveText(draft.expectPreview);
+  }
+  if (draft.items !== undefined && draft.items.length > 0) {
+    for (let i = 0; i < draft.items.length; i += 1) await page.getByTestId('planner-form-add').click();
+    const inputs = form.locator('[data-testid="planner-form-item"]');
+    for (let i = 0; i < draft.items.length; i += 1) {
+      await inputs.nth(i).fill(draft.items[i]);
+    }
+  }
+  await page.getByTestId('planner-form-save').click();
+  await expect(form).toHaveCount(0);
+}
+
+/** @req REQ-GJ-59 — Struktur-Geruest, Audio-Einflaeche, Dock-Verhalten. */
+test('Struktur: Leisten-Hoehen, Buehnen-Freiheit 75 Prozent, ein Audio-Button, deaktivierte Dock-Wege, Esc mit Fokus-Restore', async ({ page }) => {
+  test.setTimeout(60000);
+  const sink: string[] = [];
+  attachCleanliness(page, sink);
+  await page.goto('/');
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+
+  // Frischer Browser-Kontext: kein Alt-Save vorhanden (localStorage geleert).
+  expect(await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)).toBeNull();
+
+  // Startwerte 0/3/0 (REQ-GJ-55) inklusive Ganzzahl-Beweis der Basis-Strings.
+  await waitForTopBar(page, { parts: '0', cells: '3', xp: '0 / 100 XP' });
+  const start = await readTopBar(page);
+  expect(start).toEqual({ parts: '0', cells: '3', xp: '0 / 100 XP' });
+  await expectGanzzahl(start);
+
+  // Hoehen-Geruest bei geschlossenem Drawer.
+  const topBarBox = await page.getByTestId('venture-topbar').boundingBox();
+  const dockBox = await page.getByTestId('venture-dock').boundingBox();
+  const stageBox = await page.getByTestId('venture-stage').boundingBox();
+  const vp = page.viewportSize();
+  expect(topBarBox).not.toBeNull();
+  expect(dockBox).not.toBeNull();
+  expect(stageBox).not.toBeNull();
+  expect(vp).not.toBeNull();
+  expect(topBarBox!.height).toBeLessThanOrEqual(52);
+  expect(dockBox!.height).toBeLessThanOrEqual(56);
+  const freedomPct = (stageBox!.height / vp!.height) * 100;
+  expect(freedomPct).toBeGreaterThanOrEqual(75);
+  console.log(
+    `[STRUKTUR] topbar=${topBarBox!.height}px dock=${dockBox!.height}px ` +
+      `buehne=${stageBox!.height}/${vp!.height}px (${freedomPct.toFixed(1)}%)`,
+  );
+
+  // EXAKT 1 Audio-Button: drei unabhaengige Zaehl-Selektoren plus toggle-bar.
+  const audio = await page.evaluate(() => ({
+    byTestId: document.querySelectorAll('[data-testid="venture-audio-mute"]').length,
+    byAria: document.querySelectorAll('button[aria-label="Ton ausschalten"], button[aria-label="Ton einschalten"]')
+      .length,
+    byVolumeIcon: document.querySelectorAll(
+      'button svg.lucide-volume-1, button svg.lucide-volume-2, button svg.lucide-volume-x',
+    ).length,
+    pressed: document.querySelector('[data-testid="venture-audio-mute"]')?.getAttribute('aria-pressed') ?? '<FEHLT>',
+  }));
+  expect(audio.byTestId).toBe(1);
+  expect(audio.byAria).toBe(1);
+  expect(audio.byVolumeIcon).toBe(1);
+  expect(audio.pressed).toBe('false');
+
+  // Stationen ist ab Phase 2 aktiv (REQ-GJ-64): Klick oeffnet den Stationen-
+  // Drawer mit vier Ausbau-Karten; Esc schliesst mit Fokus-Restore.
+  const stationsBtn = page.getByTestId('venture-dock-stations');
+  await stationsBtn.click();
+  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
+  await expect(stationsBtn).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('station-card-generator')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
+  await expect(stationsBtn).toHaveAttribute('aria-expanded', 'false');
+
+  // Expeditionen ist ab Phase 2 W3 aktiv (REQ-GJ-65): Klick oeffnet den
+  // Expeditionen-Drawer mit den Sektoren-Karten; Esc schliesst.
+  const expeditionsBtn = page.getByTestId('venture-dock-expeditions');
+  await expeditionsBtn.click();
+  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
+  await expect(expeditionsBtn).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('sector-card-s1')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
+  await expect(expeditionsBtn).toHaveAttribute('aria-expanded', 'false');
+
+  // Ehrlich deaktivierte Dock-Wege: aria-disabled, Kurz-Hinweis, kein Effekt.
+  const hints: ReadonlyArray<[string, string]> = [
+    ['venture-dock-forge', 'Folgt in Phase 3'],
+    ['venture-dock-research', 'Folgt in Phase 3'],
+  ];
+  for (const [testid, hint] of hints) {
+    const btn = page.getByTestId(testid);
+    await expect(btn).toHaveAttribute('aria-disabled', 'true');
+    await expect(btn).toHaveAttribute('title', hint);
+    await expect(btn).toHaveAttribute('tabindex', '-1');
+    // force: aria-disabled-Buttons gelten fuer Playwright als gesperrt — der
+    // erzwungene Klick beweist, dass trotzdem KEIN Handler anspringt.
+    await btn.click({ force: true });
+    await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
+    await expect(page.getByTestId('venture-dock-tasks')).toHaveAttribute('aria-expanded', 'false');
+  }
+
+  // Esc schliesst den Drawer; der Fokus kehrt zum Ausloeser zurueck.
+  await openTasksDrawer(page);
+  await expect(page.getByTestId('venture-dock-tasks')).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
+  await expect(page.getByTestId('venture-dock-tasks')).toHaveAttribute('aria-expanded', 'false');
+  const active = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? '<NONE>');
+  expect(active).toBe('venture-dock-tasks');
+
+  expect(sink, sink.join(' | ')).toHaveLength(0);
+});
+
+/** @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62, REQ-GJ-56 — kanonischer Pflicht-Flow. */
+test('Pflicht-Flow: Playtest-Aufgabe mit 2 Unterpunkten bis 85/5/45 mit Ganzzahl-Beweis und Persistenz', async ({ page }) => {
+  test.setTimeout(90000);
+  const sink: string[] = [];
+  attachCleanliness(page, sink);
+  await page.goto('/');
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+  expect(await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)).toBeNull();
+
+  // Ausgangslage (before-Seite des DOM-Vergleichs).
+  await waitForTopBar(page, { parts: '0', cells: '3', xp: '0 / 100 XP' });
+  const before = await readTopBar(page);
+  expect(before).toEqual({ parts: '0', cells: '3', xp: '0 / 100 XP' });
+
+  // Aufgabe anlegen: Titel, Kategorie Alltag, Gewicht Standard, 2 Unterpunkte.
+  await openTasksDrawer(page);
+  await createTask(page, {
+    title: TASK_TITLE,
+    category: 'Alltag',
+    weight: 'standard',
+    items: [ITEM_ONE, ITEM_TWO],
+    expectPreview: REWARD_LINE,
+  });
+  const card = page.locator(`[data-testid="planner-card"][data-title="${TASK_TITLE}"]`);
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId('planner-preview')).toHaveText(REWARD_LINE);
+
+  // Unterpunkt 1 abhaken: +10 Bauteile, +5 XP; Energiezellen unberuehrt (3).
+  await card.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_ONE}"]`).click();
+  await expect(card.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_ONE}"]`)).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await waitForTopBar(page, { parts: '10', cells: '3', xp: '5 / 100 XP' });
+  const afterSub = await readTopBar(page);
+  expect(afterSub).toEqual({ parts: '10', cells: '3', xp: '5 / 100 XP' });
+  await expectGanzzahl(afterSub);
+
+  // Aufgabe erledigen: +75 Bauteile, +2 Energiezellen, +40 XP -> 85/5/45.
+  await card.getByTestId('planner-complete').click();
+  await waitForTopBar(page, { parts: '85', cells: '5', xp: '45 / 100 XP' });
+  const final1 = await readTopBar(page);
+  expect(final1).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
+  await expectGanzzahl(final1);
+
+  // Erledigt-Log: Karte oben mit derselben Belohnungszeile in Worten.
+  await page.getByTestId('planner-tab-done').click();
+  const entry = page.getByTestId('planner-done-entry').first();
+  await expect(entry).toHaveAttribute('data-title', TASK_TITLE);
+  await expect(entry.getByTestId('planner-done-reward')).toHaveText(REWARD_LINE);
+
+  // Badge-Audit "[Zahl]" im DOM: 0 Funde.
+  const badges = await badgeAudit(page);
+  expect(badges).toBe(0);
+
+  // Moment-Aufnahme nach Abschluss: TopBar-Zahlen + Log-Karte sichtbar.
+  fs.mkdirSync(SHOTS_DIR, { recursive: true });
+  await page.screenshot({ path: SHOT });
+
+  // Persistenz: Reload haelt 85/5/45 und den Erledigt-Log-Eintrag.
+  await page.waitForTimeout(1800);
+  await page.reload();
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+  const persisted = await readTopBar(page);
+  expect(persisted).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
+  await expectGanzzahl(persisted);
+  await openTasksDrawer(page);
+  await page.getByTestId('planner-tab-done').click();
+  await expect(page.getByTestId('planner-done-entry').first()).toHaveAttribute('data-title', TASK_TITLE);
+
+  expect(sink, sink.join(' | ')).toHaveLength(0);
+});
+
+/** @req REQ-GJ-53, REQ-GJ-62 — zentrales Mute-Gate blockiert jeden Cue. */
+test('Stummheit: Mute blockiert den Abschluss-Cue (0 neue Oszillatoren) bei Zweitprüfung bis 160/7/85', async ({ page }) => {
+  test.setTimeout(90000);
+  const sink: string[] = [];
+  attachCleanliness(page, sink);
+  await installOscillatorCounter(page);
+  await page.goto('/');
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+  expect(await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)).toBeNull();
+
+  // Kanonische Erstbelegung: Playtest-Aufgabe mit 1 abgehaktem Unterpunkt.
+  await openTasksDrawer(page);
+  await createTask(page, {
+    title: TASK_TITLE,
+    category: 'Alltag',
+    weight: 'standard',
+    items: [ITEM_ONE, ITEM_TWO],
+    expectPreview: REWARD_LINE,
+  });
+  const firstCard = page.locator(`[data-testid="planner-card"][data-title="${TASK_TITLE}"]`);
+  await expect(firstCard).toBeVisible();
+  await firstCard.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_ONE}"]`).click();
+  await waitForTopBar(page, { parts: '10', cells: '3', xp: '5 / 100 XP' });
+  await firstCard.getByTestId('planner-complete').click();
+  await waitForTopBar(page, { parts: '85', cells: '5', xp: '45 / 100 XP' });
+  const afterFirst = await readTopBar(page);
+  expect(afterFirst).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
+
+  // Kontrollbeweis des Messinstruments: der ungemutete Erstabschluss
+  // (Unterpunkt-werk.collect + Aufgaben-forge.triad) hat Oszillatoren erzeugt.
+  const control = await readOscCount(page);
+  expect(control).toBeGreaterThan(0);
+  console.log(`[STUMMHEIT] Kontrollzaehler nach ungemutetem Erstabschluss: ${control} Oszillatoren`);
+
+  // Mute-Toggle der EINEN Audio-Flaeche (toggle-bar: aria-pressed true).
+  await page.getByTestId('venture-audio-mute').click();
+  await expect(page.getByTestId('venture-audio-mute')).toHaveAttribute('aria-pressed', 'true');
+
+  // Zweitprüfung: Standard, ohne Unterpunkte — +75/+2/+40 -> 160/7/85.
+  const beforeCount = await readOscCount(page);
+  await createTask(page, { title: SECOND_TITLE, weight: 'standard', expectPreview: REWARD_LINE });
+  const secondCard = page.locator(`[data-testid="planner-card"][data-title="${SECOND_TITLE}"]`);
+  await expect(secondCard).toBeVisible();
+  await secondCard.getByTestId('planner-complete').click();
+  await waitForTopBar(page, { parts: '160', cells: '7', xp: '85 / 100 XP' });
+  const final2 = await readTopBar(page);
+  expect(final2).toEqual({ parts: '160', cells: '7', xp: '85 / 100 XP' });
+  await expectGanzzahl(final2);
+
+  // Stummheits-Beweis: exakt 0 neue Oszillatoren unter Mute (toggle-bar hielt).
+  const afterCount = await readOscCount(page);
+  const delta = afterCount - beforeCount;
+  expect(delta).toBe(0);
+  console.log(`[STUMMHEIT] Mute-Delta: ${delta} neue Oszillatoren (Zaehler ${beforeCount} -> ${afterCount})`);
+  await expect(page.getByTestId('venture-audio-mute')).toHaveAttribute('aria-pressed', 'true');
+
+  // Badge-Audit auch im Endzustand: 0 Funde.
+  expect(await badgeAudit(page)).toBe(0);
+
+  expect(sink, sink.join(' | ')).toHaveLength(0);
+});

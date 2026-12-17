@@ -123,6 +123,52 @@ export const stations = {
   },
 } as const;
 
+// --- Buehnen-Leben (Phase 2 W1): Okafor-Zyklus & Drohnen-Schweben ------------------
+// Startwerte zum Ausprobieren; der calm-Modus ignoriert sie saemtlich
+// (Stillstand-Gesetz: Bank-Pose, null Bewegung, null Spiegelungswechsel).
+// // @req REQ-GJ-63
+
+export const okafor = {
+  benchMs: 60000, // Werkbank-Verweildauer vor jedem Gang // @req REQ-GJ-63
+  walkMs: 22000, // Dauer des Gangs hinaus und zurueck // @req REQ-GJ-63
+} as const;
+
+export const drone = {
+  bobMs: 2800, // Schwebewelle: volle Auf-Ab-Dauer // @req REQ-GJ-63
+  bobPx: 4, // Schweben-Amplitude in CSS-Pixeln // @req REQ-GJ-63
+} as const;
+
+// --- Dachfenster-Signale (W5) ------------------------------------------------------
+// Startwerte der Signal-Wirtschaft; Verkuerzung (8 % je Sternenprojektor-
+// Stufe) und Boden (40 % der Basis) referenzieren die bestehenden Keys
+// unter stations.starProjector — hier liegen NUR die neuen Basis-Werte.
+// // @req REQ-GJ-67
+
+/** Basis-Intervall der Dachfenster-Signale in Minuten. // @req REQ-GJ-67 */
+export const signalIntervalBaseMin = 6; // @req REQ-GJ-67
+/** Untere Grenze der Signal-Bauteil-Ziehung (inklusiv). // @req REQ-GJ-67 */
+export const signalBasePartsMin = 12; // @req REQ-GJ-67
+/** Obere Grenze der Signal-Bauteil-Ziehung (inklusiv). // @req REQ-GJ-67 */
+export const signalBasePartsMax = 24; // @req REQ-GJ-67
+/** Sternenstaub je Sternenprojektor-Stufe ueber 1: (Stufe - 1) · 2, ab Stufe 2. // @req REQ-GJ-67 */
+export const signalStardustPerProjectorLevel = 2; // @req REQ-GJ-67
+
+// --- Kisten-Enthuellung (W4) --------------------------------------------------------
+// Dauer der ruhigen Deckel-Oeffnung im Kisten-Overlay (balanced); im calm-
+// Modus erscheint das Ergebnis statisch ohne Bewegungsablauf, vivid zusaetz-
+// lich mit einem dezenten Funkenstoss ueber den ParticlePool. // @req REQ-GJ-66
+
+/** Dauer der Kisten-Enthuellung in Millisekunden. // @req REQ-GJ-66 */
+export const crateRevealDurationMs = 500; // @req REQ-GJ-66
+
+/**
+ * Mindestseitenabstand der Fundkiste zum Buehnenrand in CSS-Pixeln: Bei
+ * schmalen Viewports (bis 360 px) wird der Kisten-Anker horizontal so
+ * geklemmt, dass Motiv UND Klickzone voll sichtbar und klickbar bleiben.
+ * // @req REQ-GJ-66
+ */
+export const crateViewportMarginPx = 12; // @req REQ-GJ-66
+
 // --- Sektoren (Expeditions-Sockel + Beutespannen) --------------------------------
 
 export interface SectorMaterialDrop {

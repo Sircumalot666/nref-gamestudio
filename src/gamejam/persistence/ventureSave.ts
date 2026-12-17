@@ -8,15 +8,23 @@
 // pagehide/visibilitychange->hidden NUR bei dirty (LEKTION P2: kein
 // Blanket-Dirty, keine konditionslosen Flush-Klone). Das Listener-Token
 // (EIN Registry-Vorgang pro Seite) sitzt bewusst in der Snapshot-Schicht
-// (useVentureSnapshot), nicht hier. // @req REQ-GJ-56
+// (useVentureSnapshot), nicht hier. Phase-2-Erweiterung (W3/W5): Die neuen
+// Felder `expedition` (Zeitstempel-, Pad- und Journal-Domain, REQ-GJ-65)
+// und `nextSignalAtMs` (Signal-Planung, REQ-GJ-67) sind additive v4-Felder
+// — aeltere v4-Staende ohne diese Felder laden NEUTRAL befüllt (idle-
+// Expedition; nextSignalAtMs = 0 => beim Load frisch geplant); falsch
+// belegte Felder verwerfen den ganzen Stand (keine Legacy-Reste).
+// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67
 
 import { saveFormat } from '../config/jamParameters.ts';
 import {
   createFreshVentureState,
+  freshExpeditionState,
   type ChapterEvidence,
   type ChapterGrant,
   type ChapterProgress,
   type ChecklistItem,
+  type ExpeditionsState,
   type MaterialId,
   type ModuleId,
   type ModuleSlot,
@@ -148,6 +156,14 @@ export function serializeVentureState(state: VentureState): string {
     muted: state.muted,
     lighterDay: state.lighterDay,
     lastSeenMs: state.lastSeenMs,
+    expedition: {
+      status: state.expedition.status,
+      sectorId: state.expedition.sectorId,
+      launchedAtMs: state.expedition.launchedAtMs,
+      etaMs: state.expedition.etaMs,
+      crateSeq: state.expedition.crateSeq,
+    },
+    nextSignalAtMs: state.nextSignalAtMs,
   });
 }
 
@@ -286,6 +302,24 @@ function validateOfflineReport(u: unknown): OfflineReport | null {
   };
 }
 
+/** Expeditions-Feld: Status, Zeitstempel, Journal-Zaehler — strikt. // @req REQ-GJ-65 */
+function validateExpeditionState(u: unknown): ExpeditionsState | null {
+  if (!isObj(u)) return null;
+  if (u.status !== 'idle' && u.status !== 'away' && u.status !== 'crateReady') return null;
+  const validSectorIds = sectorConfigs.map((s) => s.id as string);
+  if (u.sectorId !== null && (!isStr(u.sectorId) || !validSectorIds.includes(u.sectorId))) return null;
+  if (u.launchedAtMs !== null && !isInt(u.launchedAtMs, 0, Number.MAX_SAFE_INTEGER)) return null;
+  if (u.etaMs !== null && !isInt(u.etaMs, 0, Number.MAX_SAFE_INTEGER)) return null;
+  if (!isInt(u.crateSeq, 0, Number.MAX_SAFE_INTEGER)) return null;
+  return {
+    status: u.status,
+    sectorId: (u.sectorId as SectorId | null) ?? null,
+    launchedAtMs: (u.launchedAtMs as number | null) ?? null,
+    etaMs: (u.etaMs as number | null) ?? null,
+    crateSeq: u.crateSeq,
+  };
+}
+
 /**
  * Strikte Validierung eines v4-Kandidaten: Version-Gate zuerst (nur exakt
  * saveFormat.version), dann Feld-fuer-Feld — jedes Defizit fuehrt zum
@@ -382,6 +416,25 @@ export function validateVentureState(u: unknown): VentureState | null {
   if (!isBool(u.muted) || !isBool(u.lighterDay)) return null;
   if (!isNum(u.lastSeenMs)) return null;
 
+  // Phase-2-Felder (W3/W5): aeltere v4-Staende laden neutral befüllt —
+  // FEHLENDE Felder => idle-Expedition + nextSignalAtMs = 0 (beim Load frisch
+  // geplant); falsch belegte Felder verwerfen den ganzen Stand.
+  let expedition: ExpeditionsState;
+  if (u.expedition === undefined) {
+    expedition = freshExpeditionState(); // @req REQ-GJ-65
+  } else {
+    const validatedExpedition = validateExpeditionState(u.expedition);
+    if (validatedExpedition === null) return null; // @req REQ-GJ-65
+    expedition = validatedExpedition;
+  }
+  let nextSignalAtMs: number;
+  if (u.nextSignalAtMs === undefined) {
+    nextSignalAtMs = 0; // @req REQ-GJ-67 — 0 => beim Load frisch geplant
+  } else {
+    if (!isInt(u.nextSignalAtMs, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-67
+    nextSignalAtMs = u.nextSignalAtMs;
+  }
+
   return {
     v: saveFormat.version,
     tasks,
@@ -402,6 +455,8 @@ export function validateVentureState(u: unknown): VentureState | null {
     muted: u.muted,
     lighterDay: u.lighterDay,
     lastSeenMs: u.lastSeenMs,
+    expedition,
+    nextSignalAtMs,
   };
 }
 

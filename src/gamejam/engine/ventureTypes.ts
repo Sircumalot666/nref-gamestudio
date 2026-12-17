@@ -10,6 +10,7 @@ import {
   rank as rankParams,
   researchNodes,
   saveFormat,
+  signalIntervalBaseMin,
   startResources,
   stationLevel,
   stations,
@@ -158,6 +159,37 @@ export interface ChapterGrant {
 }
 
 /**
+ * Expeditions-Zustand der Werkstatt (Phase 2, W3): reine Zeitstempel- und
+ * Pad-Domain — `idle` (frei), `away` (Flug laeuft), `crateReady` (Drohne
+ * gelandet, Fundkiste wartet auf dem Pad). `crateSeq` ist der persistente
+ * Zaehler des Loot-Journals (LEKTION P4): jede Kisten-Oeffnung verbraucht
+ * die naechste Ziehungs-Position, deterministisch aus Save-Seed + Seq.
+ * Der Zustand traegt KEINE Belohnungsdaten nach aussen (KEIN Vorab-Spoiler:
+ * Beute entsteht ERST in openCrate). // @req REQ-GJ-65
+ */
+export interface ExpeditionsState {
+  status: 'idle' | 'away' | 'crateReady'; // @req REQ-GJ-65
+  sectorId: SectorId | null; // @req REQ-GJ-65
+  launchedAtMs: number | null; // @req REQ-GJ-65
+  etaMs: number | null; // @req REQ-GJ-65
+  crateSeq: number; // @req REQ-GJ-65
+}
+
+/** Neutrale Expeditions-Fuellung: kein Flug, Journal-Zaehler bei 0. // @req REQ-GJ-65 */
+export function freshExpeditionState(): ExpeditionsState {
+  return { status: 'idle', sectorId: null, launchedAtMs: null, etaMs: null, crateSeq: 0 }; // @req REQ-GJ-65
+}
+
+/**
+ * Startwert des AKTIVEN SIGNAL-FENSTERS (UI-B W5): Transit-Dauer des
+ * Lichtblicks quer uebers Dachglas (~6 s). Startwert zum Ausprobieren —
+ * bewusst EPHEMER (nicht serialisiert): Nach einem Reload plant das Laden
+ * faellige Signale ohnehin frisch (Opt-in, kein Nachzug).
+ * // @req REQ-GJ-67
+ */
+export const ACTIVE_SIGNAL_WINDOW_MS = 6000; // @req REQ-GJ-67
+
+/**
  * Spielzustand v4 des VentureQIDLE-Neubaus. Alt-Saves (v2/v3) laden bewusst
  * neutral auf den Frischzustand — deklarierter Neubau-Start, kein Datenverlust
  * im NREF-Sinn. // @req REQ-GJ-56
@@ -172,7 +204,7 @@ export interface VentureState {
   chapters: ChapterProgress[]; // fuenf Kapitel-Meilensteine // @req REQ-GJ-56
   inventory: Record<MaterialId, number>; // Materiallager // @req REQ-GJ-56
   modules: ModuleSlot[]; // aktive Werkbank-Slots // @req REQ-GJ-56
-  relics: RelicId[]; // geborgene Relikte // @req REQ-GJ-56
+  relics: RelicId[]; // geborgte Relikte // @req REQ-GJ-56
   research: Record<number, ResearchNodeState>; // Knoten 1..6 // @req REQ-GJ-56
   offlineReport: OfflineReport | null; // einmaliger Willkommens-Hook // @req REQ-GJ-56
   partsAcc: number; // ganzzahliger Produktions-Akkumulator ueber 60 (W3) // @req REQ-GJ-57
@@ -182,6 +214,18 @@ export interface VentureState {
   muted: boolean; // zentrales Audio-Mute-Gate // @req REQ-GJ-56
   lighterDay: boolean; // Heutiger-Leichter-Tag-Zustand // @req REQ-GJ-56
   lastSeenMs: number; // letzter Persistenz-Zeitstempel // @req REQ-GJ-56
+  expedition: ExpeditionsState; // Expeditions-Domain W3: Flug, Pad, Journal // @req REQ-GJ-65
+  nextSignalAtMs: number; // Dachfenster-Signal-Planung W5 (Persistenz) // @req REQ-GJ-67
+  /**
+   * AKTIVES SIGNAL-FENSTER (UI-B W5): Startzeit des laufenden Transit-
+   * Fensters (null = kein aktives Signal) und Fenstergroesse in ms. Die
+   * Felder sind bewusst OPTIONAL und EPHEMER — aeltere v4-Staende laden
+   * neutral (kein laufendes Fenster), die Serialisierung uebergeht sie
+   * (faellige Signale plant das Laden frisch; verpasst = verpasst).
+   * // @req REQ-GJ-67
+   */
+  activeSignalWindowMs?: number; // @req REQ-GJ-67
+  activeSignalStartedAtMs?: number | null; // @req REQ-GJ-67
 }
 
 /** Frischer Werkbank-Bestand: Start-Slot-Anzahl aus der Konfiguration. // @req REQ-GJ-55 */
@@ -239,5 +283,12 @@ export function createFreshVentureState(nowMs: number = Date.now()): VentureStat
     muted: false,
     lighterDay: false,
     lastSeenMs: nowMs,
+    expedition: freshExpeditionState(), // @req REQ-GJ-65
+    // Erste Signal-Planung: Basis-Intervall ab Werkstatt-Eroeffnung — das
+    // erste Licht zieht nach einer vollen Basis-Periode durchs Dachfenster.
+    // Die EPHEMEREN Fenster-Felder bleiben hier bewusst ABWESEND (optional):
+    // Der Store normalisiert sie beim Laden, die Serialisierung kennt sie
+    // nicht — so bleibt der Frisch-Zustand serialisier-RoundTrip-stabil.
+    nextSignalAtMs: nowMs + signalIntervalBaseMin * 60_000, // @req REQ-GJ-67
   };
 }
