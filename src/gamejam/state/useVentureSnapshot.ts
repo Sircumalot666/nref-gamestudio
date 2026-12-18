@@ -17,10 +17,14 @@ import { stationLevel, xpForNextRank } from '../config/jamParameters.ts';
 import type {
   ChapterProgress,
   ExpeditionsState,
+  GrandGoal,
+  GoalCrateHold,
   OfflineReport,
   ResourceBundle,
   SectorId,
   Sense,
+  SparkEntry,
+  SparkStatus,
   StationId,
   StationState,
   TaskItem,
@@ -86,6 +90,44 @@ import {
   type ResearchPurchaseOutcome,
 } from '../engine/venture/research.ts';
 import { transitionEventKeys } from '../engine/venture/events.ts';
+import {
+  addChainStep as addChainStepInState,
+  applyChainProgressAfterStep,
+  createChainFromBigTask as createChainFromTaskInState,
+  createChainFromSpark as createChainFromSparkInState,
+  refreshChainResting,
+  selectVisibleChainGroups,
+  chainProgressOf,
+  type AddStepOutcome,
+  type BreakdownAnswers,
+  type ChainGroupView,
+  type CreateChainOutcome,
+} from '../engine/venture/breakdown.ts';
+import {
+  assignTaskToStage as assignTaskToStageInState,
+  completeStage as completeStageInState,
+  createGrandGoal as createGrandGoalInState,
+  openGoalCrate as openGoalCrateInState,
+  pauseGrandGoal as pauseGrandGoalInState,
+  releaseNextGoalCrate,
+  resumeGrandGoal as resumeGrandGoalInState,
+  selectActiveGrandGoal,
+  selectGrandGoalChip,
+  type AssignmentOutcome,
+  type GoalCrateOutcome,
+  type GoalTransitionOutcome,
+  type GrandGoalCreateOutcome,
+  type StageCompletionOutcome,
+} from '../engine/venture/grandGoal.ts';
+import {
+  captureSpark as captureSparkInState,
+  convertSparkToTask as convertSparkToTaskInState,
+  setSparkStatus as setSparkStatusInState,
+  type CaptureSparkOutcome,
+  type SparkConversionOutcome,
+  type SparkStatusOutcome,
+} from '../engine/venture/sparkBank.ts';
+import { computeRecapStats, type RecapRange, type VentureRecapStats } from '../engine/venture/recap.ts';
 import {
   type MaterialId,
   type ModuleId,
@@ -224,6 +266,49 @@ export function selectSignalWindow(state: VentureState, nowMs: number): SignalWi
   };
 }
 
+// --- Grossziel-Schicht (Phase 4B): Selektoren -----------------------------------
+
+/** Der aktive Leitstern oder null (WIP-Limit macht ihn eindeutig). // @req REQ-GJ-87 */
+export function selectActiveGoal(state: VentureState): GrandGoal | null {
+  return selectActiveGrandGoal(state); // @req REQ-GJ-87
+}
+
+/** TopBar-Chip (ganzzahlig „x/y“, null ohne aktiven Leitstern). // @req REQ-GJ-87 */
+export function selectGoalChip(state: VentureState): { done: number; total: number; title: string } | null {
+  return selectGrandGoalChip(state); // @req REQ-GJ-87
+}
+
+/** Etappen-Kiste aktuell AUF der Rampe (genau eine, Pad-Invariante). // @req REQ-GJ-88 */
+export function selectGoalCrateOnPad(state: VentureState): GoalCrateHold | null {
+  return state.goalCrateOnPad; // @req REQ-GJ-88
+}
+
+/** Laenge des FIFO-Wartezimmers der Etappen-Kisten (ganzzahlig). // @req REQ-GJ-88 */
+export function selectGoalCrateQueueLength(state: VentureState): number {
+  return state.goalCrates.length; // @req REQ-GJ-88
+}
+
+/** Funken-Liste, optional gefiltert nach Lebensphase. // @req REQ-GJ-89 */
+export function selectSparks(state: VentureState, status?: SparkStatus): readonly SparkEntry[] {
+  if (status === undefined) return state.sparks; // @req REQ-GJ-89
+  return state.sparks.filter((s) => s.status === status); // @req REQ-GJ-89
+}
+
+/** Sichtbare Kettengruppen des Heute-Tabs (max 3 offene je Kette). // @req REQ-GJ-92 */
+export function selectChainGroups(state: VentureState): ChainGroupView[] {
+  return selectVisibleChainGroups(state); // @req REQ-GJ-92
+}
+
+/** Ketten-Fortschritt ganzzahlig (total/done/resting). // @req REQ-GJ-92 */
+export function selectChainProgress(state: VentureState, chainId: string): { total: number; done: number; resting: number } {
+  return chainProgressOf(state, chainId); // @req REQ-GJ-92
+}
+
+/** Rueckblick-Zaehler (positiv, zeitraumfiltrierbar). // @req REQ-GJ-93 */
+export function selectRecapStats(state: VentureState, range?: RecapRange): VentureRecapStats {
+  return computeRecapStats(state, range); // @req REQ-GJ-93
+}
+
 // --- Store -----------------------------------------------------------------------
 
 /** Test-injizierbare Abhaengigkeiten. // @req REQ-GJ-56 */
@@ -272,6 +357,37 @@ export interface VentureStoreActions {
    * // @req REQ-GJ-67 testhook
    */
   devForceSignalDue(): void;
+  // --- Grossziel-Schicht (Phase 4B) ------------------------------------------
+  /** Leitstern anlegen (4-6 Etappen, WIP-Limit 1, freundliche Ablehnung). // @req REQ-GJ-87 */
+  createGrandGoal(input: { title: string; stageTitles: string[]; targetDateMs: number | null }): GrandGoalCreateOutcome; // @req REQ-GJ-87
+  /** Bewusstes Pausieren: Hangar, Fortschritt eingefroren, verlustfrei. // @req REQ-GJ-87 */
+  pauseGrandGoal(goalId: string): GoalTransitionOutcome; // @req REQ-GJ-87
+  /** Wiederaufnahme aus dem Hangar — unveraendert fortgesetzt. // @req REQ-GJ-87 */
+  resumeGrandGoal(goalId: string): GoalTransitionOutcome; // @req REQ-GJ-87
+  /** Aufgabe <-> offene Etappe koppeln (null/null entkoppelt jederzeit). // @req REQ-GJ-87 */
+  assignTaskStage(taskId: string, goalId: string | null, stageId: string | null): AssignmentOutcome; // @req REQ-GJ-87
+  /** Bewusster 1-Klick-Etappen-Abschluss inkl. atomarer Kisten-Route. // @req REQ-GJ-88 */
+  completeStage(goalId: string, stageId: string): StageCompletionOutcome; // @req REQ-GJ-88
+  /** Etappen-Kiste vom Pad oeffnen (Klartext-Buchung, exactly-once). // @req REQ-GJ-88 */
+  openGoalCrate(): GoalCrateOutcome; // @req REQ-GJ-88
+  /** Funken parken (1 Zeile) — erster Park des Tags zahlt Bonus. // @req REQ-GJ-89, REQ-GJ-90 */
+  captureSpark(title: string): CaptureSparkOutcome; // @req REQ-GJ-89
+  /** Lebensphase eines Funkens wechseln (frei reversibel). // @req REQ-GJ-89 */
+  setSparkStatus(sparkId: string, status: SparkStatus): SparkStatusOutcome; // @req REQ-GJ-89
+  /** Funke -> Standard-Aufgabe im Vorrat (Funke wird aktiv). // @req REQ-GJ-89 */
+  sparkToTask(sparkId: string): SparkConversionOutcome; // @req REQ-GJ-89
+  /**
+   * Funke -> Leitstern (vorbefuellter Titel, W1-Regeln; Funke wird aktiv).
+   * EINE Transaktion: Goal-Anlage + Aktivierung komponiert.
+   * // @req REQ-GJ-89
+   */
+  sparkToGoal(sparkId: string, input: { title: string; stageTitles: string[]; targetDateMs: number | null }): { goal: GrandGoalCreateOutcome; sparkActivated: boolean }; // @req REQ-GJ-89
+  /** Grossen Brocken zerlegen (3 Leitfragen -> verknuepfte Kette). // @req REQ-GJ-91 */
+  createChainFromTask(taskId: string, answers: BreakdownAnswers): CreateChainOutcome; // @req REQ-GJ-91
+  /** Funken zerlegen (3 Leitfragen -> Kette haelt am Funken). // @req REQ-GJ-91 */
+  createChainFromSpark(sparkId: string, answers: BreakdownAnswers): CreateChainOutcome; // @req REQ-GJ-91
+  /** Schritt an Kette ergaenzen (bis maxStepsPerChain, sonst freundlich). // @req REQ-GJ-91 */
+  addChainStep(chainId: string, title: string): AddStepOutcome; // @req REQ-GJ-91
 }
 
 /** Store-Vertrag: Snapshot + Subscribe + Aktionen + Testgriffe. // @req REQ-GJ-56 */
@@ -336,6 +452,10 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   // der spielrelevanten v4-Felder (Schema-Addon bleibt auf die in der Spec
   // gelisteten Felder beschraenkt). // @req REQ-GJ-71
   let lastForgeHintIndex = -1; // @req REQ-GJ-71
+  // Sitzungs-Gedaechtnis des Okafor-Park-Spruchs (kein Sofort-Repeat) —
+  // bewusst NICHT im Save (Gui-Gedaechtnis der laufenden Sitzung, ana-
+  // log Forge-Hints). // @req REQ-GJ-90
+  let lastParkSayingIndex = -1; // @req REQ-GJ-90
   let disposed = false;
   let interval: ReturnType<typeof setInterval> | null = null;
   let attached:
@@ -375,6 +495,19 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   const beforeSignal = state;
   state = onSignalVisibilityChange(state, true, initNow);
   if (state !== beforeSignal) initDirty = true;
+  // Phase 4B (Init): ruhende Kettenschritte still renormalisieren (Nachruf
+  // auf alte Staende) und eine evtl. verwaiste Etappen-Kiste auf das freie
+  // Pad ruecken lassen — beides idempotent. // @req REQ-GJ-92, REQ-GJ-88
+  const initResting = refreshChainResting(state); // @req REQ-GJ-92
+  if (initResting.changed) {
+    state = initResting.state; // @req REQ-GJ-92
+    initDirty = true;
+  }
+  const initRelease = releaseNextGoalCrate(state, initNow); // @req REQ-GJ-88
+  if (initRelease.released) {
+    state = initRelease.state; // @req REQ-GJ-88
+    initDirty = true;
+  }
   lastRolloverDay = todayIso(initNow);
 
   let foreignConflict = false; // @req REQ-GJ-56 — Multi-Tab-Waechter (Rescue-Pass)
@@ -459,6 +592,13 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     // verpasst = verpasst, null Nachteil, kein Nachzug. // @req REQ-GJ-67
     const signalWindow = stepSignalWindow(state, nowMs);
     if (signalWindow.changed) commit(signalWindow.state);
+    // Phase 4B (Tick): freies Pad + wartende Etappen-Kiste => still nach-
+    // ruecken; Kettenschritte still renormalisieren. Beides idempotent.
+    // // @req REQ-GJ-88, REQ-GJ-92
+    const released = releaseNextGoalCrate(state, nowMs); // @req REQ-GJ-88
+    if (released.released) commit(released.state);
+    const rested = refreshChainResting(state); // @req REQ-GJ-92
+    if (rested.changed) commit(rested.state);
     const out = advance(state, lastTickMs, nowMs, ratePerMin(state));
     lastTickMs = out.nextTickMs;
     if (out.partsGained > 0) {
@@ -477,8 +617,13 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     promoteBacklog: (taskId) => commit(promoteBacklogInState(state, taskId)),
     completeTask: (taskId) => {
       const result = completeTaskInState(state, taskId, now());
-      commit(result.state);
-      return result;
+      if (result.state === state) return result; // No-Op (auch Anker-Sperre) // @req REQ-GJ-91
+      // Zerlege-Ketten-Nachfassung (Phase 4B): war der Abschluss ein Ketten-
+      // glied, prueft dies den automatischen Anker-Abschluss + Ketten-Bonus
+      // in DEMSELBEN Commit (atomares Gesamtbild). // @req REQ-GJ-92
+      const chainFollowup = applyChainProgressAfterStep(result.state, taskId, now()); // @req REQ-GJ-92
+      commit(chainFollowup.state); // @req REQ-GJ-92
+      return result; // @req REQ-GJ-92
     },
     checkSubItem: (taskId, itemId) => {
       const result = checkSubItemInState(state, taskId, itemId);
@@ -502,7 +647,11 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     },
     openCrate: () => {
       const result = openCrateInState(state, now());
-      commit(result.state);
+      if (!result.opened) return result; // @req REQ-GJ-88 — Pad blieb belegt
+      // Pad-Freigabe (Phase 4B): wartende Etappen-Kiste rueckt still nach.
+      // // @req REQ-GJ-88
+      const released = releaseNextGoalCrate(result.state, now()); // @req REQ-GJ-88
+      commit(released.state);
       return result;
     },
     collectSignal: () => {
@@ -548,6 +697,114 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     // DEV-TEST-HAKEN (?signalForceDue=1): sofort faelliges Signal — nur fuer
     // Playwright-Abnahmen, kein Produktions-Pfad. // @req REQ-GJ-67 testhook
     devForceSignalDue: () => commit(forceSignalDue(state, now())), // @req REQ-GJ-67 testhook
+    // --- Grossziel-Schicht (Phase 4B) ----------------------------------------
+    // Leitstern anlegen: freundliche Ablehnungen kosten 0 (WIP-Limit,
+    // Etappen-Bounds). // @req REQ-GJ-87
+    createGrandGoal: (input) => {
+      const result = createGrandGoalInState(state, input, now()); // @req REQ-GJ-87
+      commit(result.state); // @req REQ-GJ-87
+      return result; // @req REQ-GJ-87
+    },
+    // Bewusstes Pausieren (Hangar): Fortschritt eingefroren, verlustfrei.
+    // // @req REQ-GJ-87
+    pauseGrandGoal: (goalId) => {
+      const result = pauseGrandGoalInState(state, goalId); // @req REQ-GJ-87
+      commit(result.state); // @req REQ-GJ-87
+      return result; // @req REQ-GJ-87
+    },
+    // Wiederaufnahme: bitidentisch fortgesetzt, aktiver Slot bewacht.
+    // // @req REQ-GJ-87
+    resumeGrandGoal: (goalId) => {
+      const result = resumeGrandGoalInState(state, goalId); // @req REQ-GJ-87
+      commit(result.state); // @req REQ-GJ-87
+      return result; // @req REQ-GJ-87
+    },
+    // Zuordnung Aufgabe <-> offene Etappe (Paarregel, Loeschen immer frei).
+    // // @req REQ-GJ-87
+    assignTaskStage: (taskId, goalId, stageId) => {
+      const result = assignTaskToStageInState(state, taskId, goalId, stageId); // @req REQ-GJ-87
+      commit(result.state); // @req REQ-GJ-87
+      return result; // @req REQ-GJ-87
+    },
+    // Bewusster Etappen-Abschluss: ATOME Transaktion inkl. Kisten-Route
+    // (Pad sofort oder FIFO) und ggf. Leitstern-Abschluss.
+    // // @req REQ-GJ-88
+    completeStage: (goalId, stageId) => {
+      const result = completeStageInState(state, goalId, stageId, now()); // @req REQ-GJ-88
+      commit(result.state); // @req REQ-GJ-88
+      return result; // @req REQ-GJ-88
+    },
+    // Etappen-Kiste oeffnen: Klartext-Buchung, exactly-once (reload-fest),
+    // Pad-Freigabe + stiller FIFO-Nachrucker inkorporiert.
+    // // @req REQ-GJ-88
+    openGoalCrate: () => {
+      const result = openGoalCrateInState(state, now()); // @req REQ-GJ-88
+      commit(result.state); // @req REQ-GJ-88
+      return result; // @req REQ-GJ-88
+    },
+    // Funken parken: erster Park des Kalendertags zahlt Bonus + Spruch
+    // (Spruch-Rotation ohne Sofort-Repeat, Sitzungs-Gedaechtnis).
+    // // @req REQ-GJ-89, REQ-GJ-90
+    captureSpark: (title) => {
+      const result = captureSparkInState(state, title, now(), lastParkSayingIndex); // @req REQ-GJ-90
+      if (result.accepted && result.sayingIndex !== null) lastParkSayingIndex = result.sayingIndex; // @req REQ-GJ-90
+      commit(result.state); // @req REQ-GJ-90
+      return result; // @req REQ-GJ-90
+    },
+    // Lebensphasen frei reversibel (null Begruendung, null Sanktion).
+    // // @req REQ-GJ-89
+    setSparkStatus: (sparkId, status) => {
+      const result = setSparkStatusInState(state, sparkId, status); // @req REQ-GJ-89
+      commit(result.state); // @req REQ-GJ-89
+      return result; // @req REQ-GJ-89
+    },
+    // Funke -> Standard-Aufgabe im Vorrat; Funke wird aktiv.
+    // // @req REQ-GJ-89
+    sparkToTask: (sparkId) => {
+      const result = convertSparkToTaskInState(state, sparkId, now()); // @req REQ-GJ-89
+      commit(result.state); // @req REQ-GJ-89
+      return result; // @req REQ-GJ-89
+    },
+    // Funke -> Leitstern: Goal-Anlage (W1-Regeln) + Aktivierung in EINEM
+    // Commit; bei Ablehnung bleibt der Funken-Status unangetastet.
+    // // @req REQ-GJ-89
+    sparkToGoal: (sparkId, input) => {
+      const goal = createGrandGoalInState(state, input, now()); // @req REQ-GJ-89
+      if (!goal.accepted) {
+        return { goal, sparkActivated: false }; // @req REQ-GJ-89 — null Diff
+      }
+      const activated = setSparkStatusInState(goal.state, sparkId, 'aktiv'); // @req REQ-GJ-89
+      commit(activated.state); // @req REQ-GJ-89
+      return { goal, sparkActivated: activated.changed }; // @req REQ-GJ-89
+    },
+    // Zerlege-Werkbank: Grosser Brocken -> verknuepfte Kette (Anker-Sperre
+    // aktiviert sich mit); ruhende Marken renormalisieren im selben Commit.
+    // // @req REQ-GJ-91
+    createChainFromTask: (taskId, answers) => {
+      const result = createChainFromTaskInState(state, taskId, answers, now()); // @req REQ-GJ-91
+      if (!result.accepted) return result; // @req REQ-GJ-91 — null Diff
+      const rested = refreshChainResting(result.state); // @req REQ-GJ-92
+      commit(rested.state); // @req REQ-GJ-91
+      return { ...result, state: rested.state }; // @req REQ-GJ-91
+    },
+    // Zerlege-Werkbank am Funken: Kette haelt am Funken (Status aktiv).
+    // // @req REQ-GJ-91
+    createChainFromSpark: (sparkId, answers) => {
+      const result = createChainFromSparkInState(state, sparkId, answers, now()); // @req REQ-GJ-91
+      if (!result.accepted) return result; // @req REQ-GJ-91 — null Diff
+      const rested = refreshChainResting(result.state); // @req REQ-GJ-92
+      commit(rested.state); // @req REQ-GJ-91
+      return { ...result, state: rested.state }; // @req REQ-GJ-91
+    },
+    // Schritt ergaenzen (Kappengrenze freundlich); Sichtbarkeits-Marken
+    // renormalisieren im selben Commit. // @req REQ-GJ-91
+    addChainStep: (chainId, title) => {
+      const result = addChainStepInState(state, chainId, title, now()); // @req REQ-GJ-91
+      if (!result.accepted) return result; // @req REQ-GJ-91 — null Diff
+      const rested = refreshChainResting(result.state); // @req REQ-GJ-92
+      commit(rested.state); // @req REQ-GJ-91
+      return { ...result, state: rested.state }; // @req REQ-GJ-91
+    },
   };
 
   const api: VentureStore = {

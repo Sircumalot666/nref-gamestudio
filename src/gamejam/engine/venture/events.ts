@@ -16,6 +16,10 @@ import type { VentureState } from '../ventureTypes.ts';
 export const EVENT_KEY_PREFIX_RANK = 'rang:';
 /** Praefix eines Kapitel-Banners (Key `kapitel:<id>`). // @req REQ-GJ-77 */
 export const EVENT_KEY_PREFIX_CHAPTER = 'kapitel:';
+/** Praefix eines Leitstern-Abschluss-Banners (Key `leitstern:<goalId>`).
+ * Laeuft ueber denselben FIFO-Queue-Mechanismus wie Rang/Kapitel.
+ * // @req REQ-GJ-88 */
+export const EVENT_KEY_PREFIX_GRAND_GOAL = 'leitstern:';
 
 /** Banner-Trigger-Key fuer einen Rang-Aufstieg auf `rank`. // @req REQ-GJ-77 */
 export function rankEventKey(newRank: number): string {
@@ -25,6 +29,11 @@ export function rankEventKey(newRank: number): string {
 /** Banner-Trigger-Key fuer einen Kapitelabschluss. // @req REQ-GJ-77 */
 export function chapterEventKey(chapterId: number): string {
   return `${EVENT_KEY_PREFIX_CHAPTER}${chapterId}`; // @req REQ-GJ-77
+}
+
+/** Banner-Trigger-Key fuer die Verewigung eines Leitsterns. // @req REQ-GJ-88 */
+export function grandGoalEventKey(goalId: string): string {
+  return `${EVENT_KEY_PREFIX_GRAND_GOAL}${goalId}`; // @req REQ-GJ-88
 }
 
 /**
@@ -52,6 +61,18 @@ export function transitionEventKeys(prev: VentureState, next: VentureState): str
     if (!progress.achieved || prevAchieved.has(progress.chapter)) continue; // @req REQ-GJ-77
     const key = chapterEventKey(progress.chapter); // @req REQ-GJ-77
     if (!suppressed.has(key)) keys.push(key); // @req REQ-GJ-77
+  }
+
+  // Leitstern-Verewigungen (Phase 4B): exakt die Abschluss-Kanten je Goal
+  // (vorher nicht completed, nachher completed) — Key `leitstern:{id}`,
+  // dedupliziert gegen dismissals und Transition-intern. // @req REQ-GJ-88
+  const prevCompleted = new Set(
+    prev.grandGoals.filter((g) => g.status === 'completed').map((g) => g.id),
+  ); // @req REQ-GJ-88
+  for (const goal of next.grandGoals) { // @req REQ-GJ-88
+    if (goal.status !== 'completed' || prevCompleted.has(goal.id)) continue; // @req REQ-GJ-88
+    const key = grandGoalEventKey(goal.id); // @req REQ-GJ-88
+    if (!suppressed.has(key)) keys.push(key); // @req REQ-GJ-88
   }
 
   return keys; // @req REQ-GJ-77

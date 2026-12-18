@@ -1659,3 +1659,190 @@ Explizit NICHT dupliziert (existieren bereits aus Phase 1/2): `inventory` (Mater
 
 **Ausstehend für den UI-Pass:** dezente Konfliktanzeige beim Lesen von `foreignWriteConflict()` (Empfehlung: ruhiger Slate-Hinweis, kein Alarm-Rot, NREF-konform), Acknowledge-Mechanik und optional ein Takeover-Dialog mit transparenter Wahl (Übernehmen/Fortführen) — bewusst NICHT Teil dieses Engine-Passes.
 
+---
+
+## Phase 4B — Leitstern, Funken-Speicher & Zerlege-Werkbank (REQ-GJ-87..93)
+
+**Status:** SPEC BESCHLOSSEN 2026-12-18 · Autor: User-Briefing (Spec-Deputat Phase 4B) · **FREIGEGEBEN FÜR UMSETZUNG** (Schritt 4: `@engine-dev` → `@ui-artist`) · Umfang: `studio/GAME_VISION.md` §7 — Grossziel-Schicht ueber dem bestehenden Planer. **Umsetzungsreihenfolge:** W1 → W2/W3 parallel → W4 → W5 → W6 → W7; E2E-Szenarien (§6) zuletzt.
+
+**Fundament:** Baut ausschliesslich auf Phase 1–3 (Save v4 `gamejam.venture.v4`, `deriveBonuses` als einzige Bonusfunktion, `commit()`-Store mit Save-Scheduler, Loot-Journal mit Seq-Zaehler, `chapterEvidence`, `ui/research/bannerQueue.ts` + `KapitelBanner.tsx`, `dayIsoOf` in `engine/venture/tasks.ts`, `previewTaskRewards`) und auf der **PHASE 4A** auf: 5-Tab-Planer `Heute|Woche|Leitstern|Ideen|Rueckblick` (Leitstern/Ideen als Platzhalter), `computeRecapStats`, Tages-Last/Kapazitaet samt `Sanft entlasten`, Kisten-Warteschlange der Wochen-Versorgungskapsel. Req-Band: REQ-GJ-79..86 bleiben Phase 4A vorbehalten; 4B belegt REQ-GJ-87..93 fortlaufend, keine Dubletten. **Harte Vorbedingung:** 4B startet erst auf gemergtem 4A-Stand; weicht die 4A-Kisten-Queue ab, fuegt sich W2 in den vorgefundenen Warteraum ein — die Pad-Invariante aus Phase 2 (exakt EINE Kiste AUF der Rampe, Flugstart blockiert) bleibt unangetastet, alle Phase-2-Kisten-Tests bleiben gruen.
+
+### 1. Ziel & Wirk-Mapping (Abnahmepflicht)
+
+**Ziel (2 Saetze):** Ueber dem bestehenden Planer waechst die Grossziel-Schicht: Ein aktiver Leitstern mit 4–6 frei benennbaren Etappen laesst ein Inline-SVG-Missionsbauwerk (Orbital-Relais/Fern-Sonde) Etappe fuer Etappe wachsen, jede abgeschlossene Etappe wirft eine transparente Etappen-Kiste auf die Rampe, und der vollendete Leitstern wird mit Banner, Abschluss-Bonus und dauerhaftem Chronik-Eintrag verewigt. Daneben bekommt der Kopf einen Auslauf: Ideen parken als Funken in einer Zeile (Park-Bonus +10 XP), und Grosse Brocken wie Funken zerfallen in der Zerlege-Werkbank in verknuepfte `Kleiner Schritt`-Ketten, von denen im Heute-Tab nur die naechsten 3 sichtbar sind.
+
+| ADHS-Mechanismus (Evidenz) | Spielmechanik (4B) | Aufgaben-Kopplung |
+| --- | --- | --- |
+| Ferne Ziele verstummen — Delay-Aversion / verkuerzter Verstaerker-Gradient (Sonuga-Barke; Sagvolden, [Kat. A]) | Leitstern-Etappen mit sofortiger Etappen-Kiste + je Etappe wachsendem Missions-Bauwerk (Inline-SVG) | Bewusstes Abschliessen einer Etappe wirft die Kiste; zugeordnete Aufgaben sind der Weg dorthin |
+| Gedankenstau / Arbeitsgedaechtnis-Overflow (Barkley: externalisiertes Gedaechtnis, [Kat. A]) | Funken-Speicher: 1-Zeilen-Capture (nur Titel, Enter) aus jedem Tab per Schnell-Knopf | Jeder geparkte Gedanke ist selbst die Kopplung |
+| Impulsives Abspringen von laufender Arbeit (Erfahrungswissen der Nutzergemeinschaft, [Kat. C]) | Park-Bonus belohnt das Parken statt dem Aufgaben-Sprung | Erste Park-Aktion des Kalendertags zahlt +10 XP + warmen Okafor-Spruch |
+| Initiierunslaehmung bei Grossauftraegen (Barkley; EF-Linie Willcutt, [Kat. A]) | Zerlege-Werkbank: 3 Leitfragen, kleinster 5-Minuten-Handgriff | Erzeugt verknuepfte `Kleiner Schritt`-Kette, deren Start im Heute-Tab liegt |
+| Reizueberflutung / Planungs-Overload ([Kat. B/C]; SensoryContext-Linie) | Progressive Sichtbarkeit: max. 3 offene Schritte sichtbar, Rest ruht verdeckt | Ruhende Schritte zaehlen nicht zur Tages-Last (4A-Kopplung) |
+| Unsichtbarer Fortschritt frustriert — SDT-Kompetenz (Deci/Ryan, [Kat. A]) | Durchgezogen-Chronik + erweiterte Recap-Karten | Nur echte Abschluesse schreiben Chronik und Zaehler |
+| Fremdbestimmung killt Drive — SDT-Autonomie (Deci/Ryan, [Kat. A]) | Straffreies Pausieren/Wechseln (Hangar, Fortschritt eingefroren); Verabschieden ohne schlechtes Gewissen | Null Sanktions- und null Verfallspfade |
+
+**Scope-Zaeune (nicht enthalten):** keine neuen Waehrungen; keine neuen Dock-Buttons (alles lebt im bestehenden Planer-Drawer); kein Multi-User-Sync; keine Statistik-Exports; kein Body-Doubling-Pfad; Missions-Bauwerk rein dekorativ (null Oekonomie-Wirkung); keine Bitmap-Assets; keine Canvas-Aenderungen an der Buehne (GAME_VISION §7 erlaubt explizit die Kopf-Loesung „auf der Buehne bzw. im Leitstern-Kopf"). Alles Weitere geht auf die Ideenliste (§9), nicht in den Bau.
+
+### 2. Bauauftrag W1–W7 (Traceability REQ-GJ-87..93, Annotationspflicht `// @req REQ-GJ-nn`)
+
+#### W1 · Leitstern-Kern (`// @req REQ-GJ-87`)
+
+- **Regeltext:** Genau EIN aktives Grossziel (WIP-Limit `grandGoal.activeLimit`). Erstellen mit Titel, 4–6 frei benennbaren Etappen (Validierung gegen `grandGoal.stagesMin/stagesMax`, freundliche Ablehnung ausserhalb) und optionalem Zieldatum (rein informativ, ruhiges Violett `#A78BFA`, nie sanktioniert — NREF-Fristenregel). Ist bereits ein Leitstern aktiv, zeigt der Anlege-Dialog den BEWUSSTEN Wechsel („Aktiven Leitstern in den Hangar legen und diesen starten") — kein stiller Ruck, keine Strafe. Jede Aufgabe kann optional dem aktiven Leitstern UND genau einer seiner OFFENEN Etappen zugeordnet werden (Auswahl im Aufgaben-Dialog, nur offene Etappen); Zuordnung jederzeit aenderbar/loeschbar. Etappen sind vor Abschluss frei editierbar; abgeschlossene Etappen sind eingefroren (Chronik-Wahrheit). Pausieren legt den Leitstern in den Hangar und friert den Fortschritt ein: abgeschlossene Etappen bleiben abgeschlossen, Aufgaben behalten ihre Anker (Anzeige dezent); Wiederaufnahme setzt alles unveraendert fort; es existiert kein Verlust-Codepfad. TopBar: dezenter Leitstern-Fortschritts-Hinweis als 1 Chip in der bestehenden Zeile (Lucide-Stern + „2/5", ganzzahlig) — KEIN Hoehenbruch, 52-Px-Budget unangetastet; ohne aktiven Leitstern kein Chip. Tab `Leitstern` ersetzt den Platzhalter: Kopf mit Missions-Bauwerk (W1b), Etappenliste (offen/abgeschlossen), Hangar-Bereich, Pause/Resume/Wechsel.
+- **W1b · Missions-Bauwerk (Inline-SVG, `// @req REQ-GJ-87`):** Saubere Inline-SVG-Konstruktionsanzeige „Orbital-Relais/Fern-Sonde" im Leitstern-Kopf; `stages.length + 1` diskrete Konstruktionszustaende (Basisgeruest + je abgeschlossener Etappe ein Ausbauteil); Token-Farben der DESIGN_SYSTEM-Familie, Bernstein-Akzent nur am vollendeten Bauwerk in `balanced`/`vivid`. KEIN Canvas, KEINE neuen Bitmap-Assets; `calm`: statisch. Rein dekorativ — null Oekonomie-Kopplung.
+- **Akzeptanz (DOM/Unit):**
+  - WIP-Assert: nie mehr als 1 Leitstern mit `status: 'active'` (Invariante ueber alle Aktionen inkl. Wechsel/Resume).
+  - Etappen-Zahl ausserhalb 4..6 wird freundlich abgelehnt, null Diff; Hinzufuegen jenseits `stagesMax` beim bestehenden Leitstern wird genauso abgelehnt.
+  - Zuordnung: Aufgabe mit `grandGoalId` + `stageId` persistiert und Reload-Roundtrip-fest; Zuordnung ohne aktiven Leitstern unmoeglich (Selektor-Assert).
+  - Hangar: Pause → Resume → Snapshot der Etappen bitidentisch; kein Aktionspfad vermindert `done`-Stadien (Diff-Assert ueber Aktionsmatrix).
+  - TopBar-Hoehe ≤ 52 px mit und ohne Chip (Screenshot-Beweis); Chip ganzzahlig „x/y".
+  - SVG: Konstruktionszustand korreliert exakt mit der Anzahl abgeschlossener Etappen (Zustaende-Assert); null `canvas`-Element, null neue Assets (Grep-Audit).
+
+#### W2 · Etappen-Abschluss, Etappen-Kiste & Leitstern-Verewigung (`// @req REQ-GJ-88`)
+
+- **Regeltext:** „Etappe abschliessen" ist ein bewusster 1-Klick auf die Etappe (kein Auto-Abschluss, keine Mindestaufgaben-Schwelle; offene Aufgaben der Etappe bleiben unangetastet). ATOMARE Transaktion: Etappe `done` + Etappen-Kiste landet sofort auf der Rampe, wenn frei, sonst reiht sie sich FIFO in die bestehende Kisten-Warteschlange ein (Phase-4A-Queue; existiert dort keine Warteraum-Struktur, liefert W2 eine minimale FIFO-Queue im Kisten-Domain) und landet automatisch bei Pad-Freigabe; Buchung ERST beim Oeffnen (Klartext-Enthuellung analog Phase-2-Zeremonie), atomar und idempotent. Kisten-Inhalt fest aus `grandGoal.stageCrate*`: Bauteile, Sternenstaub, 1 Material aus dem transparenten Etappen-Pool (Klartext-Quote je 1/3 VOR dem Oeffnen sichtbar; deterministische Wahl ueber das bestehende Loot-Journal/Seq-Zaehler — null neuer Zufallskanal). Sind ALLE Etappen abgeschlossen: Leitstern-Abschluss in EINER Transaktion — Abschluss-Bonus aus `grandGoal.completionBonus`, Banner-Key `leitstern:{id}` ueber die bestehende Ui-Event-Queue (streng FIFO via `bannerQueue.ts`, Erweiterung von `bannerContentForKey` um den neuen Key-Praefix in `engine/venture/events.ts`), dauerhafter Ehren-Eintrag in der `grandGoalChronicle` (append-only, kein Loesch-/Edit-Pfad), Leitstern verlaesst den aktiven Slot (`status: 'completed'`); ein neuer Leitstern kann gestartet werden. Jede Etappe wirft ihre Kiste EXAKT einmal; der Abschluss-Bonus zahlt EXAKT einmal.
+- **Akzeptanz (Unit/DOM):**
+  - Atomaritaet: Etappen-Abschluss = EIN Commit (Etappe `done` + Kisten-Position); kein Crash-Fenster mit halbem Zustand.
+  - FIFO-Assert: Pad belegt → Kiste wartet; nach Freigabe landet sie und ist oeffenbar; Doppel-Oeffnen No-Op; Phase-2-Pad-Tests bleiben gruen.
+  - Exactly-once: jede Etappe wirft genau 1 Kiste (Wiederholungsaufruf No-Op); Leitstern-Abschluss zahlt Bonus und Banner genau 1x (Idempotenz-Assert, auch nach Reload).
+  - Transparenz: Material-Quote im Klartext vor dem Oeffnen; Buchungswerte === Parameterwerte (Ganzzahl-Diff); null verdeckte Quote.
+  - Banner: `leitstern:{id}` loest zu Titel + 1 Satz auf; dismissed persistiert (bannerLedger), kein Repopup ueber Reloads.
+  - Chronik: Eintrag append-only; kein Aktionspfad verkuerzt/loescht die Chronik (Strukturtest).
+
+#### W3 · Funken-Speicher (Tab `Ideen`) (`// @req REQ-GJ-89`)
+
+- **Regeltext:** Tab `Ideen` ersetzt den Platzhalter. 1-Zeilen-Erstellung: nur Titel, Enter parkt den Funken (Status `funke`); ESC bricht ohne Verlust ab; null Pflichtfelder. Vier Lebensphasen `funke|reifung|aktiv|verabschiedet`, je 1-Klick-Wechsel, frei reversibel, ohne Begruendungspflicht („Verabschieden" ist ein sauberer Abschluss, kein Verlust). Umwandlung eines Funkens: (a) „Zum Leitstern machen" oeffnet den vorbefuellten Anlege-Dialog (W1-Regeln inkl. bewusstem Hangar-Wechsel), Funke wird `aktiv`; (b) „Zur Aufgabe machen" legt eine `Standard`-Aufgabe im Vorrat an, Funke wird `aktiv`; (c) „In kleine Schritte zerlegen" oeffnet die Zerlege-Werkbank (W5), Funke wird `aktiv`. Kompakter Schnell-Knopf in der Planer-Kopfzeile aus ALLEN 5 Tabs: 1 Klick oeffnet die Eingabezeile, Enter parkt den Funken. Statusfilter (Segmented Control) ueber die vier Phasen.
+- **Akzeptanz (DOM/Unit):**
+  - Capture: Titel + Enter erzeugt Funke mit Status `funke` (kein weiteres Feld noetig); ESC ohne Diff; Schnell-Knopf aus jedem der 5 Tabs erreichbar (Assert).
+  - Phasen: alle 4 Status erreichbar, frei reversibel und persistiert; Filter zeigt die korrekte Teilmenge (Assert je Status).
+  - Umwandlung: alle 3 Pfade erzeugen das Zielobjekt mit vorbefuelltem Titel und setzen den Funke auf `aktiv` (Diff-Assert).
+
+#### W4 · Park-Bonus (`// @req REQ-GJ-90`)
+
+- **Regeltext:** Die ERSTE Park-Aktion eines Kalendertags (Neuanlage eines Funkens, egal ob Tab oder Schnell-Knopf) zahlt `sparkBank.parkBonusXp` XP plus einen warmen Okafor-Spruch aus `sparkBank.okaforParkSayings` (mind. 4 Varianten, kein Sofort-Repeat, analog dem `okaforHintVariantMin`-Muster; Darstellung ueber den bestehenden Okafor-/Notice-Pfad). Idempotenz ueber `dayIsoOf(nowMs)` (Tagesschluessel in `sparkParkBonusDayKey`): gleicher Kalendertag zahlt nie doppelt — auch nicht nach Reload; ein neuer Kalendertag stellt den Bonus still wieder her (keine Meldung, kein Rueckstand, NREF). Weitere Parks am selben Tag bleiben frei moeglich, sie zahlen den Bonus nur nicht erneut. XP-Buchung laeuft durch den bestehenden Rang-Pfad (inkl. Rang-Banner-Moeglichkeit).
+- **Akzeptanz (Unit/DOM):**
+  - Exactly-once: erster Park des Tages zahlt exakt `parkBonusXp`; zweiter Park desselben Tages zahlt 0; Reload dazwischen zahlt nicht erneut.
+  - Tagesgrenze: injizierte Uhr ueber Mitternacht → naechster Park zahlt erneut (simulierte-Uhr-Assert).
+  - Spruch: mind. 4 Varianten, kein Sofort-Repeat (Assert); `calm`: stille, statische Zeile.
+
+#### W5 · Zerlege-Werkbank (`// @req REQ-GJ-91`)
+
+- **Regeltext:** Dialog „In kleine Schritte zerlegen" erreichbar ueber JEDEN `Grossen Brocken` (Tabs `Heute` UND `Woche`) und JEDEN Funken (Tab `Ideen`, alle Phasen — auch `verabschiedete` bleiben revidierbar, die Zerlegung setzt den Funken auf `aktiv`). Drei Leitfragen mit je 1 Antwortfeld: (1) „Woran erkennst du, dass es fertig ist?" (1 Satz → wird als Fertig-Kriterium am Ketten-Anker gespeichert, KEINE eigene Aufgabe), (2) „Was ist der kleinste erste 5-Minuten-Handgriff?", (3) „Was sind die naechsten 2 Schritte danach?". Die Antworten 2 und 3 erzeugen 3 vorausgefuellte `Kleiner Schritt`-Aufgaben (editierbar, beliebig ergaenzbar bis `breakdown.maxStepsPerChain`). Erzeugt wird eine VERKNUEPFTE Kette: alle Schritte Gewicht `small`, Kette (`chainId`) mit Positionen, Anker = Ursprungsobjekt. Brocken-Anker: wird `zerlegt` markiert (nicht mehr direkt abhakbar, bleibt als Ketten-Kopf mit Fertig-Kriterium sichtbar); bei vollstaendiger Kette schliesst der Anker automatisch ab und zahlt den Brocken-Volllohn EXAKT einmal (identisch dem direkten Abhaken inkl. Rang-Ertragsfaktor; kein Doppelpfad, `previewTaskRewards` als Referenz). Funke-Anker: Kette haelt am Funken; bei vollstaendiger Kette bleibt der Funke `aktiv`, das bewusste Verabschieden obliegt dem Nutzer. Die Schritte entstehen im Heute-Fokus; der 4A-Vorschlag „Sanft entlasten: zerlegen" wird hiermit erstmals einloesbar (Oeffnen des Dialogs per 1 Klick).
+- **Akzeptanz (Unit/DOM):**
+  - Zugang: Dialog aus Heute-Brocken, Wochen-Brocken und Funke erreichbar (3 Zugangs-Asserts); ESC/Close mit Fokus-Rueckgabe zum Ausloeser.
+  - Prefill: 3 Schritte mit Positionen 0..2, Gewicht `small` (Assert); Fertig-Kriterium am Anker, nicht als Task im Heute-Tab.
+  - Anker: nach Zerlegung existiert kein direkter Abhak-Pfad (Assert); Anker-Abschluss zahlt den Brocken-Lohn exakt einmal und identisch `previewTaskRewards` des Original-Gewichts (Rang-Faktor eingerechnet).
+  - Grenze: Ergaenzen jenseits `maxStepsPerChain` wird freundlich abgelehnt, null Diff.
+
+#### W6 · Progressive Sichtbarkeit & Ketten-Abschluss (`// @req REQ-GJ-92`)
+
+- **Regeltext:** Im Tab `Heute` sind von jeder offenen Kette maximal `breakdown.maxVisibleChainSteps` Schritte sichtbar (Standard 3); weitere ruhen VERDECKT (`chainResting`) und ruecken nach jedem Abhaken automatisch in Ketten-Position nach. Ruhende Schritte zaehlen NICHT zur 4A-Tages-Last (kein Overload durch Zerlegung). Der Anker zeigt den Ketten-Fortschritt ganzzahlig („2 von 5") und die ruhende Zahl dezent („3 ruhen"), ohne Drucksprache. Sind ALLE Schritte einer Kette erledigt: einmaliger Ketten-Abschluss-Bonus `breakdown.chainBonusStardust` Sternenstaub + `breakdown.chainBonusMaterialCount` Material (aus dem Etappen-Pool), garantiert EXAKT 1x (Idempotenz-Anker am Anker-Objekt), plus Anker-Abschluss (W5) in derselben Transaktion; kein Bonus bei partieller Kette, kein Verfall, keine Nachzahlungsdramatik.
+- **Akzeptanz (DOM/Unit):**
+  - Sichtbarkeit: 5-Schritt-Kette → exakt 3 offene Schritte im Heute-Tab; nach 1 Abhaken rueckt der 4. nach (weiterhin 3 sichtbar); ruhende erscheinen nie im Heute-Tab (DOM-Assert).
+  - Tages-Last: ruhende Schritte zaehlen nicht in die 4A-Last-Summe (Diff-Assert).
+  - Abschluss: Bonus exakt 1x bei vollstaendiger Kette (Idempotenz nach Reload); partielle Kette zahlt 0.
+  - Ketten-Anzeige ganzzahlig; null Drucksprache (String-Audit).
+
+#### W7 · Recap-Integration & Durchgezogen-Chronik (`// @req REQ-GJ-93`)
+
+- **Regeltext:** `computeRecapStats` (Phase 4A) zaehlt ZUSAETZLICH: abgeschlossene Leitstern-Etappen, verewigte (durchgezogene) Leitsterne (Chronik-Laenge), geparkte Funken (Status `funke`), komplett durchgezogene Zerlege-Ketten (abgeschlossene Anker). Der Tab `Rueckblick` erhaelt erweiterte Erfolgs-Karten fuer die vier neuen Zaehler (in den bestehenden Zeitraum-Fenstern `Heute`/`Diese Woche`/`Gesamt`, soweit Zeitstempel vorliegen) UND die „Durchgezogen-Chronik": dauerhafte Ehren-Eintraege der vollendeten Leitsterne (Titel, Etappen-Namen, Abschluss-Datum) unterhalb der Recap-Karten, append-only, chronologisch. NREF: alles rein positiv, null Defizit-Zaehler, null Vorwuerfe bei leeren oder ruhigen Tagen.
+- **Akzeptanz (DOM/Unit):**
+  - Stat-Assert je Zaehler (Vorher/Nachher je Etappen-Abschluss, Park, Ketten-Abschluss; Zeitraumfilter korrekt).
+  - Chronik-Karte rendert Titel, Etappen, Datum; Eintrag erscheint genau mit dem Leitstern-Abschluss, nicht vorher.
+  - Null „X von Y"-Defizit-Zaehler in den neuen Karten (Grep-Audit).
+
+### 3. Parameterblock (NEU in `src/gamejam/config/jamParameters.ts`; Bloecke `grandGoal`/`sparkBank`/`breakdown` im bestehenden camelCase-Stil; JEDER Key mit `// @req REQ-GJ-nn`; Logik-Module lesen nur)
+
+| Block | Key | Soll-Startwert | Req |
+| --- | --- | --- | --- |
+| grandGoal | `activeLimit` | 1 (genau ein aktives Grossziel) | REQ-GJ-87 |
+| grandGoal | `stagesMin` / `stagesMax` | 4 / 6 | REQ-GJ-87 |
+| grandGoal | `stageCrateParts` | 120 Bauteile je Etappen-Kiste | REQ-GJ-88 |
+| grandGoal | `stageCrateStardust` | 3 | REQ-GJ-88 |
+| grandGoal | `stageCrateMaterialCount` | 1 Material je Kiste | REQ-GJ-88 |
+| grandGoal | `stageCrateMaterialPool` | `['kupferspule','messingRitzel','quarzKern']` je 1/3 (Klartext-Quote) | REQ-GJ-88 |
+| grandGoal | `completionBonus` | `{ parts: 300, cells: 3, stardust: 10, materials: 1, xp: 150 }` | REQ-GJ-88 |
+| sparkBank | `parkBonusXp` | 10 | REQ-GJ-90 |
+| sparkBank | `okaforParkSayings` | 4 warme Varianten (Array) | REQ-GJ-90 |
+| breakdown | `maxVisibleChainSteps` | 3 | REQ-GJ-92 |
+| breakdown | `maxStepsPerChain` | 12 | REQ-GJ-91 |
+| breakdown | `chainBonusStardust` | 5 | REQ-GJ-92 |
+| breakdown | `chainBonusMaterialCount` | 1 | REQ-GJ-92 |
+
+Alle Werte sind „Startwerte zum Ausprobieren" — **Designentscheidungen, nicht belegt** (GAME_VISION §7). Der Etappen-Materialpool bleibt bewusst auf S1/S2-Materialien beschraenkt, damit Sternenglas und Aether-Linse Expeditions-Lohn bleiben (Progressionsschutz, Entscheidungs-Log 5).
+
+### 4. Save-Schema-Addon (`gamejam.venture.v4` — ADDITIV, Version BLEIBT 4, kein Bump)
+
+Normalize-Befuellung wie Phase 2/3: fehlende Felder erhalten Defaults, aeltere v4-Staende laden ohne Migrationsschmerz, nichts wird verworfen. (Die Engine darf die interne Verdrahtung konsolidieren — z. B. eine eigene Ketten-Sektion —, solange der additive Vertrag gilt.)
+
+| Feld | Typ | Default |
+| --- | --- | --- |
+| `grandGoals` | `GrandGoal[]` (Stages je 4..6; `status: 'active' \| 'hangar' \| 'completed'`; `targetDateMs: number \| null`) | `[]` |
+| `activeGrandGoalId` | `string \| null` | `null` |
+| `sparks` | `SparkEntry[]` (`status: 'funke' \| 'reifung' \| 'aktiv' \| 'verabschiedet'`) | `[]` |
+| `grandGoalChronicle` | `ChronicleEntry[]` (Titel, Etappen-Namen, startedAt/completedAt) — append-only | `[]` |
+| `sparkParkBonusDayKey` | `string \| null` (Tagesschluessel via `dayIsoOf`) | `null` |
+| `TaskItem.grandGoalId` | optional `string \| null` | `null` |
+| `TaskItem.stageId` | optional `string \| null` | `null` |
+| `TaskItem.chainLink` | optional `{ chainId: string; position: number; resting: boolean } \| null` (nur Ketten-Schritte) | `null` |
+| `TaskItem.chainAnchor` | optional `{ chainId: string; doneCriterion: string; bonusPaid: boolean } \| null` (nur Anker-Brocken) | `null` |
+| `SparkEntry.chainId` / `chainBonusPaid` | optional | `null` / `false` |
+
+Persistenzregeln unveraendert: Debounce-Save + Flush bei `pagehide`/`visibilitychange`; alle 4B-Aktionen buchen ueber `commit()` (LEKTIONEN P1/P3).
+
+### 5. UI-Layoutbudgets & Sensory-Verhalten (hartes Gate, Logik identisch)
+
+- **Budgets:** TopBar max. 52 px (Leitstern-Chip ohne Hoehenbruch, im Uebrigen unangetastet) · Bottom-Dock max. 56 px (unveraendert) · freie Buehne mind. 75 % (unveraendert) · Planer-Drawer bleibt 5-Tab-Struktur `Heute|Woche|Leitstern|Ideen|Rueckblick`: die Platzhalter `Leitstern`/`Ideen` werden ersetzt, keine sechste Struktur; geschlossener Drawer blockiert die Buehne nicht.
+- **Zeichen-Disziplin:** Icons ausschliesslich `lucide-react`-SVG oder saubere Inline-SVG-Pfade (Missions-Bauwerk); 0 Unicode-Emojis UND 0 Unicode-Haekchen (U+2713/U+2714 und Verwandte) — Abhaken ausschliesslich als Lucide-SVG; null TODO-Platzhalter; alle sichtbaren Zahlen `Math.floor`-Ganzzahlen; keine Bracket-Badges.
+
+| Moment | calm | balanced | vivid |
+| --- | --- | --- | --- |
+| Etappen-Kiste oeffnen | statisch, still | sanfte Enthuellung (bestehende Kisten-Zeremonie) | dezente Funken via `ParticlePool` |
+| Leitstern-Abschluss-Banner | statische Karte, still | 0,25-s-Fade (`banner.fadeMsBalanced`) | dezenter Glanzsaum, kein Burst |
+| Park-Bonus | stille statische XP-Zeile + stummer Spruch | sanfter Cue + Floating-XP | Glut-Impuls + Button-Bounce |
+| Ketten-Nachruecken / -Abschluss | statischer Zustaendstausch | 0,25-s-Uebergang | sanfter Impuls Richtung Szene |
+| Missions-Bauwerk-SVG | statisch | sanfter Zustaendsuebergang | sanfter Uebergang + dezenter Bernstein-Akzent |
+| Okafor-Park-Spruch | statische Zeile | statische Zeile (bewusst ruhig) | statische Zeile (bewusst ruhig) |
+
+### 6. E2E-Abnahme-Szenarien (Live-Flows; Grundlage spaeterer Playwright-Suiten)
+
+1. **Funke parken:** Planer oeffnen → Schnell-Knopf → Titel + Enter → +10 XP + Okafor-Spruch; zweiter Park am selben Tag zahlt nichts; Reload zahlt nichts nach; Statusfilter `funke` zeigt den geparkten Funken.
+2. **Brocken zerlegen:** Grossen Brocken im Heute-Tab anlegen → „In kleine Schritte zerlegen" → 3 Leitfragen beantworten + 2 Schritte ergaenzen (5 Schritte) → Heute-Tab zeigt genau 3 → Schritt abhaken → 4. rueckt nach → alle 5 abhaken → Anker schliesst ab: Brocken-Volllohn + Ketten-Bonus (+5 Sternenstaub, +1 Material) exakt 1x; Reload ohne Nachzahlung.
+3. **Leitstern durchziehen:** Leitstern mit 4 Etappen anlegen (TopBar-Chip „0/4") → Aufgabe der Etappe 1 zuordnen und abhaken → „Etappe abschliessen" → Etappen-Kiste landet auf der Rampe (bzw. Queue) und oeffnet sich mit Klartext-Buchung → Leitstern pausieren → Zustand nach Reload bitidentisch eingefroren → Resume → Etappen 2–4 abschliessen → Abschluss-Banner laeuft ueber die FIFO-Bannerqueue + Abschluss-Bonus + Chronik-Eintrag im Tab `Rueckblick` (FIFO-Reihenfolge beweisbar).
+
+### 7. NREF-Konformitaet (betroffene Regeln namentlich, `specs/nref-constitution.md`)
+
+- **„Keine Bestrafung oder Streak-Verlust bei verstrichenen Fristen" [K]:** Zieldatum rein informativ (Violett, kein Alarm-Rot, kein Timer straft je); Pausieren/Wechseln verliert nichts; ruhende Kettenschritte verfallen nie; „Verabschieden" ist straffrei (String-Audit ohne Schuld-Vokabeln als Abnahme).
+- **„Degressive Ertragsbegrenzung bei wiederholten Kleinaufgaben (niemals Nullstellung)" [K]:** Keine neue verdeckte Ertragsquelle; Kettenschritte zahlen den unveraenderten `Kleiner Schritt`-Lohn, der Anker zahlt den Brocken-Volllohn exakt einmal; saemtliche 4B-Boni sind einmalig/idempotent (Park-Bonus dayKey, Ketten-Bonus, Etappen-Kiste je Etappe, Abschluss-Bonus) — strukturell kein Farm-Pfad.
+- **„Transparente Darstellung der Belohnungswahrscheinlichkeiten im UI" [K]:** Etappen-Kiste mit festen Werten + Klartext-Materialquote (je 1/3) vor dem Oeffnen; Ketten- und Abschluss-Bonus transparent am Anker bzw. Etappen-Kopf; Materialwahl deterministisch ueber das bestehende Loot-Journal — null verdeckte Quoten.
+- **„Soziale Ko-Regulation strikt ohne individuelle Leistungserwartung oder Sanktion" [K]:** unberuehrt — 4B fuehrt keinen Ko-Regulations-Pfad ein; Okafor-Sprueche sind warm und erwartungsfrei.
+
+### 8. Hartregel-Block (unverhandelbar)
+
+- `thesis`-Modus, `.env.local`, `src/config/designParameters.ts`, `playwright.full.config.ts` und `vite.config.ts` bleiben zu 100 % unberuehrt (Gate: Playwright 15/15, byteidentisch); gesamter Code strikt in `src/gamejam/`.
+- ALLE Schwellenwerte ausschliesslich in `config/jamParameters.ts` (Bloecke `grandGoal`/`sparkBank`/`breakdown`); jeder neue Key traegt `// @req REQ-GJ-87..93`; Logik-Module lesen nur.
+- Save additiv; `saveFormat.version` bleibt 4; Normalize-Defaults; kein Feld wird verworfen (NREF: kein Verlust).
+- 0 Unicode-Emojis, 0 Unicode-Haekchen (U+2713/U+2714 und Verwandte); null TODO-Platzhalter; `Math.floor`-Ganzzahlen im UI; keine Bracket-Badges; Icons nur `lucide-react`/Inline-SVG.
+- Missions-Bauwerk: Inline-SVG, kein Canvas, keine Bitmap-Assets; SensoryContext-Matrix bindend (`calm` statisch, 0 Partikel, still; Logik identisch).
+- NREF-Verbote unveraendert: keine Bestrafung, kein Verfall, keine Streaks, kein Ranking, keine intransparenten Quoten, kein Prestige-Reset.
+- Diese Sektion ist append-only; Nachtraege erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+### 9. Ideenliste (bewusst NICHT in 4B; keine Versprechen)
+
+1. Missions-Bauwerk zusaetzlich auf der Buehne sichtbar wachsen lassen (derzeit Leitstern-Kopf + TopBar-Hinweis).
+2. Sanfte Reifungs-Erinnerungen fuer aeltere Funken (Opt-in, ohne Druck).
+3. Zerlege-Vorlagen fuer wiederkehrende Brocken-Typen.
+4. Chronik-Export/Druck (z. B. fuer die Bachelor-Universitaet).
+5. Leitstern-Fortschritt in die Kapitel-/Welt-Erzaehlung koppeln.
+
+### 10. Entscheidungs-Log (BA-verwertbar)
+
+1. **Etappe per bewusstem 1-Klick statt Auto-Abschluss:** Autorship und Tempo bleiben beim Nutzer (SDT-Autonomie); keine Mindestaufgaben-Schwelle = kein Zwang. Designentscheidung, nicht belegt.
+2. **Anker-Oekonomie (Brocken-Lohn bei Ketten-Ende):** Der Brocken zahlt seinen Volllohn exakt einmal, wenn die Kette durchgezogen ist; die Schritte zahlen unterwegs ihren normalen `Kleiner Schritt`-Lohn. Die bewusste Gesamtpraemie fuers Durchziehen IST der Wirk-Mechanismus (Initiierung + Completion); alle Werte einzeln justierbar in `jamParameters.ts`. Designentscheidung, nicht belegt.
+3. **Ruhende Schritte zaehlen nicht zur Tages-Last:** verhindert, dass eine Zerlegung den 4A-Tagesplan sprengt, und koppelt 4B an die 4A-Ueberlastungs-Bremse. Designentscheidung, nicht belegt.
+4. **Feste Etappen-Kisten-Werte statt RNG:** NREF-Transparenz trivial erfuellt; die Feier kommt aus Banner, Bauwerk und Feedback, nicht aus Loot-Spannung. Designentscheidung, nicht belegt.
+5. **Etappen-Pool nur S1/S2-Materialien:** Sternenglas und Aether-Linse bleiben Expeditions-Lohn — die Grossziel-Schicht konkurriert nicht mit der Flug-Progression. Designentscheidung, nicht belegt.
+6. **Req-Band 87..93:** 79..86 bleiben Phase 4A vorbehalten (fortlaufende Vergabe, keine Dubletten); 4B belegt 87..93 vollstaendig.
+7. **Phase-4A-Abhaengigkeit als harte Vorbedingung:** Ohne gemergtes 4A (5-Tab-Planer, `computeRecapStats`, Kisten-Queue) ist 4B nicht abnahmefaehig; W2 passt sich notfalls an den vorgefundenen Warteraum an, aendert die Pad-Invariante aber nie.
+
+— Ende Phase 4B (Spec) —
+

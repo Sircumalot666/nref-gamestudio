@@ -495,6 +495,79 @@ export const loot = {
   softFloorDelta: 2, // @req REQ-GJ-65 — Grenzkante entschaerft, Ertraege unangetastet
 } as const;
 
+// --- Grossziel-Schicht (Phase 4B): Leitstern, Funken-Speicher, Zerlege-Werkbank ------
+// Startwerte zum Ausprobieren — Designentscheidungen, nicht belegt
+// (studio/ITERATIONS.md Phase 4B §3). Die Logik-Module unter
+// engine/venture/{grandGoal,sparkBank,breakdown}.ts lesen NUR hier.
+// // @req REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90, REQ-GJ-91, REQ-GJ-92
+
+/**
+ * Leitstern (Grossziel-Schicht): genau EIN aktives Grossziel, 4-6 frei
+ * benennbare Etappen, feste transparente Etappen-Kisten-Werte und der
+ * Abschluss-Bonus des vollendeten Leitsterns. Der Etappen-Materialpool
+ * bleibt bewusst auf S1/S2-Materialien beschraenkt (Progressionsschutz:
+ * Sternenglas und Aether-Linse bleiben Expeditions-Lohn).
+ * // @req REQ-GJ-87, REQ-GJ-88
+ */
+export const grandGoal = {
+  /** Genau EIN aktives Grossziel (WIP-Limit). // @req REQ-GJ-87 */
+  activeLimit: 1, // @req REQ-GJ-87
+  /** Mindestanzahl Etappen beim Anlegen. // @req REQ-GJ-87 */
+  stagesMin: 4, // @req REQ-GJ-87
+  /** Maximale Etappenzahl beim Anlegen (und beim Ergaenzen). // @req REQ-GJ-87 */
+  stagesMax: 6, // @req REQ-GJ-87
+  /** Bauteile je Etappen-Kiste (fest, transparent). // @req REQ-GJ-88 */
+  stageCrateParts: 120, // @req REQ-GJ-88
+  /** Sternenstaub je Etappen-Kiste (fest, transparent). // @req REQ-GJ-88 */
+  stageCrateStardust: 3, // @req REQ-GJ-88
+  /** Materialien je Etappen-Kiste (immer genau 1 aus dem Pool). // @req REQ-GJ-88 */
+  stageCrateMaterialCount: 1, // @req REQ-GJ-88
+  /** Transparenter Etappen-Pool, je 1/3 Klartext-Quote VOR dem Oeffnen. // @req REQ-GJ-88 */
+  stageCrateMaterialPool: ['kupferspule', 'messingRitzel', 'quarzKern'] as const satisfies readonly MaterialId[], // @req REQ-GJ-88
+  /** Abschluss-Bonus des vollendeten Leitsterns (EXAKT einmal). // @req REQ-GJ-88 */
+  completionBonus: {
+    parts: 300, // @req REQ-GJ-88
+    cells: 3, // @req REQ-GJ-88
+    stardust: 10, // @req REQ-GJ-88
+    materials: 1, // @req REQ-GJ-88 — Materialien aus dem Etappen-Pool
+    xp: 150, // @req REQ-GJ-88
+  } as const, // @req REQ-GJ-88
+} as const; // @req REQ-GJ-87, REQ-GJ-88
+
+/**
+ * Funken-Speicher: Park-Bonus der ERSTEN Park-Aktion je Kalendertag
+ * (idempotent ueber dayIsoOf-DayKey) plus warmer Okafor-Spruch ohne
+ * Sofort-Repeat (Rotation, Analog okaforHintVariantMin).
+ * // @req REQ-GJ-90
+ */
+export const sparkBank = {
+  /** XP der ersten Park-Aktion je Kalendertag. // @req REQ-GJ-90 */
+  parkBonusXp: 10, // @req REQ-GJ-90
+  /** Warme Okafor-Sprueche ohne Sofort-Repeat (mind. 4 Varianten). // @req REQ-GJ-90 */
+  okaforParkSayings: [
+    'Gut, dass der Gedanke jetzt auf Papier liegt — er muss nicht mehr im Kreis laufen.', // @req REQ-GJ-90
+    'Geerntet und eingelagert. Der Kopf dankt es dir später, versprochen.', // @req REQ-GJ-90
+    'Ein Funke im Glas verliert sich nicht. Wenn du ihn brauchst, leuchtet er noch.', // @req REQ-GJ-90
+    'Das war genug für diesen Augenblick. Der Rest darf warten, ohne böse zu werden.', // @req REQ-GJ-90
+  ] as const satisfies readonly string[], // @req REQ-GJ-90
+} as const; // @req REQ-GJ-90
+
+/**
+ * Zerlege-Werkbank: progressive Sichtbarkeit der Kettenschritte im
+ * Heute-Tab, Kettengroesse und der einmalige Ketten-Abschluss-Bonus.
+ * // @req REQ-GJ-91, REQ-GJ-92
+ */
+export const breakdown = {
+  /** Maximal sichtbare offene Kettenschritte im Heute-Tab (Rest ruht). // @req REQ-GJ-92 */
+  maxVisibleChainSteps: 3, // @req REQ-GJ-92
+  /** Maximale Schrittzahl je Zerlege-Kette (freundliche Ablehnung darueber). // @req REQ-GJ-91 */
+  maxStepsPerChain: 12, // @req REQ-GJ-91
+  /** Sternenstaub des einmaligen Ketten-Abschluss-Bonus. // @req REQ-GJ-92 */
+  chainBonusStardust: 5, // @req REQ-GJ-92
+  /** Materialien des einmaligen Ketten-Abschluss-Bonus (Etappen-Pool). // @req REQ-GJ-92 */
+  chainBonusMaterialCount: 1, // @req REQ-GJ-92
+} as const; // @req REQ-GJ-91, REQ-GJ-92
+
 // --- Save-Format ------------------------------------------------------------------------
 
 export const saveFormat = {

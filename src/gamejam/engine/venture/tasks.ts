@@ -238,6 +238,24 @@ export function completeTask(state: VentureState, taskId: string, nowMs: number)
   if (task === null || task.status === 'done') {
     return { state, parts: 0, cells: 0, xp: 0, rankedUp: false, cycleBonusCell: 0 }; // @req REQ-GJ-62
   }
+  // Zerlege-Anker-Sperre (Phase 4B): ein Brocken mit Kette ist NICHT mehr
+  // direkt abhakbar — er schliesst AUTOMATISCH mit der vollendeten Kette
+  // (breakdown.maybeCompleteChain) und zahlt dann seinen Volllohn genau
+  // einmal. Solange die Kette offene Schritte hat: friedlicher No-Op.
+  // // @req REQ-GJ-91
+  const anchor = task.chainAnchor; // @req REQ-GJ-91
+  if (anchor !== null && anchor !== undefined) {
+    const chainStillOpen = state.tasks.some(
+      (t) =>
+        t.chainLink !== null &&
+        t.chainLink !== undefined &&
+        t.chainLink.chainId === anchor.chainId &&
+        t.status !== 'done',
+    ); // @req REQ-GJ-91
+    if (chainStillOpen) {
+      return { state, parts: 0, cells: 0, xp: 0, rankedUp: false, cycleBonusCell: 0 }; // @req REQ-GJ-91
+    }
+  }
   const preview = previewWeightRewards(state, task.weight);
   const done: TaskItem = { ...task, status: 'done', doneAtMs: nowMs };
   const booked = bookResources(state, { parts: preview.parts, cells: preview.cells, xp: preview.xp });

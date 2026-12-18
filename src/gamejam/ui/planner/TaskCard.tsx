@@ -96,13 +96,15 @@ export interface TaskCardProps {
    */
   onCompleteFloat: (booking: TaskBooking, anchor: { x: number; y: number }) => void;
   onEdit: (task: TaskItem) => void;
+  /** Optionaler Fuehrungs-Slot vor der Aktionsgruppe (z. B. 'Zerlegen' bei grossen Brocken). // @req REQ-GJ-91 */
+  leadingSlot?: ReactNode;
   /** Nur Ansicht focus: Randposition fuer Pfeil-Deaktivierung. */
   isFirst?: boolean;
   isLast?: boolean;
 }
 
 export function TaskCard(props: TaskCardProps) {
-  const { task, view, preview, gate, actions, onBooked, onCompleteFloat, onEdit, isFirst = false, isLast = false } = props;
+  const { task, view, preview, gate, actions, onBooked, onCompleteFloat, onEdit, leadingSlot = null, isFirst = false, isLast = false } = props;
   const [armed, setArmed] = useState(false);
   const cardRef = useRef<HTMLElement | null>(null);
   const instant = gate.transitionMs === 0;
@@ -191,6 +193,7 @@ export function TaskCard(props: TaskCardProps) {
             </>
           ) : (
             <>
+              {leadingSlot}
               {view === 'focus' && (
                 <>
                   <CardIconButton

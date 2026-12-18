@@ -25,6 +25,7 @@ import {
   selectChapterActive,
   selectChapterProgress,
   selectGeneratorRatePerMin,
+  selectGoalChip,
   selectLighterDay,
   selectMuted,
   selectRankProgress,
@@ -307,6 +308,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         xp={rankProgress.xp}
         xpForNext={rankProgress.xpForNext}
         chapterProgress={chapterData}
+        goalChip={selectGoalChip(state)}
         lighterDay={lighterDay}
         onToggleLighterDay={actions.toggleLighterDay}
         sense={sense}

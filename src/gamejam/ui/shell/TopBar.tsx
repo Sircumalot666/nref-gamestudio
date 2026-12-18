@@ -5,7 +5,7 @@
 // Eigen-Animation; Uebergangszeiten folgen dem Reiz-Modus (calm = sofort).
 // // @req REQ-GJ-59
 
-import { Award, Cog, Flag, Sparkles, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Award, Cog, Flag, Sparkles, Star, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
 import { cn } from '../cn.ts';
 import type { ChapterProgressData } from '../../engine/venture/chapters.ts';
 import type { Sense } from '../../engine/ventureTypes.ts';
@@ -43,6 +43,8 @@ export interface TopBarProps {
   xpForNext: number;
   /** Live-Kapitel-Fortschritt (W7): null = alle Kapitel erreicht. // @req REQ-GJ-69 */
   chapterProgress: ChapterProgressData | null;
+  /** Dezenter Leitstern-Fortschritts-Chip („2/5“), null ohne aktiven Leitstern. // @req REQ-GJ-87 */
+  goalChip: { done: number; total: number; title: string } | null;
   lighterDay: boolean;
   onToggleLighterDay: () => void;
   sense: Sense;
@@ -96,6 +98,19 @@ export function TopBar(props: TopBarProps) {
           <Sparkles size={14} className="shrink-0 text-[#A78BFA]" aria-hidden="true" />
           <span className="text-xs font-medium tabular-nums">{fmt(props.stardust)}</span>
         </span>
+        {/* Leitstern-Chip: dezenter Fortschritt, ganzzahlig, ohne Hoehenbruch. // @req REQ-GJ-87 */}
+        {props.goalChip !== null && (
+          <span
+            data-testid="topbar-goal-chip"
+            title={`Leitstern: ${props.goalChip.title}`}
+            className="flex shrink-0 items-center gap-1 rounded-full border border-[rgba(56,189,248,0.35)] bg-[rgba(56,189,248,0.08)] px-1.5 py-0.5"
+          >
+            <Star size={11} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+            <span className="whitespace-nowrap text-[10px] font-medium tabular-nums text-[#94A3B8]">
+              {Math.floor(props.goalChip.done)}/{Math.floor(props.goalChip.total)}
+            </span>
+          </span>
+        )}
       </div>
 
       <span className="hidden h-5 w-px shrink-0 bg-[rgba(148,163,184,0.12)] sm:block" aria-hidden="true" />

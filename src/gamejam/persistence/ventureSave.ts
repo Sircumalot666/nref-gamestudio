@@ -21,8 +21,12 @@
 // v4-Felder — die Version BLEIBT 4, Alt-Keys und Alt-v4-Staende laden
 // neutral mit Defaults weiter, nichts wird verworfen oder geloescht;
 // falsch belegte NEUE Felder verwerfen ebenfalls den ganzen Stand.
-// Serialize/Load-Roundtrip bleibt symmetrisch.
-// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77
+// Serialize/Load-Roundtrip bleibt symmetrisch. Phase-4B-Erweiterung: Die
+// Grossziel-Felder (grandGoals/activeGrandGoalId REQ-GJ-87, Chronik und
+// Kisten-Domain REQ-GJ-88, sparks REQ-GJ-89, sparkParkBonusDayKey REQ-GJ-90,
+// Aufgaben-Anker REQ-GJ-91/92) sind ebensolche ADDITIVEN v4-Felder — die
+// Version BLEIBT 4, Alt-v4-Staende laden neutral mit Defaults.
+// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77, REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90, REQ-GJ-91, REQ-GJ-92
 
 import { saveFormat } from '../config/jamParameters.ts';
 import {
@@ -34,6 +38,10 @@ import {
   type ChapterProgress,
   type ChecklistItem,
   type ExpeditionsState,
+  type GrandGoal,
+  type GrandGoalChronicleEntry,
+  type GrandGoalStage,
+  type GoalCrateHold,
   type MaterialId,
   type ModuleId,
   type ModuleSlot,
@@ -42,6 +50,8 @@ import {
   type ResearchNodeState,
   type SectorId,
   type Sense,
+  type SparkEntry,
+  type SparkStatus,
   type StationId,
   type StationState,
   type TaskItem,
@@ -108,6 +118,22 @@ export function serializeVentureState(state: VentureState): string {
       routine: t.routine,
       createdAtMs: t.createdAtMs,
       doneAtMs: t.doneAtMs,
+      // Grossziel-/Ketten-Anker (Phase 4B, additiv — nur wenn gesetzt,
+      // aeltere Staende kennen die Felder nicht). // @req REQ-GJ-87, REQ-GJ-91
+      ...(t.grandGoalId !== undefined && t.grandGoalId !== null ? { grandGoalId: t.grandGoalId } : {}),
+      ...(t.stageId !== undefined && t.stageId !== null ? { stageId: t.stageId } : {}),
+      ...(t.chainLink !== undefined && t.chainLink !== null
+        ? { chainLink: { chainId: t.chainLink.chainId, position: t.chainLink.position, resting: t.chainLink.resting } }
+        : {}),
+      ...(t.chainAnchor !== undefined && t.chainAnchor !== null
+        ? {
+            chainAnchor: {
+              chainId: t.chainAnchor.chainId,
+              doneCriterion: t.chainAnchor.doneCriterion,
+              bonusPaid: t.chainAnchor.bonusPaid,
+            },
+          }
+        : {}),
     })),
     stations: {
       generator: { level: state.stations.generator.level },
@@ -182,6 +208,57 @@ export function serializeVentureState(state: VentureState): string {
       crateSeq: state.expedition.crateSeq,
     },
     nextSignalAtMs: state.nextSignalAtMs,
+    // Grossziel-Schicht (Phase 4B, additiv — Version BLEIBT 4): Leitsterne,
+    // aktiver Slot, Funken, Chronik, Park-Bonus-DayKey, Kisten-Domain.
+    // // @req REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90
+    grandGoals: state.grandGoals.map((g) => ({
+      id: g.id, // @req REQ-GJ-87
+      title: g.title, // @req REQ-GJ-87
+      stages: g.stages.map((s) => ({
+        id: s.id, // @req REQ-GJ-87
+        title: s.title, // @req REQ-GJ-87
+        done: s.done, // @req REQ-GJ-88
+        doneAtMs: s.doneAtMs, // @req REQ-GJ-88
+        crateClaimed: s.crateClaimed, // @req REQ-GJ-88
+        crateBooked: s.crateBooked, // @req REQ-GJ-88
+      })), // @req REQ-GJ-87
+      status: g.status, // @req REQ-GJ-87
+      targetDateMs: g.targetDateMs, // @req REQ-GJ-87
+      createdAtMs: g.createdAtMs, // @req REQ-GJ-87
+      completedAtMs: g.completedAtMs, // @req REQ-GJ-88
+    })),
+    activeGrandGoalId: state.activeGrandGoalId, // @req REQ-GJ-87
+    sparks: state.sparks.map((s) => ({
+      id: s.id, // @req REQ-GJ-89
+      title: s.title, // @req REQ-GJ-89
+      status: s.status, // @req REQ-GJ-89
+      createdAtMs: s.createdAtMs, // @req REQ-GJ-89
+      chainId: s.chainId, // @req REQ-GJ-91
+      chainBonusPaid: s.chainBonusPaid, // @req REQ-GJ-92
+      chainCompletedAtMs: s.chainCompletedAtMs ?? null, // @req REQ-GJ-92
+    })),
+    grandGoalChronicle: state.grandGoalChronicle.map((c) => ({
+      goalId: c.goalId, // @req REQ-GJ-88
+      title: c.title, // @req REQ-GJ-88
+      stageTitles: [...c.stageTitles], // @req REQ-GJ-88
+      startedAtMs: c.startedAtMs, // @req REQ-GJ-88
+      completedAtMs: c.completedAtMs, // @req REQ-GJ-88
+    })),
+    sparkParkBonusDayKey: state.sparkParkBonusDayKey, // @req REQ-GJ-90
+    goalCrateOnPad:
+      state.goalCrateOnPad === null
+        ? null
+        : {
+            goalId: state.goalCrateOnPad.goalId, // @req REQ-GJ-88
+            stageId: state.goalCrateOnPad.stageId, // @req REQ-GJ-88
+            queuedAtMs: state.goalCrateOnPad.queuedAtMs, // @req REQ-GJ-88
+          },
+    goalCrates: state.goalCrates.map((h) => ({
+      goalId: h.goalId, // @req REQ-GJ-88
+      stageId: h.stageId, // @req REQ-GJ-88
+      queuedAtMs: h.queuedAtMs, // @req REQ-GJ-88
+    })),
+    goalCrateSeq: state.goalCrateSeq, // @req REQ-GJ-88
   });
 }
 
@@ -226,7 +303,34 @@ function validateTask(u: unknown): TaskItem | null {
   if (!isBool(u.routine)) return null;
   if (!isNum(u.createdAtMs)) return null;
   if (u.doneAtMs !== null && !isNum(u.doneAtMs)) return null;
-  return {
+  // Grossziel-/Ketten-Anker (Phase 4B, additiv): fehlen => neutral WEGLASSEN
+  // (Shape-Symmetrie mit Alt-v4-Objects; Serializer lasst nulls ebenso weg).
+  // Falsch belegte verwerfen den GESAMTEN Stand. // @req REQ-GJ-87, REQ-GJ-91, REQ-GJ-92
+  if (u.grandGoalId !== undefined && u.grandGoalId !== null && !isStr(u.grandGoalId)) return null; // @req REQ-GJ-87
+  if (u.stageId !== undefined && u.stageId !== null && !isStr(u.stageId)) return null; // @req REQ-GJ-87
+  let chainLink: TaskItem['chainLink'] = null; // @req REQ-GJ-91
+  if (u.chainLink !== undefined && u.chainLink !== null) { // @req REQ-GJ-91
+    if (!isObj(u.chainLink) || !isStr(u.chainLink.chainId) || !isInt(u.chainLink.position, 0, Number.MAX_SAFE_INTEGER) || !isBool(u.chainLink.resting)) {
+      return null; // @req REQ-GJ-91
+    }
+    chainLink = {
+      chainId: u.chainLink.chainId, // @req REQ-GJ-91
+      position: u.chainLink.position, // @req REQ-GJ-91
+      resting: u.chainLink.resting, // @req REQ-GJ-92
+    };
+  }
+  let chainAnchor: TaskItem['chainAnchor'] = null; // @req REQ-GJ-91
+  if (u.chainAnchor !== undefined && u.chainAnchor !== null) { // @req REQ-GJ-91
+    if (!isObj(u.chainAnchor) || !isStr(u.chainAnchor.chainId) || !isStr(u.chainAnchor.doneCriterion) || !isBool(u.chainAnchor.bonusPaid)) {
+      return null; // @req REQ-GJ-91
+    }
+    chainAnchor = {
+      chainId: u.chainAnchor.chainId, // @req REQ-GJ-91
+      doneCriterion: u.chainAnchor.doneCriterion, // @req REQ-GJ-91
+      bonusPaid: u.chainAnchor.bonusPaid, // @req REQ-GJ-92
+    };
+  }
+  const restored: TaskItem = {
     id: u.id,
     title: u.title,
     category: u.category as TaskItem['category'],
@@ -237,6 +341,11 @@ function validateTask(u: unknown): TaskItem | null {
     createdAtMs: u.createdAtMs,
     doneAtMs: (u.doneAtMs as number | null) ?? null,
   };
+  if (u.grandGoalId !== undefined && u.grandGoalId !== null) restored.grandGoalId = u.grandGoalId as string; // @req REQ-GJ-87
+  if (u.stageId !== undefined && u.stageId !== null) restored.stageId = u.stageId as string; // @req REQ-GJ-87
+  if (chainLink !== null) restored.chainLink = chainLink; // @req REQ-GJ-91
+  if (chainAnchor !== null) restored.chainAnchor = chainAnchor; // @req REQ-GJ-91
+  return restored;
 }
 
 function validateStation(u: unknown): StationState | null {
@@ -424,6 +533,116 @@ function validateBannerDismissedKeys(u: unknown): string[] | null {
 }
 
 /**
+ * Etappe eines Leitsterns (Phase 4B): strikte Feldpruefung; falsch belegte
+ * Felder verwerfen den GESAMTEN Stand (keine Legacy-Reste).
+ * // @req REQ-GJ-87, REQ-GJ-88
+ */
+function validateGrandGoalStage(u: unknown): GrandGoalStage | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-87
+  if (!isStr(u.id) || !isStr(u.title)) return null; // @req REQ-GJ-87
+  if (!isBool(u.done)) return null; // @req REQ-GJ-88
+  if (u.doneAtMs !== null && !isNum(u.doneAtMs)) return null; // @req REQ-GJ-88
+  if (!isBool(u.crateClaimed) || !isBool(u.crateBooked)) return null; // @req REQ-GJ-88
+  return {
+    id: u.id, // @req REQ-GJ-87
+    title: u.title, // @req REQ-GJ-87
+    done: u.done, // @req REQ-GJ-88
+    doneAtMs: (u.doneAtMs as number | null) ?? null, // @req REQ-GJ-88
+    crateClaimed: u.crateClaimed, // @req REQ-GJ-88
+    crateBooked: u.crateBooked, // @req REQ-GJ-88
+  };
+}
+
+/**
+ * Leitstern (Phase 4B): Status-Domäne, Etappen 4..6 (Konsistenz mit
+ * grandGoal.stagesMin/max — toleranter Leser wuerde kaputte Counts ohnehin
+ * ablehnen), Ziel-Datum rein informativ. // @req REQ-GJ-87, REQ-GJ-88
+ */
+function validateGrandGoal(u: unknown): GrandGoal | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-87
+  if (!isStr(u.id) || !isStr(u.title)) return null; // @req REQ-GJ-87
+  if (u.status !== 'active' && u.status !== 'hangar' && u.status !== 'completed') return null; // @req REQ-GJ-87
+  if (!Array.isArray(u.stages)) return null; // @req REQ-GJ-87
+  if (u.stages.length < 1) return null; // @req REQ-GJ-87 — leere Gerueste sind keine Etappen-Liste
+  const stages: GrandGoalStage[] = []; // @req REQ-GJ-87
+  for (const raw of u.stages) { // @req REQ-GJ-87
+    const stage = validateGrandGoalStage(raw); // @req REQ-GJ-87
+    if (stage === null) return null; // @req REQ-GJ-87
+    stages.push(stage); // @req REQ-GJ-87
+  }
+  if (u.targetDateMs !== null && !isNum(u.targetDateMs)) return null; // @req REQ-GJ-87
+  if (!isNum(u.createdAtMs)) return null; // @req REQ-GJ-87
+  if (u.completedAtMs !== null && !isNum(u.completedAtMs)) return null; // @req REQ-GJ-88
+  return {
+    id: u.id, // @req REQ-GJ-87
+    title: u.title, // @req REQ-GJ-87
+    stages, // @req REQ-GJ-87
+    status: u.status, // @req REQ-GJ-87
+    targetDateMs: (u.targetDateMs as number | null) ?? null, // @req REQ-GJ-87
+    createdAtMs: u.createdAtMs, // @req REQ-GJ-87
+    completedAtMs: (u.completedAtMs as number | null) ?? null, // @req REQ-GJ-88
+  };
+}
+
+/**
+ * Funke (Phase 4B): Status-Domäne der vier Lebensphasen, optionale Ketten-
+ * Kopplung. // @req REQ-GJ-89, REQ-GJ-91, REQ-GJ-92
+ */
+function validateSpark(u: unknown): SparkEntry | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-89
+  if (!isStr(u.id) || !isStr(u.title)) return null; // @req REQ-GJ-89
+  const status: SparkStatus = u.status as SparkStatus; // @req REQ-GJ-89
+  if (status !== 'funke' && status !== 'reifung' && status !== 'aktiv' && status !== 'verabschiedet') return null; // @req REQ-GJ-89
+  if (!isNum(u.createdAtMs)) return null; // @req REQ-GJ-89
+  if (u.chainId !== null && !isStr(u.chainId)) return null; // @req REQ-GJ-91
+  if (!isBool(u.chainBonusPaid)) return null; // @req REQ-GJ-92
+  if (u.chainCompletedAtMs !== null && u.chainCompletedAtMs !== undefined && !isNum(u.chainCompletedAtMs)) return null; // @req REQ-GJ-92
+  return {
+    id: u.id, // @req REQ-GJ-89
+    title: u.title, // @req REQ-GJ-89
+    status, // @req REQ-GJ-89
+    createdAtMs: u.createdAtMs, // @req REQ-GJ-89
+    chainId: (u.chainId as string | null) ?? null, // @req REQ-GJ-91
+    chainBonusPaid: u.chainBonusPaid, // @req REQ-GJ-92
+    chainCompletedAtMs: (u.chainCompletedAtMs as number | null | undefined) ?? null, // @req REQ-GJ-92
+  };
+}
+
+/**
+ * Chronik-Eintrag (Phase 4B): append-only Wahrheit, strikte Feldpruefung.
+ * // @req REQ-GJ-88
+ */
+function validateChronicleEntry(u: unknown): GrandGoalChronicleEntry | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-88
+  if (!isStr(u.goalId) || !isStr(u.title)) return null; // @req REQ-GJ-88
+  if (!Array.isArray(u.stageTitles)) return null; // @req REQ-GJ-88
+  const stageTitles: string[] = []; // @req REQ-GJ-88
+  for (const raw of u.stageTitles) { // @req REQ-GJ-88
+    if (!isStr(raw)) return null; // @req REQ-GJ-88
+    stageTitles.push(raw); // @req REQ-GJ-88
+  }
+  if (!isNum(u.startedAtMs) || !isNum(u.completedAtMs)) return null; // @req REQ-GJ-88
+  return {
+    goalId: u.goalId, // @req REQ-GJ-88
+    title: u.title, // @req REQ-GJ-88
+    stageTitles, // @req REQ-GJ-88
+    startedAtMs: u.startedAtMs, // @req REQ-GJ-88
+    completedAtMs: u.completedAtMs, // @req REQ-GJ-88
+  };
+}
+
+/**
+ * Etappen-Kisten-Halt (Phase 4B): Referenz auf Leitstern + Etappe.
+ * // @req REQ-GJ-88
+ */
+function validateGoalCrateHold(u: unknown): GoalCrateHold | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-88
+  if (!isStr(u.goalId) || !isStr(u.stageId)) return null; // @req REQ-GJ-88
+  if (!isNum(u.queuedAtMs)) return null; // @req REQ-GJ-88
+  return { goalId: u.goalId, stageId: u.stageId, queuedAtMs: u.queuedAtMs }; // @req REQ-GJ-88
+}
+
+/**
  * Strikte Validierung eines v4-Kandidaten: Version-Gate zuerst (nur exakt
  * saveFormat.version), dann Feld-fuer-Feld — jedes Defizit fuehrt zum
  * frischen Start, damit keine Legacy-Reste einsickern. // @req REQ-GJ-56
@@ -592,6 +811,92 @@ export function validateVentureState(u: unknown): VentureState | null {
     bannerDismissedKeys = validatedKeys; // @req REQ-GJ-77
   }
 
+  // Grossziel-Schicht (Phase 4B): aeltere v4-Staende laden NEUTRAL mit
+  // Defaults (keine Leitsterne, keine Funken, leere Chronik, kein Park-
+  // Bonus-Anker, leere Kisten-Domain) — Version BLEIBT 4, nichts verwor-
+  // fen. FALSCH belegte Felder verwerfen den ganzen Stand (keine Legacy-
+  // reste). // @req REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90
+  let grandGoals: GrandGoal[];
+  if (u.grandGoals === undefined) {
+    grandGoals = []; // @req REQ-GJ-87
+  } else {
+    if (!Array.isArray(u.grandGoals)) return null; // @req REQ-GJ-87
+    grandGoals = []; // @req REQ-GJ-87
+    for (const raw of u.grandGoals) { // @req REQ-GJ-87
+      const goal = validateGrandGoal(raw); // @req REQ-GJ-87
+      if (goal === null) return null; // @req REQ-GJ-87
+      grandGoals.push(goal); // @req REQ-GJ-87
+    }
+  }
+  let activeGrandGoalId: string | null;
+  if (u.activeGrandGoalId === undefined) {
+    activeGrandGoalId = null; // @req REQ-GJ-87
+  } else {
+    if (u.activeGrandGoalId !== null && !isStr(u.activeGrandGoalId)) return null; // @req REQ-GJ-87
+    activeGrandGoalId = (u.activeGrandGoalId as string | null) ?? null; // @req REQ-GJ-87
+  }
+  let sparks: SparkEntry[];
+  if (u.sparks === undefined) {
+    sparks = []; // @req REQ-GJ-89
+  } else {
+    if (!Array.isArray(u.sparks)) return null; // @req REQ-GJ-89
+    sparks = []; // @req REQ-GJ-89
+    for (const raw of u.sparks) { // @req REQ-GJ-89
+      const spark = validateSpark(raw); // @req REQ-GJ-89
+      if (spark === null) return null; // @req REQ-GJ-89
+      sparks.push(spark); // @req REQ-GJ-89
+    }
+  }
+  let grandGoalChronicle: GrandGoalChronicleEntry[];
+  if (u.grandGoalChronicle === undefined) {
+    grandGoalChronicle = []; // @req REQ-GJ-88
+  } else {
+    if (!Array.isArray(u.grandGoalChronicle)) return null; // @req REQ-GJ-88
+    grandGoalChronicle = []; // @req REQ-GJ-88
+    for (const raw of u.grandGoalChronicle) { // @req REQ-GJ-88
+      const entry = validateChronicleEntry(raw); // @req REQ-GJ-88
+      if (entry === null) return null; // @req REQ-GJ-88
+      grandGoalChronicle.push(entry); // @req REQ-GJ-88
+    }
+  }
+  let sparkParkBonusDayKey: string | null;
+  if (u.sparkParkBonusDayKey === undefined) {
+    sparkParkBonusDayKey = null; // @req REQ-GJ-90
+  } else {
+    if (u.sparkParkBonusDayKey !== null && !isStr(u.sparkParkBonusDayKey)) return null; // @req REQ-GJ-90
+    sparkParkBonusDayKey = (u.sparkParkBonusDayKey as string | null) ?? null; // @req REQ-GJ-90
+  }
+  let goalCrateOnPad: GoalCrateHold | null;
+  if (u.goalCrateOnPad === undefined) {
+    goalCrateOnPad = null; // @req REQ-GJ-88
+  } else {
+    if (u.goalCrateOnPad === null) {
+      goalCrateOnPad = null; // @req REQ-GJ-88
+    } else {
+      goalCrateOnPad = validateGoalCrateHold(u.goalCrateOnPad); // @req REQ-GJ-88
+      if (goalCrateOnPad === null) return null; // @req REQ-GJ-88
+    }
+  }
+  let goalCrates: GoalCrateHold[];
+  if (u.goalCrates === undefined) {
+    goalCrates = []; // @req REQ-GJ-88
+  } else {
+    if (!Array.isArray(u.goalCrates)) return null; // @req REQ-GJ-88
+    goalCrates = []; // @req REQ-GJ-88
+    for (const raw of u.goalCrates) { // @req REQ-GJ-88
+      const hold = validateGoalCrateHold(raw); // @req REQ-GJ-88
+      if (hold === null) return null; // @req REQ-GJ-88
+      goalCrates.push(hold); // @req REQ-GJ-88
+    }
+  }
+  let goalCrateSeq: number;
+  if (u.goalCrateSeq === undefined) {
+    goalCrateSeq = 0; // @req REQ-GJ-88
+  } else {
+    if (!isInt(u.goalCrateSeq, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-88
+    goalCrateSeq = u.goalCrateSeq; // @req REQ-GJ-88
+  }
+
   return {
     v: saveFormat.version,
     tasks,
@@ -620,6 +925,14 @@ export function validateVentureState(u: unknown): VentureState | null {
     lastSeenMs: u.lastSeenMs,
     expedition,
     nextSignalAtMs,
+    grandGoals, // @req REQ-GJ-87
+    activeGrandGoalId, // @req REQ-GJ-87
+    sparks, // @req REQ-GJ-89
+    grandGoalChronicle, // @req REQ-GJ-88
+    sparkParkBonusDayKey, // @req REQ-GJ-90
+    goalCrateOnPad, // @req REQ-GJ-88
+    goalCrates, // @req REQ-GJ-88
+    goalCrateSeq, // @req REQ-GJ-88
   };
 }
 

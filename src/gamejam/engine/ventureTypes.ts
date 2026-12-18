@@ -65,6 +65,91 @@ export type RelicId =
  */
 export type WerkstattPhase = 'coldEmergency' | 'warmHome';
 
+// --- Grossziel-Schicht (Phase 4B): Leitstern, Funken, Zerlege-Ketten ---------
+
+/**
+ * Eine Etappe des Leitsterns: frei benennbar, bewusst per 1-Klick
+ * abzuschliessen (kein Auto-Abschluss); abgeschlossene Etappen sind
+ * eingefroren (Chronik-Wahrheit). `crateClaimed` markiert die ausgeloeste
+ * Kisten-Auslieferung (Intent), `crateBooked` den ERFOLGTEN Buchungs-
+ *moment der Kiste — beide zusammen garantieren exactly-once ueber
+ * Reloads. // @req REQ-GJ-87, REQ-GJ-88
+ */
+export interface GrandGoalStage {
+  id: string; // stabile Etappen-Id // @req REQ-GJ-87
+  title: string; // frei benannt // @req REQ-GJ-87
+  done: boolean; // bewusst abgeschlossen // @req REQ-GJ-88
+  doneAtMs: number | null; // Abschluss-Zeitstempel // @req REQ-GJ-88
+  crateClaimed: boolean; // Kisten-Auslieferung ausgeloest (Intent) // @req REQ-GJ-88
+  crateBooked: boolean; // Kisten-Inhalt GEBUCHT (Exactly-once-Anker) // @req REQ-GJ-88
+}
+
+/** Lebenszyklus des Leitsterns: aktiv / Hangar (pausiert) / verewigt. // @req REQ-GJ-87 */
+export type GrandGoalStatus = 'active' | 'hangar' | 'completed';
+
+/**
+ * Ein Leitstern (Grossziel): genau EINER aktiv (WIP-Limit), 4-6 Etappen,
+ * optionales ZIELDATUM REIN INFORMATIV (nie sanktioniert — NREF-Fristen-
+ * regel), straffreies Pausieren mit eingefrorenem Fortschritt.
+ * // @req REQ-GJ-87
+ */
+export interface GrandGoal {
+  id: string; // stabile Id // @req REQ-GJ-87
+  title: string; // frei benannt // @req REQ-GJ-87
+  stages: GrandGoalStage[]; // 4..6 Etappen // @req REQ-GJ-87
+  status: GrandGoalStatus; // active / hangar / completed // @req REQ-GJ-87
+  targetDateMs: number | null; // rein informativ, violett, nie strafend // @req REQ-GJ-87
+  createdAtMs: number; // Anlegezeit // @req REQ-GJ-87
+  completedAtMs: number | null; // Verewigungs-Zeitpunkt // @req REQ-GJ-88
+}
+
+/**
+ * Lebensphase eines Funkens: alle vier frei reversibel, ohne Begruendung,
+ * ohne Verlust („Verabschieden" ist sauberer Abschluss, keine Strafe).
+ * // @req REQ-GJ-89
+ */
+export type SparkStatus = 'funke' | 'reifung' | 'aktiv' | 'verabschiedet';
+
+/**
+ * Ein geparkter Funke (1-Zeilen-Capture, nur Titel). Optional gekoppelt an
+ * eine Zerlege-Kette (chainId); chainBonusPaid ist der Exactly-once-Anker
+ * des Ketten-Bonus, chainCompletedAtMs der Chronik-Zeitstempel des
+ * Kettendurchzugs. // @req REQ-GJ-89, REQ-GJ-91, REQ-GJ-92
+ */
+export interface SparkEntry {
+  id: string; // stabile Id // @req REQ-GJ-89
+  title: string; // der geparkte Gedanke // @req REQ-GJ-89
+  status: SparkStatus; // funke / reifung / aktiv / verabschiedet // @req REQ-GJ-89
+  createdAtMs: number; // Park-Zeitpunkt // @req REQ-GJ-89
+  chainId: string | null; // gekoppelte Zerlege-Kette oder null // @req REQ-GJ-91
+  chainBonusPaid: boolean; // Exactly-once-Anker Ketten-Bonus // @req REQ-GJ-92
+  chainCompletedAtMs?: number | null; // Durchzugs-Zeitstempel (optional) // @req REQ-GJ-92
+}
+
+/**
+ * Ehren-Eintrag der Durchgezogen-Chronik: append-only, kein Loesch- oder
+ * Edit-Pfad (Chronik-Wahrheit). // @req REQ-GJ-88, REQ-GJ-93
+ */
+export interface GrandGoalChronicleEntry {
+  goalId: string; // Herkunfts-Leitstern // @req REQ-GJ-88
+  title: string; // Titel des Leitsterns // @req REQ-GJ-88
+  stageTitles: string[]; // Namen der Etappen in Reihenfolge // @req REQ-GJ-88
+  startedAtMs: number; // Anlegezeit // @req REQ-GJ-88
+  completedAtMs: number; // Verewigungs-Zeitpunkt // @req REQ-GJ-88
+}
+
+/**
+ * Etappen-Kisten-Halt: entweder AUF der Rampe (genau eine, Pad-Invarianz)
+ * oder FIFO im Wartezimmer (kein Warteraum der 4A-Kisten-Queue vorgefun-
+ * den — W2 liefert die minimale FIFO-Queue im Kisten-Domain laut Spec).
+ * // @req REQ-GJ-88
+ */
+export interface GoalCrateHold {
+  goalId: string; // @req REQ-GJ-88
+  stageId: string; // @req REQ-GJ-88
+  queuedAtMs: number; // Warteschlangen-/Landeeit // @req REQ-GJ-88
+}
+
 /** Ein Checklisten-Unterpunkt einer Aufgabe (Ertrag: checklistYield). // @req REQ-GJ-55 */
 export interface ChecklistItem {
   id: string; // stabile Aufgaben-interne Id // @req REQ-GJ-55
@@ -83,6 +168,29 @@ export interface TaskItem {
   routine: boolean; // kehrt naechsten Kalendertag still in den Vorrat zurueck // @req REQ-GJ-55
   createdAtMs: number; // Anlegezeit // @req REQ-GJ-55
   doneAtMs: number | null; // chronologisches Erledigt-Log (null = offen) // @req REQ-GJ-55
+  /**
+   * Grossziel-Anker (Phase 4B, additiv): Aufgabe gehoert zum Leitstern mit
+   * dieser Id und genau einer seiner ETAPPEN (Zuordnungspaerchen). null /
+   * fehlend = keine Zuordnung; aeltere v4-Staende laden neutral.
+   * // @req REQ-GJ-87
+   */
+  grandGoalId?: string | null; // @req REQ-GJ-87
+  /** Etappen-Anker: Id der zugeordneten OFFENEN Etappe (siehe grandGoalId). // @req REQ-GJ-87 */
+  stageId?: string | null; // @req REQ-GJ-87
+  /**
+   * Zerlege-Kettenglied (Phase 4B, additiv): nur echte Kettenschritte
+   * tragen dieses Feld — position ist die unveraenderliche Ketten-
+   * Ordnung, resting markiert verdeckt ruhende Schritte (progressive
+   * Sichtbarkeit, max. 3 offen sichtbar). // @req REQ-GJ-91, REQ-GJ-92
+   */
+  chainLink?: { chainId: string; position: number; resting: boolean } | null; // @req REQ-GJ-91, REQ-GJ-92
+  /**
+   * Zerlege-Kettenanker (Phase 4B, additiv): nur der urspruengliche
+   * Grosse-Brocken-Anker traegt dieses Feld; doneCriterion ist das
+   * Fertig-Kriterium der Leitfrage 1, bonusPaid der Idempotenz-Anker des
+   * einmaligen Ketten-Abschluss-Bonus. // @req REQ-GJ-91, REQ-GJ-92
+   */
+  chainAnchor?: { chainId: string; doneCriterion: string; bonusPaid: boolean } | null; // @req REQ-GJ-91, REQ-GJ-92
 }
 
 /** Ausbaustand einer Station (0 bis 10). // @req REQ-GJ-55 */
@@ -273,6 +381,28 @@ export interface VentureState {
    */
   activeSignalWindowMs?: number; // @req REQ-GJ-67
   activeSignalStartedAtMs?: number | null; // @req REQ-GJ-67
+  /**
+   * Grossziel-Schicht (Phase 4B, additiv): alle Leitsterne (inclusive
+   * Hangar und Archiv), der aktive Slot, die Funken-Sammlung, die
+   * append-only Chronik und der DayKey-Anker des Park-Bonus. Aeltere
+   * v4-Staende laden neutral mit Defaults (ventureSave).
+   * // @req REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90
+   */
+  grandGoals: GrandGoal[]; // @req REQ-GJ-87
+  activeGrandGoalId: string | null; // @req REQ-GJ-87
+  sparks: SparkEntry[]; // @req REQ-GJ-89
+  grandGoalChronicle: GrandGoalChronicleEntry[]; // @req REQ-GJ-88
+  sparkParkBonusDayKey: string | null; // @req REQ-GJ-90
+  /**
+   * Etappen-Kisten-Domain (Phase 4B, additiv): genau EINE Kiste AUF der
+   * Rampe (Pad-Invariante unangetastet), FIFO-Wartezimmer dahinter und
+   * der Journal-Zaehler der deterministischen Materialziehung (gleicher
+   * Stand + gleiche Seq => gleiche Wahl, null neuer Zufallskanal).
+   * // @req REQ-GJ-88
+   */
+  goalCrateOnPad: GoalCrateHold | null; // @req REQ-GJ-88
+  goalCrates: GoalCrateHold[]; // @req REQ-GJ-88
+  goalCrateSeq: number; // @req REQ-GJ-88
 }
 
 /** Frischer Werkbank-Bestand: Start-Slot-Anzahl aus der Konfiguration. // @req REQ-GJ-55 */
@@ -369,9 +499,21 @@ export function createFreshVentureState(nowMs: number = Date.now()): VentureStat
     expedition: freshExpeditionState(), // @req REQ-GJ-65
     // Erste Signal-Planung: Basis-Intervall ab Werkstatt-Eroeffnung — das
     // erste Licht zieht nach einer vollen Basis-Periode durchs Dachfenster.
-    // Die EPHEMEREN Fenster-Felder bleiben hier bewusst ABWESEND (optional):
+    // Die EPHEMEREN Fenster-Felder bleiben hier bewusst ABWESENT (optional):
     // Der Store normalisiert sie beim Laden, die Serialisierung kennt sie
     // nicht — so bleibt der Frisch-Zustand serialisier-RoundTrip-stabil.
     nextSignalAtMs: nowMs + signalIntervalBaseMin * 60_000, // @req REQ-GJ-67
+    // Grossziel-Schicht (Phase 4B): leere Sammlungen, kein aktiver Leitstern,
+    // kein Park-Bonus-Anker, leere Kisten-Domain — Defaults gelten identi-
+    // sch in ventureSave (Normalize aelterer v4-Staende).
+    // // @req REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90
+    grandGoals: [], // @req REQ-GJ-87
+    activeGrandGoalId: null, // @req REQ-GJ-87
+    sparks: [], // @req REQ-GJ-89
+    grandGoalChronicle: [], // @req REQ-GJ-88
+    sparkParkBonusDayKey: null, // @req REQ-GJ-90
+    goalCrateOnPad: null, // @req REQ-GJ-88
+    goalCrates: [], // @req REQ-GJ-88
+    goalCrateSeq: 0, // @req REQ-GJ-88
   };
 }
