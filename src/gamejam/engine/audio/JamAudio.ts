@@ -16,7 +16,11 @@ type CueName =
   | 'werk.collect'
   | 'drone.lift'
   | 'crate.bell'
-  | 'forge.triad';
+  | 'forge.triad'
+  // Forschungs-Familie (Phase 3, W4): additiv im Registry-Union, derselbe
+  // zentrale Gain-Knoten, Mute-Gate und calm-Stille gelten unverändert.
+  // // @req REQ-GJ-74
+  | 'research.glimmer';
 
 // C-Dur-Pentatonik (Halbtonschritte relativ c4), Komboleiter steigt darin.
 const PENTA_SEMITONES = [0, 2, 4, 7, 9];
@@ -311,6 +315,24 @@ export class JamAudio {
             osc.connect(g).connect(this.master);
             osc.start(at);
             osc.stop(at + 0.8);
+          }
+          break;
+        }
+        case 'research.glimmer': {
+          // Warmer Zweiklang aufsteigend (Quinte): weicher Attack, langes
+          // Ausschwingen — Erkennen ohne Alarm, calm bleibt stumm. // @req REQ-GJ-74
+          for (const [i, f] of [392, 587.33].entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.09;
+            osc.type = 'sine';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(i === 0 ? 0.1 : 0.07, at + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.6);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.65);
           }
           break;
         }

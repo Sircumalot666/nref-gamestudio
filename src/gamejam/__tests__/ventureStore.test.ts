@@ -205,13 +205,16 @@ describe('ventureStore: Tick-Loop (REQ-GJ-57)', () => {
 
     clock.now = T_TODAY + 5_000;
     store.tick();
-    expect(store.getSnapshot().resources.parts).toBe(1);
+    // Erste produktive Buchung: die LAZY Kapitel-Gates (W6) feuern an der
+    // Tick-Grenze — ch1 (+50 Bauteile) zahlt GENAU EINMAL mit.
+    expect(store.getSnapshot().resources.parts).toBe(1 + 50);
     expect(store.getSnapshot().partsAcc).toBe(0);
+    expect(store.getSnapshot().chapters[0].achieved).toBe(true);
 
     store.flushSave();
     expect(store.writeCount()).toBe(1);
     const persisted = loadVentureState(storage, clock.now + 1);
-    expect(persisted.resources.parts).toBe(1);
+    expect(persisted.resources.parts).toBe(51); // inkl. ch1-Lazy-Bonus // @req REQ-GJ-76
     expect(persisted.partsAcc).toBe(0);
     store.dispose();
   });
@@ -233,11 +236,12 @@ describe('ventureStore: Tick-Loop (REQ-GJ-57)', () => {
 
     visible = true; // Wiedersichtbarkeit: GENAU EIN Catchup ueber die Spanne
     store.tick();
-    expect(store.getSnapshot().resources.parts).toBe(48);
+    // Catchup-Buchung + lazy ch1-Bonus (+50) an derselben Tick-Grenze (W6).
+    expect(store.getSnapshot().resources.parts).toBe(48 + 50);
 
     clock.now = T_TODAY + 241_000;
     store.tick(); // danach normales 1-s-Raster (12/60: kein ganzer Teil)
-    expect(store.getSnapshot().resources.parts).toBe(48);
+    expect(store.getSnapshot().resources.parts).toBe(48 + 50);
     store.dispose();
   });
 

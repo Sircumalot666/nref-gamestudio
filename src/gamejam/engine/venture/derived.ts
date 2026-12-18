@@ -4,9 +4,18 @@
 // Forschung, Stationen, Rang). Die Faktoren bleiben intern Float; die EINE
 // Rundungsstelle sitzt an der jeweiligen Buchungsgrenze (LEKTION P3):
 // Generator-Kanal in generatorRatePerMin, Aufgaben/XP in floor(base*Faktor).
-// // @req REQ-GJ-58
+// Phase 3 (W2/W3): das Ausruestungs-Rack speist dieselben Ketten, die
+// Slot-Freischaltung folgt der kanonischen Regel (Werkbank-Schiene +
+// Beschleuniger-Konto, Cap 4) und der flache Bonus-Material-Kanal kommt
+// hinzu. SIGNATUR-STABILITAET FUER E2: Forschungs- und Relikt-Quellen
+// haengen spaeter NUR an denselben Ketten an (additive Terme, kein
+// zweites Rechzentrum) — das Objekt bleibt offen fuer zusaetzliche
+// Kanalfelder ohne Umbau der Aufrufer.
+// // @req REQ-GJ-58, REQ-GJ-72, REQ-GJ-73
 
 import {
+  moduleSlotsForWorkbenchLevel,
+  moduleSlotsHardCap,
   modules as moduleConfigs,
   offline as offlineParams,
   rank as rankParams,
@@ -15,7 +24,13 @@ import {
   sectors as sectorConfigs,
   stations as stationParams,
 } from '../../config/jamParameters.ts';
-import type { ModuleId, RelicId, SectorId, VentureState } from '../ventureTypes.ts';
+import {
+  normalEquippedModules,
+  type ModuleId,
+  type RelicId,
+  type SectorId,
+  type VentureState,
+} from '../ventureTypes.ts';
 
 /** Saemtliche abgeleiteten Boni-Kanaele des Neubaus. // @req REQ-GJ-58 */
 export interface DerivedBoni {
@@ -47,6 +62,21 @@ export interface DerivedBoni {
   totalYieldFactor: number;
   /** Flache Bauteile/Minute aus dem Pflanzenterrarium. // @req REQ-GJ-58 */
   flatPartsPerMin: number;
+  /** Bonus-Material je Flug (flach): Magnet-Greifer +1, sonst 0. // @req REQ-GJ-73 */
+  bonusMaterialPerFlight: number;
+  /**
+   * Signal-Intervall als GANZZAHLIGER Prozentanteil der Basis (40..100):
+   * Projektor-Verkuerzung (linear, Boden 40 %) und Sternkarten-Verkuerzung
+   * (multiplikativ) wirken GEMEINSAM unter dem EINEN minSignalFactor-Boden.
+   * // @req REQ-GJ-75
+   */
+  skylightIntervalPercent: number;
+  /**
+   * Material-Chancenzuschlag des Kupfer-Kompasses in Prozentpunkten (flach,
+   * additiv je Tabellen-Chance, Cap 100 % beim Verbraucher).
+   * // @req REQ-GJ-75
+   */
+  materialChanceBonusPct: number;
 }
 
 /** Prozent-Wert der Konfiguration als Fraktion; unbesetzte Felder sind 0. */
@@ -67,6 +97,12 @@ export function deriveBonuses(state: VentureState): DerivedBoni {
   const active = new Set<ModuleId>();
   for (const slot of state.modules) {
     if (slot.moduleId !== null) active.add(slot.moduleId);
+  }
+  // Phase-3-Ausruestungs-Rack (W2) fliesst in DENSELBEN Aktivismengriff ein:
+  // beide Raender bilden gemeinsam EINEN Wahrheitsbereich (Set dedupliziert).
+  // // @req REQ-GJ-72
+  for (const moduleId of normalEquippedModules(state)) {
+    if (moduleId !== null) active.add(moduleId); // @req REQ-GJ-72
   }
   const owned = new Set<RelicId>(state.relics);
   const researched = (id: number): boolean => state.research[id]?.unlocked === true;
@@ -108,21 +144,57 @@ export function deriveBonuses(state: VentureState): DerivedBoni {
   ]);
 
   const wbLevel = state.stations.workbench.level;
-  const slotsByLevel = stationParams.workbench.moduleSlotsByLevel;
-  const wbSlots =
-    wbLevel >= 6 ? slotsByLevel[6]
-      : wbLevel >= 4 ? slotsByLevel[4]
-        : wbLevel >= 2 ? slotsByLevel[2]
-          : slotsByLevel[1];
-  const moduleSlots = wbSlots + (researched(5) ? node(5)?.moduleSlots ?? 0 : 0);
+  // Kanonische Freischaltregel (W2): EIN Slot-Konto — Werkbank-Schiene als
+  // alleinige Basis, Beschleuniger (Forschung n5, Kapitel-4-Grants) additiv
+  // auf DEMSELBEN Konto, hart gedeckelt auf moduleSlotsHardCap.
+  // // @req REQ-GJ-72
+  let acceleratorSlots = researched(5) ? node(5)?.moduleSlots ?? 0 : 0; // @req REQ-GJ-72
+  for (const grant of state.chapterGrants) {
+    if (grant.chapter === 4) acceleratorSlots += grant.moduleSlots; // @req REQ-GJ-72
+  }
+  const moduleSlots = Math.min(
+    moduleSlotsHardCap,
+    moduleSlotsForWorkbenchLevel(wbLevel) + acceleratorSlots, // @req REQ-GJ-72
+  );
 
   const recipeTierCount = stationParams.workbench.recipeTierLevels.filter(
     (needLevel) => wbLevel >= needLevel,
   ).length;
 
+  // Sektor-Freigaben: Dock-Schiene ODER verliehene Kapitel-Freigaben (W6,
+  // ch5 unlockSector) — EINE Wahrheit bleibt hier, kein zweites Tor.
+  // // @req REQ-GJ-58, REQ-GJ-76
+  const grantedSectors = new Set<SectorId>(
+    state.chapterGrants.flatMap((grant) => (grant.unlockSector === null ? [] : [grant.unlockSector])),
+  ); // @req REQ-GJ-76
   const sectorUnlocks = Object.fromEntries(
-    sectorConfigs.map((sector) => [sector.id, dockLevel >= sector.dockLevel]),
+    sectorConfigs.map((sector) => [
+      sector.id,
+      dockLevel >= sector.dockLevel || grantedSectors.has(sector.id), // @req REQ-GJ-76
+    ]),
   ) as Record<SectorId, boolean>;
+
+  // Signal-Intervall (W3/W5): Projektor-Verkuerzung (linear je Stufe, Boden
+  // 40 %) mal Sternkarten-Verkuerzung (multiplikative Reduktionskette),
+  // GEMEINSAM unter dem einen minSignalFactor-Boden — Ganzzahl-Prozent,
+  // keine Float-Drift. Ohne Sternenkarte bitgleich zur alten Formel.
+  // // @req REQ-GJ-75
+  const projectorPercent = Math.max(
+    Math.round(stationParams.starProjector.minSignalFactor * 100),
+    100 - stationParams.starProjector.signalIntervalReductionPerLevelPct * state.stations.starProjector.level,
+  ); // @req REQ-GJ-75
+  const mapCutPct = owned.has('sternenkarte') ? relicConfigs.sternenkarte.skylightIntervalPct ?? 0 : 0; // @req REQ-GJ-75
+  const skylightIntervalPercent = Math.max(
+    Math.round(stationParams.starProjector.minSignalFactor * 100),
+    Math.floor((projectorPercent * (100 - mapCutPct)) / 100), // @req REQ-GJ-75
+  );
+
+  // Kupfer-Kompass (W3/W5): erhoeht die Material-Chancen additiv um
+  // Prozentpunkte (Cap 100 % trifft der Verbraucher in expeditions.ts).
+  // // @req REQ-GJ-75
+  const materialChanceBonusPct = owned.has('kupferKompass')
+    ? relicConfigs.kupferKompass.expeditionLootPct ?? 0 // @req REQ-GJ-75
+    : 0;
 
   const xpFactor = mul([
     owned.has('plaid') ? 1 + frac(relicConfigs.plaid.taskXpPct) : 1,
@@ -146,5 +218,10 @@ export function deriveBonuses(state: VentureState): DerivedBoni {
       : 1,
     totalYieldFactor: owned.has('ehrenRelikt') ? 1 + frac(relicConfigs.ehrenRelikt.totalYieldPct) : 1,
     flatPartsPerMin: owned.has('pflanzenterrarium') ? relicConfigs.pflanzenterrarium.partsPerMin ?? 0 : 0,
+    bonusMaterialPerFlight: active.has('magnetGreifer')
+      ? moduleConfigs.magnetGreifer.bonusMaterialPerFlight ?? 0 // @req REQ-GJ-73
+      : 0,
+    skylightIntervalPercent, // @req REQ-GJ-75
+    materialChanceBonusPct, // @req REQ-GJ-75
   };
 }

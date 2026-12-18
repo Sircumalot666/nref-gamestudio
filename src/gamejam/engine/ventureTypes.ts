@@ -96,6 +96,14 @@ export interface ModuleSlot {
   moduleId: ModuleId | null; // geruestetes Modul oder frei // @req REQ-GJ-55
 }
 
+/**
+ * Physische Groesse des Ausruestungs-Racks (Phase 3, W2): GENAU 4
+ * Steckplaetze; nutzbare Slots begrenzt die effektive Freischaltung
+ * (effektiveSlots = min(Cap 4, Werkbank-Schiene + Beschleuniger)).
+ * // @req REQ-GJ-72
+ */
+export const MODULE_SLOTS_TOTAL = 4; // @req REQ-GJ-72
+
 /** Freischaltzustand eines Forschungs-Knotens. // @req REQ-GJ-55 */
 export interface ResearchNodeState {
   unlocked: boolean; // @req REQ-GJ-55
@@ -204,6 +212,45 @@ export interface VentureState {
   chapters: ChapterProgress[]; // fuenf Kapitel-Meilensteine // @req REQ-GJ-56
   inventory: Record<MaterialId, number>; // Materiallager // @req REQ-GJ-56
   modules: ModuleSlot[]; // aktive Werkbank-Slots // @req REQ-GJ-56
+  /**
+   * Schmiede-Lager besitzter Module (Phase 3, W1): Anzahl je Modul-Id.
+   * Persistentes v4-Feld (E2-Verdrahtung, ventureSave): fehlende Eintraege
+   * bedeuten Bestand 0; aeltere v4-Staende laden neutral mit leerm Lager.
+   * // @req REQ-GJ-71
+   */
+  modulesOwned: Partial<Record<ModuleId, number>>; // @req REQ-GJ-71
+  /**
+   * Ausruestungs-Rack (Phase 3, W2): exakt MODULE_SLOTS_TOTAL Steckplaetze,
+   * null = frei. Persistentes v4-Feld (E2-Verdrahtung): Laenge wird beim
+   * Laden neutral auf MODULE_SLOTS_TOTAL normiert.
+   * // @req REQ-GJ-72
+   */
+  equippedModules: (ModuleId | null)[]; // @req REQ-GJ-72
+  /**
+   * Abgeschlossene Forschungs-Knoten (Phase 3, W4): aufsteigende Liste der
+   * Knoten-Ids 1..6; Spiegelbild zu research[..].unlocked (EINE Wahrheit,
+   * zweiLesarten). Default []. // @req REQ-GJ-74
+   */
+  researchCompleted: number[]; // @req REQ-GJ-74
+  /**
+   * Persistenter Aufgaben-Zaehler der Bonus-Energiezellen (W4): monoton
+   * wachsend, NIE zurueckgesetzt, ueberlebt Reload; jede mit
+   * research.taskCellEvery teilbare Abschluss-Stufe zahlt
+   * research.taskCellBonus Zellen. Default 0. // @req REQ-GJ-74
+   */
+  taskCellCycleCount: number; // @req REQ-GJ-74
+  /**
+   * Kapitel-Ids (1..5) mit MATERIELL gezahltem Bonus (W6): Idempotenz-Anker
+   * der Kapitel-Gates — schwankende Gate-Zustaende loesen nie doppelt aus;
+   * gezahlt bleibt gezahlt. Default []. // @req REQ-GJ-76
+   */
+  chapterBonusPaid: number[]; // @req REQ-GJ-76
+  /**
+   * Dismissed-Banner-Keys (W7): rang:/kapitel:-Keys, deren Banner der
+   * Nutzer dauerhaft verworfen hat; dieselben Keys poppen nie erneut,
+   * auch nicht nach Reload. Default []. // @req REQ-GJ-77
+   */
+  bannerDismissedKeys: string[]; // @req REQ-GJ-77
   relics: RelicId[]; // geborgte Relikte // @req REQ-GJ-56
   research: Record<number, ResearchNodeState>; // Knoten 1..6 // @req REQ-GJ-56
   offlineReport: OfflineReport | null; // einmaliger Willkommens-Hook // @req REQ-GJ-56
@@ -233,6 +280,30 @@ function freshModuleSlots(): ModuleSlot[] {
   const slotsByLevel = stations.workbench.moduleSlotsByLevel;
   const startSlots = Math.min(...Object.values(slotsByLevel));
   return Array.from({ length: startSlots }, (_, index): ModuleSlot => ({ index, moduleId: null }));
+}
+
+/**
+ * Neutral-Befuellung des Schmiede-Lagers: fehlendes Feld = leeres Lager
+ * (Alt-v4-Staende laden neutral, nichts verworfen). // @req REQ-GJ-71
+ */
+export function normalModulesOwned(
+  state: Pick<VentureState, 'modulesOwned'>,
+): Partial<Record<ModuleId, number>> {
+  return state.modulesOwned ?? {}; // @req REQ-GJ-71
+}
+
+/**
+ * Neutral-Befuellung des Ausruestungs-Racks: fehlendes/kurzes/langes Feld
+ * wird exakt auf MODULE_SLOTS_TOTAL Plaetze gebracht (freie Slots = null).
+ * // @req REQ-GJ-72
+ */
+export function normalEquippedModules(
+  state: Pick<VentureState, 'equippedModules'>,
+): (ModuleId | null)[] {
+  const equipped = state.equippedModules ?? []; // @req REQ-GJ-72
+  const padded = [...equipped.slice(0, MODULE_SLOTS_TOTAL)]; // @req REQ-GJ-72
+  while (padded.length < MODULE_SLOTS_TOTAL) padded.push(null); // @req REQ-GJ-72
+  return padded; // @req REQ-GJ-72
 }
 
 /**
@@ -268,6 +339,18 @@ export function createFreshVentureState(nowMs: number = Date.now()): VentureStat
     })),
     inventory,
     modules: freshModuleSlots(),
+    // Phase-3-Felder (E2-verdrahtet, persistente v4-Bestaende): leeres
+    // Schmiede-Lager, vollstaendig entroostetes Rack, keine Forschung,
+    // Zyklus-Zaehler 0, keine gezahlten Kapitel-Boni, keine verworfenen
+    // Banner. Defaults gelten identisch in ventureSave (Normalize-Befuel-
+    // lung aelterer v4-Staende) — Frischzustand und Normalisierungs-Ergeb-
+    // nis sind strukturgleich (RoundTrip-Symmetrie).
+    modulesOwned: {}, // @req REQ-GJ-71
+    equippedModules: Array.from({ length: MODULE_SLOTS_TOTAL }, (): ModuleId | null => null), // @req REQ-GJ-72
+    researchCompleted: [], // @req REQ-GJ-74
+    taskCellCycleCount: 0, // @req REQ-GJ-74
+    chapterBonusPaid: [], // @req REQ-GJ-76
+    bannerDismissedKeys: [], // @req REQ-GJ-77
     relics: [],
     research,
     offlineReport: null,

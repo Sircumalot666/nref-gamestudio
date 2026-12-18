@@ -51,6 +51,7 @@ import {
 } from '../engine/venture/tasks.ts';
 import {
   chapterProgress,
+  evaluateChapters,
   stationUpgrade as stationUpgradeInState,
   stationUpgradeCostFor,
   type ChapterProgressData,
@@ -73,6 +74,22 @@ import {
   stepSignalWindow,
   type SignalOutcome,
 } from '../engine/venture/skylight.ts';
+import {
+  craftModule as craftModuleInState,
+  equipModule as equipModuleInState,
+  unequipModule as unequipModuleInState,
+  type EquipOutcome,
+  type ForgeAttemptResult,
+} from '../engine/venture/forge.ts';
+import {
+  purchaseResearch as purchaseResearchInState,
+  type ResearchPurchaseOutcome,
+} from '../engine/venture/research.ts';
+import { transitionEventKeys } from '../engine/venture/events.ts';
+import {
+  type MaterialId,
+  type ModuleId,
+} from '../engine/ventureTypes.ts';
 import { ACTIVE_SIGNAL_WINDOW_MS } from '../engine/ventureTypes.ts';
 
 // --- Selektoren (rein; Phase-2-UI verbraucht sie) ------------------------------
@@ -236,6 +253,18 @@ export interface VentureStoreActions {
   openCrate(): OpenCrateOutcome; // @req REQ-GJ-65
   collectSignal(): SignalOutcome; // @req REQ-GJ-67
   collectOffline(): OfflineCollectOutcome; // @req REQ-GJ-68
+  /** Schmiede-Versuch (Phase 3): Fehlrezept kostet 0, Erfolg bucht atomar. // @req REQ-GJ-71 */
+  craftModule(matA: MaterialId, matB: MaterialId): ForgeAttemptResult; // @req REQ-GJ-71
+  /** Modul einruesten (Phase 3): Tausch atomar, Doppelequip abgewiesen. // @req REQ-GJ-72 */
+  equipModule(slotIdx: number, moduleId: ModuleId): EquipOutcome; // @req REQ-GJ-72
+  /** Modul zurueck ins Lager (Phase 3); leerer Slot ist No-Op. // @req REQ-GJ-72 */
+  unequipModule(slotIdx: number): EquipOutcome; // @req REQ-GJ-72
+  /**
+   * Forschungs-Knoten abschliessen (Phase 3, W4): atomar, Dep-geprueft,
+   * Bauteile via Leichtetag, Sternenstaub rabattfrei; wirkt SOFORT.
+   * // @req REQ-GJ-74
+   */
+  buyResearch(nodeId: number): ResearchPurchaseOutcome; // @req REQ-GJ-74
   /**
    * DEV-TEST-HAKEN (?signalForceDue=1): sofort faelliges Signal erzwingen —
    * ausschliesslich fuer Playwright-Abnahmen; ohne den Query-Parameter
@@ -254,6 +283,13 @@ export interface VentureStore {
   handlePageHide(): void;
   flushSave(): void;
   writeCount(): number;
+  /**
+   * Entnimmt ALLE pending Ui-Event-Keys (W7 Engine-Seite): Rang- und
+   * Kapitel-Banner-Trigger, dedupliziert gegen bannerDismissedKeys; die
+   * UI konsumiert sie spaeter sequenziell (je ein ruhiger Blick).
+   * // @req REQ-GJ-77
+   */
+  drainUiEvents(): string[];
   dispose(): void;
 }
 
@@ -290,6 +326,12 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   }
   let lastTickMs = 0;
   let lastRolloverDay = '';
+  // Speicherinnerer Merker des Okafor-Hint-Pools (kein Sofort-Repeat).
+  // E2-Entscheidung (Persistenz): bewusst SESSION-scope und NICHT im Save —
+  // der Hinweis-Rhythmus ist Gui-Gedaechtnis der laufenden Sitzung, keiner
+  // der spielrelevanten v4-Felder (Schema-Addon bleibt auf die in der Spec
+  // gelisteten Felder beschraenkt). // @req REQ-GJ-71
+  let lastForgeHintIndex = -1; // @req REQ-GJ-71
   let disposed = false;
   let interval: ReturnType<typeof setInterval> | null = null;
   let attached:
@@ -311,6 +353,10 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   state = offline.state;
   lastTickMs = offline.nextTickMs;
   let initDirty = offline.report.partsGained > 0;
+  // Phase-3-Felder (Schmiede-Lager, Rack, Forschung, Zaehler, Paid-Flags,
+  // Banner-Keys) laden STRUKTURELL NORMALISIERT aus ventureSave (Defaults
+  // fuer Alt-v4-Staende) — hier ist keine Nachbefuellung mehr noetig.
+  // // @req REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77
   const initRoll = rolloverRoutines(state, todayIso(initNow));
   state = initRoll.state;
   if (initRoll.changed) initDirty = true;
@@ -349,10 +395,33 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     for (const fn of listeners) fn();
   };
 
-  /** JEDE echte Mutation: neuer State + dirty + Autosave + Notify. */
+  // Ui-Event-Queue (W7 Engine-Seite): JEDE Mutation laesst transitionEvent-
+  // Keys extrahieren (Rang-Aufstieg, Kapitelabschluss); dedupliziert gegen
+  // bannerDismissedKeys (in der reinen Extraktion) UND gegen bereits in
+  // dieser Session emittierte Keys. Die UI entnimmt sequenziell.
+  // // @req REQ-GJ-77
+  const pendingUiEvents: string[] = []; // @req REQ-GJ-77
+  const emittedThisSession = new Set<string>(); // @req REQ-GJ-77
+
+  /** JEDE echte Mutation: neuer State + lazy Kapitel-Gates + dirty + Auto-
+   * save + Ui-Events + Notify. Die Gates evaluieren LAZY an der Aktions-
+   * grenze (W6): jede Mutation durchlaeuft evaluateChapters — idempotent,
+   * Paid-Flags schuetzen vor Doppelzahlungen; die Event-Extraction vergleicht
+   * den VORHER-Stand mit dem FINALEN Stand (Kette in EINEM Event-Raster).
+   * // @req REQ-GJ-76, REQ-GJ-77
+   */
   const commit = (next: VentureState): void => {
     if (next === state || disposed) return;
-    state = next;
+    const prev = state; // @req REQ-GJ-77
+    let final = next; // @req REQ-GJ-76
+    const evaluated = evaluateChapters(final, now()); // @req REQ-GJ-76
+    if (evaluated !== final) final = evaluated; // @req REQ-GJ-76
+    state = final;
+    for (const key of transitionEventKeys(prev, final)) { // @req REQ-GJ-77
+      if (emittedThisSession.has(key)) continue; // @req REQ-GJ-77
+      emittedThisSession.add(key); // @req REQ-GJ-77
+      pendingUiEvents.push(key); // @req REQ-GJ-77
+    }
     save.markDirty();
     notify();
   };
@@ -431,6 +500,36 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       commit(result.state);
       return result;
     },
+    // Schmiede (Phase 3): Fehlversuche kosten exakt 0; der Hinweis-Pool
+    // rotiert ohne Sofort-Repeat (letzter Index bleibt speicherintern).
+    // // @req REQ-GJ-71
+    craftModule: (matA, matB) => {
+      const result = craftModuleInState(state, matA, matB, lastForgeHintIndex); // @req REQ-GJ-71
+      lastForgeHintIndex = result.reason === 'ok' ? -1 : result.hintIndex; // @req REQ-GJ-71
+      commit(result.state); // @req REQ-GJ-71
+      return result; // @req REQ-GJ-71
+    },
+    // Ausruesten/Tausch (Phase 3): atomare Domain-Aktion, Ablehnung ohne Diff.
+    // // @req REQ-GJ-72
+    equipModule: (slotIdx, moduleId) => {
+      const result = equipModuleInState(state, slotIdx, moduleId); // @req REQ-GJ-72
+      commit(result.state); // @req REQ-GJ-72
+      return result; // @req REQ-GJ-72
+    },
+    // Zuruecklegen (Phase 3): leerer Slot bleibt wirkungslos (No-Op).
+    // // @req REQ-GJ-72
+    unequipModule: (slotIdx) => {
+      const result = unequipModuleInState(state, slotIdx); // @req REQ-GJ-72
+      commit(result.state); // @req REQ-GJ-72
+      return result; // @req REQ-GJ-72
+    },
+    // Forschung (Phase 3, W4): atomarer Abschluss; Ablehnungen kosten 0.
+    // // @req REQ-GJ-74
+    buyResearch: (nodeId) => {
+      const result = purchaseResearchInState(state, nodeId); // @req REQ-GJ-74
+      commit(result.state); // @req REQ-GJ-74
+      return result; // @req REQ-GJ-74
+    },
     // DEV-TEST-HAKEN (?signalForceDue=1): sofort faelliges Signal — nur fuer
     // Playwright-Abnahmen, kein Produktions-Pfad. // @req REQ-GJ-67 testhook
     devForceSignalDue: () => commit(forceSignalDue(state, now())), // @req REQ-GJ-67 testhook
@@ -449,6 +548,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     handlePageHide: () => save.flush(),
     flushSave: () => save.flush(),
     writeCount: () => save.writeCount(),
+    drainUiEvents: () => pendingUiEvents.splice(0, pendingUiEvents.length), // @req REQ-GJ-77
     dispose: () => {
       disposed = true;
       save.dispose();

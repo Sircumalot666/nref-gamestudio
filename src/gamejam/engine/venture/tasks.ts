@@ -2,11 +2,15 @@
 // ueber den Zustand; jede Rueckgabe ist ein neuer State (NREF: keine
 // Strafe, kein Streak, kein Verfall). Ein un-finish existiert bewusst
 // NICHT (keine Rueckabnahme bereits gebuchter Ertraege). Erledgt-Log
-// chronologisch, neueste zuerst. // @req REQ-GJ-61, REQ-GJ-62
+// chronologisch, neueste zuerst. Phase 3 (W4, additiv): completeTask
+// pflegt den persistenten Aufgaben-Zykluszahler und zahlt an jedem
+// modulo-teilbaren Abschluss eine Bonus-Energiezelle — das bestaende
+// Buchungsverhalten bleibt unangetastet. // @req REQ-GJ-61, REQ-GJ-62, REQ-GJ-74
 
 import {
   checklistYield,
   rank as rankParams,
+  research as researchParams,
   taskWeights,
   xpForNextRank,
 } from '../../config/jamParameters.ts';
@@ -48,6 +52,16 @@ export interface TaskBooking {
   cells: number;
   xp: number;
   rankedUp: boolean;
+  /**
+   * Bonus-Energiezelle des Aufgaben-Zyklus (W4): 1 an jedem mit
+   * research.taskCellEvery teilbaren ECHTEN Abschluss, sonst 0. Bewusst
+   * GETRENNT von `cells` — die Vorschau-Paritaet (Buchung liest ihre
+   * Kernwerte aus previewWeightRewards) bleibt unangetastet; die Zelle
+   * ist ein zusaetzlicher, eigener Posten. Unterpunkt-Haken zaehlen NICHT
+   * als Abschluss und verschieben den Zyklus daher nie.
+   * // @req REQ-GJ-74
+   */
+  cycleBonusCell: number;
 }
 
 let idSeq = 0;
@@ -60,8 +74,11 @@ function findTask(state: VentureState, taskId: string): TaskItem | null {
   return state.tasks.find((t) => t.id === taskId) ?? null;
 }
 
-/** Rang-Fortschritt mit Uebertrag (keine XP-Vernichtung); Maximum Rang 20. // @req REQ-GJ-62 */
-function applyXpProgress(state: VentureState, xpGain: number): { rank: number; xp: number } {
+/** Rang-Fortschritt mit Uebertrag (keine XP-Vernichtung); Maximum Rang 20.
+ * EXPORT ab Phase 3: die Schmiede bucht Craft-XP mit DEMSELBEN Uebertrag-
+ * Vertrag (Identitaet der Buchungssemantik, keine Doppelimplementierung).
+ * // @req REQ-GJ-62, REQ-GJ-71 */
+export function applyXpProgress(state: VentureState, xpGain: number): { rank: number; xp: number } {
   let rank = state.rank;
   let xp = state.xp + xpGain;
   while (rank < rankParams.max && xp >= xpForNextRank(rank)) {
@@ -219,17 +236,32 @@ export function completeTask(state: VentureState, taskId: string, nowMs: number)
   const idx = state.tasks.findIndex((t) => t.id === taskId);
   const task = idx >= 0 ? state.tasks[idx] : null;
   if (task === null || task.status === 'done') {
-    return { state, parts: 0, cells: 0, xp: 0, rankedUp: false };
+    return { state, parts: 0, cells: 0, xp: 0, rankedUp: false, cycleBonusCell: 0 }; // @req REQ-GJ-62
   }
   const preview = previewWeightRewards(state, task.weight);
   const done: TaskItem = { ...task, status: 'done', doneAtMs: nowMs };
   const booked = bookResources(state, { parts: preview.parts, cells: preview.cells, xp: preview.xp });
+  // W4-Sondermechanik (additiv, bestehendes Verhalten unangetastet): der
+  // persistente, monotone Aufgaben-Zaehler wächst bei JEDEM echten
+  // Abschluss; an jedem durch research.taskCellEvery teilbaren Stand zahlt
+  // der Abschluss zusaetzlich research.taskCellBonus Bonus-Energiezellen.
+  // Kein Pfad setzt den Zaehler jemals zurueck (Reload-fest, modulo-Rhyth-
+  // mus). // @req REQ-GJ-74
+  const taskCellCycleCount = state.taskCellCycleCount + 1; // @req REQ-GJ-74
+  const cycleBonusCell =
+    taskCellCycleCount % researchParams.taskCellEvery === 0 ? researchParams.taskCellBonus : 0; // @req REQ-GJ-74
+  const cycled: VentureState = {
+    ...booked,
+    taskCellCycleCount, // @req REQ-GJ-74
+    resources: { ...booked.resources, cells: booked.resources.cells + cycleBonusCell }, // @req REQ-GJ-74
+  };
   return {
-    state: { ...booked, tasks: [done, ...state.tasks.filter((t) => t.id !== taskId)] },
+    state: { ...cycled, tasks: [done, ...state.tasks.filter((t) => t.id !== taskId)] },
     parts: preview.parts,
     cells: preview.cells,
     xp: preview.xp,
     rankedUp: booked.rank > state.rank,
+    cycleBonusCell, // @req REQ-GJ-74
   };
 }
 
@@ -246,11 +278,11 @@ export function checkSubItem(
 ): TaskBooking {
   const task = findTask(state, taskId);
   if (task === null || task.status === 'done') {
-    return { state, parts: 0, cells: 0, xp: 0, rankedUp: false };
+    return { state, parts: 0, cells: 0, xp: 0, rankedUp: false, cycleBonusCell: 0 }; // @req REQ-GJ-62
   }
   const itemIdx = task.checklist.findIndex((c) => c.id === itemId);
   if (itemIdx < 0 || task.checklist[itemIdx].done) {
-    return { state, parts: 0, cells: 0, xp: 0, rankedUp: false };
+    return { state, parts: 0, cells: 0, xp: 0, rankedUp: false, cycleBonusCell: 0 }; // @req REQ-GJ-62
   }
   const boni = deriveBonuses(state);
   const partsGain = Math.floor(checklistYield.parts * boni.taskPartsFactor);
@@ -267,6 +299,7 @@ export function checkSubItem(
     cells: 0,
     xp: xpGain,
     rankedUp: booked.rank > state.rank,
+    cycleBonusCell: 0, // Unterpunkt-Haken ist KEIN Aufgaben-Abschluss // @req REQ-GJ-74
   };
 }
 

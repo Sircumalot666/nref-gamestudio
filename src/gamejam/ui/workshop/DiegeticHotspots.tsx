@@ -3,15 +3,21 @@
 // TIC_HOTSPOTS) in derselben Buehnen-Geometrie wie alle Ebenen. Hover UND
 // Tastaturfokus zeigen einen warmen Lichtsaum (Bernstein, 12-18 % Deckkraft,
 // 1px Rand) plus klares Glas-Label-Chip; der Fokus-Ring bleibt sichtbar
-// (Outline #38BDF8). Klick-Routing: Werkbank/Generator -> Stationen-Drawer
-// mit Fokus-Karte (REQ-GJ-64), Okafor -> Werkstatt-Gedanke, Landeplattform ->
-// Expeditionen-Drawer (REQ-GJ-65, seit UI-B live).
+// (Outline #38BDF8). Klick-Routing: Werkbank -> SCHMIEDE-Drawer (Phase 3,
+// Bruecke via fensterweitem Event 'jam:hotspot-forge' — die Hotspot-Schicht
+// haengt tief in der Szenenkomposition, der Drawer-Zustand oben in JamRoot;
+// kein Platzhalter mehr), Generator -> Stationen-Drawer mit Fokus-Karte
+// (REQ-GJ-64), Okafor -> Werkstatt-Gedanke, Landeplattform -> Expeditionen-
+// Drawer (REQ-GJ-65).
 // // @req REQ-GJ-63
 
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import type { StationId } from '../../engine/ventureTypes.ts';
 import { DIEGETIC_HOTSPOTS } from './layoutConstants.ts';
+
+/** Fensterevent, das den echten Schmiede-Drawer anfragt (JamRoot hoert mit). */
+export const HOTSPOT_FORGE_EVENT = 'jam:hotspot-forge';
 
 type HotspotId = 'werkbank' | 'generator' | 'okafor' | 'landeplattform';
 
@@ -47,7 +53,11 @@ export function DiegeticHotspots({ gate, onOpenStations, onOkaforAsk, onLandingP
         const { id, label, rect } = hotspot;
         const onClick =
           id === 'werkbank'
-            ? () => onOpenStations('workbench')
+            ? () => {
+                if (typeof window !== 'undefined') {
+                  window.dispatchEvent(new CustomEvent(HOTSPOT_FORGE_EVENT)); // @req REQ-GJ-63
+                }
+              }
             : id === 'generator'
               ? () => onOpenStations('generator')
               : id === 'okafor'

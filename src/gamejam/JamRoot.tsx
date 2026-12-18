@@ -39,6 +39,12 @@ import { BottomDock } from './ui/shell/BottomDock.tsx';
 import { PlannerDrawer } from './ui/planner/PlannerDrawer.tsx';
 import { StationenDrawer } from './ui/stations/StationenDrawer.tsx';
 import { ExpeditionenDrawer } from './ui/expedition/ExpeditionenDrawer.tsx';
+import { SchmiedeDrawer } from './ui/forge/SchmiedeDrawer.tsx';
+import type { ForgeAttemptResult } from './engine/venture/forge.ts';
+import type { ResearchPurchaseOutcome } from './engine/venture/research.ts';
+import { ForschungDrawer } from './ui/research/ForschungDrawer.tsx';
+import { KapitelBanner } from './ui/research/KapitelBanner.tsx';
+import { HOTSPOT_FORGE_EVENT } from './ui/workshop/DiegeticHotspots.tsx';
 import { CrateCeremony } from './ui/expedition/CrateCeremony.tsx';
 import { OfflineModal } from './ui/offline/OfflineModal.tsx';
 
@@ -56,7 +62,9 @@ export interface JamRootProps {
 
 export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [drawer, setDrawer] = useState<'tasks' | 'stations' | 'expeditions' | null>(null);
+  const [drawer, setDrawer] = useState<
+    'tasks' | 'stations' | 'expeditions' | 'forge' | 'research' | null
+  >(null);
   const [stationsFocus, setStationsFocus] = useState<StationId | null>(null);
   // UI-B W3/W4: „Zur Kiste"-Puls-Sequenz + geöffnete Zeremonie (Loot ist
   // reines Transaktions-Ergebnis, nicht im Store). // @req REQ-GJ-65, REQ-GJ-66
@@ -142,6 +150,47 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const closeDrawer = useCallback(() => {
     setDrawer(null);
   }, []);
+  const openForge = useCallback(() => {
+    setDrawer('forge');
+  }, []);
+  const openResearch = useCallback(() => {
+    setDrawer('research');
+  }, []);
+
+  // Forschungs-Momente (Phase 3, W4): warmer Zweiklang beim Abschluss plus
+  // vivid-Glutimpuls Richtung Szene; blockierte Versuche bleiben tonal sanft
+  // (kein Alarm, null Strafe). // @req REQ-GJ-74
+  const celebrateResearchSuccess = useCallback(
+    (_outcome: ResearchPurchaseOutcome): void => {
+      audio.cue('research.glimmer');
+      if (effectiveSense === 'vivid') {
+        window.dispatchEvent(new CustomEvent('workshop:sparkburst', { detail: { hx: 'forschung' } }));
+      }
+    },
+    [audio, effectiveSense],
+  );
+  const celebrateResearchRejected = useCallback((): void => {
+    audio.cue('tap.thud');
+  }, [audio]);
+
+  // Schmiede-Momente (Phase 3): warmer Dreiklang beim Gelingen plus vivid-
+  // Funkenpuls an der Werkbank; Fehlrezept bleibt tonal sanft (kein Alarm);
+  // Ausruesten bestaetigt weich. // @req REQ-GJ-71, REQ-GJ-72
+  const celebrateForgeSuccess = useCallback(
+    (_outcome: ForgeAttemptResult): void => {
+      audio.cue('forge.triad');
+      if (effectiveSense === 'vivid') {
+        window.dispatchEvent(new CustomEvent('workshop:sparkburst', { detail: { hx: 'werkbank' } }));
+      }
+    },
+    [audio, effectiveSense],
+  );
+  const celebrateForgeRejected = useCallback((): void => {
+    audio.cue('tap.thud');
+  }, [audio]);
+  const celebrateEquip = useCallback((): void => {
+    audio.cue('werk.collect');
+  }, [audio]);
 
   // REP-1 AUTO-CLOSE (Nutzerbug „Kiste liess sich nicht oeffnen“): Steigt
   // crateReady auf false->true WAEHREND der Expeditionen-Drawer offen ist,
@@ -206,6 +255,15 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
       window.dispatchEvent(new CustomEvent('workshop:sparkburst', { detail: { hx: 'generator' } }));
     }
   }, [audio, effectiveSense]);
+
+  // Werkbank-Hotspot-Bridge (Phase 3): die tiefsitzende Hotspot-Schicht
+  // fragt den Schmiede-Drawer fensterweit an — JamRoot hoert zu und oeffnet
+  // den echten Drawer (kein Platzhalter mehr). // @req REQ-GJ-63
+  useEffect(() => {
+    const onRequestForge = (): void => openForge();
+    window.addEventListener(HOTSPOT_FORGE_EVENT, onRequestForge);
+    return () => window.removeEventListener(HOTSPOT_FORGE_EVENT, onRequestForge);
+  }, [openForge]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -279,6 +337,10 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         onOpenStations={() => openStations(null)}
         expeditionsActive={drawer === 'expeditions'}
         onOpenExpeditions={openExpeditions}
+        forgeActive={drawer === 'forge'}
+        onOpenForge={openForge}
+        researchActive={drawer === 'research'}
+        onOpenResearch={openResearch}
         crateReady={state.expedition.status === 'crateReady'}
         gate={gate}
       />
@@ -302,9 +364,27 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         onGoToCrate={goToCrate}
         onLaunch={celebrateExpeditionLaunch}
       />
+      <SchmiedeDrawer
+        open={drawer === 'forge'}
+        onClose={closeDrawer}
+        gate={gate}
+        onForgeSuccess={celebrateForgeSuccess}
+        onForgeRejected={celebrateForgeRejected}
+        onEquipApplied={celebrateEquip}
+      />
+      <ForschungDrawer
+        open={drawer === 'research'}
+        onClose={closeDrawer}
+        gate={gate}
+        onResearchSuccess={celebrateResearchSuccess}
+        onResearchRejected={celebrateResearchRejected}
+      />
       {/* Offline-Modal (REQ-GJ-68): nur bei echtem Ertrag — blockiert
           bewusst bis zur Abholung (Esc/Backdrop loesen nicht). */}
       <OfflineModal gate={gate} onCollected={celebrateOffline} />
+      {/* Rang-/Kapitel-Banner (REQ-GJ-77): dezentes Overlay ueber der Buehne,
+          ESC-schliessbar, dismissed Keys poppen nie erneut. */}
+      <KapitelBanner gate={gate} />
     </div>
   );
 }

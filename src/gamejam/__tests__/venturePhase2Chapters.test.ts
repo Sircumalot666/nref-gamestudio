@@ -9,6 +9,7 @@
 // // @req REQ-GJ-69
 
 import { describe, expect, it } from 'vitest';
+import { deriveBonuses } from '../engine/venture/derived.ts';
 import {
   chapterConditionMet,
   chapterProgress,
@@ -92,30 +93,40 @@ describe('evaluateChapters: Phase-2-Gate ch1/ch2 (REQ-GJ-69)', () => {
   });
 });
 
-describe('evaluateChapters: Phase-3-RESERVAT ch3-5 (REQ-GJ-69)', () => {
-  it('RESERVAT: ch3 loest NICHT aus, obwohl ALLE Bedingungen erfuellt sind', () => {
-    // Module geschmiedet UND ausgeruestet, Stationen auf 3: Fuer das reine
-    // Datenmodell (chapterConditionMet) ist ch3 "erfuellt" — doch das
-    // Phase-2-Laufzeit-Gate evaluateChapters haelt das Reservat: Schmiede-
-    // und Ausrueste-Fluesse existieren erst in Phase 3.
+describe('evaluateChapters: Phase-3-Aktivierung ch3-5 (REQ-GJ-76)', () => {
+  it('AKTIVIERUNG: ch3 loest aus (Modul geschmiedet UND ausgeruestet) und zahlt 1:1 aus', () => {
+    // Phase 3 hat die Reservierung abgeloetzt: Schmiede- und Ausrueste-
+    // Fluesse existieren, das Laufzeit-Gate feuert und zahlt atomar.
     const state = withModules(allStationsLevel(freshState(T_TODAY), 3), 'kupferRegler');
     state.chapterEvidence.modulesForged = 1;
-    expect(chapterConditionMet(state, 3)).toBe(true); // Datenmodell: erfuellt
+    expect(chapterConditionMet(state, 3)).toBe(true);
     const after = evaluateChapters(state, T_TODAY);
-    expect(after.chapters[2].achieved).toBe(false); // Gate: NICHT ausgeloest
-    expect(after.chapterGrants.find((g) => g.chapter === 3)).toBeUndefined();
+    expect(after.chapters[2].achieved).toBe(true); // Gate: ausgeloest
+    expect(after.chapterBonusPaid).toContain(3); // Paid-Flag im selben Schritt
+    const grant = after.chapterGrants.find((g) => g.chapter === 3);
+    expect(grant?.parts).toBe(100);
+    expect(grant?.stardust).toBe(5);
+    expect(grant?.materialized).toBe(true); // Laufzeit zahlt sofort
+    expect(after.resources.parts).toBe(150); // ch1 (+50) feuert mit, ch3 (+100)
+    expect(after.resources.stardust).toBe(5);
   });
 
-  it('RESERVAT: ch4 loest NICHT aus, obwohl Forschung + Sektoren-2-Flug vorliegen', () => {
+  it('AKTIVIERUNG: ch4 loest aus (Forschung + Sektor-2-Flug) — Slot-Bonus + 15 Staub', () => {
     const state = freshState(T_TODAY);
     state.research[1].unlocked = true;
     state.chapterEvidence.sectorsFlown.push('s2');
     expect(chapterConditionMet(state, 4)).toBe(true);
     const after = evaluateChapters({ ...state }, T_TODAY);
-    expect(after.chapters[3].achieved).toBe(false);
+    expect(after.chapters[3].achieved).toBe(true);
+    expect(after.chapterBonusPaid).toContain(4);
+    const grant = after.chapterGrants.find((g) => g.chapter === 4);
+    expect(grant?.moduleSlots).toBe(1);
+    expect(grant?.stardust).toBe(15);
+    expect(grant?.materialized).toBe(true);
+    expect(after.resources.stardust).toBe(15);
   });
 
-  it('RESERVAT: ch5 loest NICHT aus, obwohl 3 Module + alle Stationen >= 3', () => {
+  it('AKTIVIERUNG: ch5 loest aus (3 Module + alle Stationen >= 3) — Sektor 4 + Ehren-Relikt', () => {
     const state = withModules(
       allStationsLevel(freshState(T_TODAY), 3),
       'kupferRegler',
@@ -125,19 +136,26 @@ describe('evaluateChapters: Phase-3-RESERVAT ch3-5 (REQ-GJ-69)', () => {
     state.chapterEvidence.modulesForged = 3;
     expect(chapterConditionMet(state, 5)).toBe(true);
     const after = evaluateChapters({ ...state }, T_TODAY);
-    expect(after.chapters[4].achieved).toBe(false);
-    expect(after.chapterGrants.find((g) => g.chapter === 5)).toBeUndefined();
+    expect(after.chapters[4].achieved).toBe(true);
+    expect(after.chapterBonusPaid).toContain(5);
+    const grant = after.chapterGrants.find((g) => g.chapter === 5);
+    expect(grant?.unlockSector).toBe('s4');
+    expect(grant?.relic).toBe('ehrenRelikt');
+    expect(grant?.materialized).toBe(true);
+    expect(after.relics).toContain('ehrenRelikt'); // dauerhaft im Regal
+    expect(deriveBonuses(after).sectorUnlocks.s4).toBe(true); // Freigabe wirkt
   });
 
-  it('stationUpgrade laeuft durch dasselbe Gate: ch3 bleibt aus, ch1 feuert', () => {
-    // Beweis ueber den RUNTIME-Pfad: ein Ausbau bewertet die Kapitel nur
-    // durch evaluateChapters — das Reservat haelt auch hier.
+  it('stationUpgrade laeuft durch dasselbe Gate: ch3 feuert jetzt mit (Runtime-Pfad)', () => {
     const state = withModules(allStationsLevel(withParts(freshState(T_TODAY), 500), 3), 'kupferRegler');
     state.chapterEvidence.modulesForged = 1;
     const out = stationUpgrade(state, 'starProjector', T_TODAY);
     expect(out.upgraded).toBe(true);
     expect(out.state.chapters[0].achieved).toBe(true); // ch1 feuert
-    expect(out.state.chapters[2].achieved).toBe(false); // ch3: Reservat
+    expect(out.state.chapters[2].achieved).toBe(true); // ch3: aktiviert
+    expect(out.state.chapterBonusPaid).toEqual(expect.arrayContaining([1, 3]));
+    // Projektor 3->4 kostet floor(60 · 1,55^3) = 223; ch1 (+50) und ch3 (+100) feuern mit.
+    expect(out.state.resources.parts).toBe(500 - 223 + 50 + 100);
   });
 });
 

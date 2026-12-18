@@ -263,6 +263,60 @@ export const modules: Record<ModuleId, ModuleConfig> = {
   chronoKern: { name: 'Chrono-Kern', recipe: ['aetherLinse', 'messingRitzel'], effect: '-25 % Flugzeit, +25 % Aufgaben-Bauteile', flightTimePct: 25, taskPartsPct: 25 }, // @req REQ-GJ-55
 } as const;
 
+// --- Schmiede (Phase 3, W1): Rezept-Tiers, Bauteilkosten, Craft-XP -------------
+// Tier-Schluessel sind die Werkbank-Freigabe-Stufen (1/3/5) aus
+// stations.workbench.recipeTierLevels — dieselbe Skala, keine zweite
+// Nummerierung. Bauteilkosten fallen unter den Leichten-Tag-Faktor
+// (lighterDay.costFactor, floor, Minimum 1); Material- und XP-Ertraege
+// bleiben ungeschmaeht. // @req REQ-GJ-71
+
+/** Rezept-Tier = Werkbank-Stufe, ab der das Rezept freigeschaltet ist. // @req REQ-GJ-71 */
+export type ForgeTier = (typeof stations)['workbench']['recipeTierLevels'][number]; // @req REQ-GJ-71
+
+/**
+ * Tier-Zuordnung je Modul (Soll-Wert, W1): Basis = Kupfer-Regler,
+ * Messing-Getriebe, Resonanz-Spule · Fein = Quarz-Speicher, Magnet-Greifer,
+ * Sternen-Prisma · Meister = Aether-Fokus, Chrono-Kern. // @req REQ-GJ-71
+ */
+export const forge = {
+  tierByModule: {
+    kupferRegler: 1,
+    messingGetriebe: 1,
+    resonanzSpule: 1,
+    quarzSpeicher: 3,
+    magnetGreifer: 3,
+    sternenPrisma: 3,
+    aetherFokus: 5,
+    chronoKern: 5,
+  } as const satisfies Record<ModuleId, ForgeTier>, // @req REQ-GJ-71
+  /** Bauteilkosten je Rezept-Tier (vor Leichtem Tag). // @req REQ-GJ-71 */
+  tierPartsCost: { 1: 60, 3: 140, 5: 320 } as const satisfies Record<ForgeTier, number>, // @req REQ-GJ-71
+  /** Craft-XP je Rezept-Tier (Basis vor xpPct-Faktor, floor an der Buchung). // @req REQ-GJ-71 */
+  craftXp: { 1: 20, 3: 50, 5: 120 } as const satisfies Record<ForgeTier, number>, // @req REQ-GJ-71
+  /** Mindestanzahl Okafor-Hinweis-Varianten (kein Sofort-Repeat). // @req REQ-GJ-71 */
+  okaforHintVariantMin: 4, // @req REQ-GJ-71
+} as const; // @req REQ-GJ-71
+
+/**
+ * Kanonische Werkbank-Slot-Schiene (EINE Wahrheit, W2): Basisslots
+ * ausschliesslich nach Werkbank-Stufe ueber moduleSlotsByLevel.
+ * // @req REQ-GJ-72
+ */
+export function moduleSlotsForWorkbenchLevel(level: number): number {
+  const slotsByLevel = stations.workbench.moduleSlotsByLevel; // @req REQ-GJ-72
+  if (level >= 6) return slotsByLevel[6]; // @req REQ-GJ-72
+  if (level >= 4) return slotsByLevel[4]; // @req REQ-GJ-72
+  if (level >= 2) return slotsByLevel[2]; // @req REQ-GJ-72
+  return slotsByLevel[1]; // @req REQ-GJ-72
+}
+
+/**
+ * Hartes Cap des EINEN Slot-Kontos: additive Beschleuniger (Forschung n5,
+ * Kapitel-4-Bonus) heben frueher, aber niemals ueber 4 Basisslots hinaus.
+ * // @req REQ-GJ-72
+ */
+export const moduleSlotsHardCap = 4; // @req REQ-GJ-72
+
 // --- Relikte (6 Regal-Relikte + Kapitel-5-Ehren-Relikt) ---------------------------
 
 export interface RelicConfig {
@@ -288,10 +342,28 @@ export const relics: Record<RelicId, RelicConfig> = {
   ehrenRelikt: { name: 'Kapitel-5-Ehren-Relikt', effect: '+10 % Gesamt-Ertrag', totalYieldPct: 10, honorary: true }, // @req REQ-GJ-55
 } as const;
 
+/**
+ * Relikt-Heimat-Sektoren (W5, Soll-Zuordnung der Fundquellen): S3 Relais-
+ * Turm (Relikt-Chance 10 %) birgt Kupfer-Kompass, Bernstein-Prismenglas
+ * und Kleines Pflanzenterrarium; S4 Tiefraum-Observatorium (25 %) birgt
+ * Alte Sternenkarte, Messing-Uhrwerk und Wollplaid. Das Ehren-Relikt ist
+ * bewusst ABWESEND — es ist kein Beuteweg und erscheint nie in einem Pool.
+ * // @req REQ-GJ-75
+ */
+export const relicHomeSector: Readonly<Record<Exclude<RelicId, 'ehrenRelikt'>, SectorId>> = {
+  kupferKompass: 's3',
+  bernsteinPrisma: 's3',
+  pflanzenterrarium: 's3',
+  sternenkarte: 's4',
+  uhrwerk: 's4',
+  plaid: 's4',
+} as const; // @req REQ-GJ-75
+
 // --- Forschung (6 Knoten: Sternenstaub + Bauteile) ---------------------------------
 
 export interface ResearchNodeConfig {
   id: number; // 1..6 // @req REQ-GJ-55
+  name: string; // vorgegebener Knoten-Name (W4-Zuordnung) // @req REQ-GJ-74
   stardust: number; // Kosten Sternenstaub // @req REQ-GJ-55
   parts: number; // Kosten Bauteile // @req REQ-GJ-55
   effect: string; // Klartext-Effekt // @req REQ-GJ-55
@@ -303,14 +375,46 @@ export interface ResearchNodeConfig {
   stardustPct?: number; // +X % Sternenstaub // @req REQ-GJ-55
 }
 
+/**
+ * Namens-Zuordnung der sechs reservierten Knoten (W4): 1 Basis-Kalibrierung,
+ * 2 Schnellstart-Rampe, 3 Aufgaben-Synergie, 4 Zweiter Laderaum, 5 Meister-
+ * Schmiede, 6 Tiefraum-Antenne. Kosten und Effekte bleiben UNVERÄNDERT.
+ * // @req REQ-GJ-74
+ */
 export const researchNodes: readonly ResearchNodeConfig[] = [
-  { id: 1, stardust: 15, parts: 100, effect: '+10 % Generator', generatorPct: 10 }, // @req REQ-GJ-55
-  { id: 2, stardust: 30, parts: 250, effect: '-10 % Flugzeit', flightTimePct: 10 }, // @req REQ-GJ-55
-  { id: 3, stardust: 60, parts: 600, effect: '+5 % Aufgaben-Bauteile', taskPartsPct: 5 }, // @req REQ-GJ-55
-  { id: 4, stardust: 120, parts: 1500, effect: '+2 h Offline-Cap', offlineCapHours: 2 }, // @req REQ-GJ-55
-  { id: 5, stardust: 240, parts: 4000, effect: '+1 Modul-Slot', moduleSlots: 1 }, // @req REQ-GJ-55
-  { id: 6, stardust: 480, parts: 10000, effect: '+10 % Sternenstaub', stardustPct: 10 }, // @req REQ-GJ-55
+  { id: 1, name: 'Basis-Kalibrierung', stardust: 15, parts: 100, effect: '+10 % Generator', generatorPct: 10 }, // @req REQ-GJ-55, REQ-GJ-74
+  { id: 2, name: 'Schnellstart-Rampe', stardust: 30, parts: 250, effect: '-10 % Flugzeit', flightTimePct: 10 }, // @req REQ-GJ-55, REQ-GJ-74
+  { id: 3, name: 'Aufgaben-Synergie', stardust: 60, parts: 600, effect: '+5 % Aufgaben-Bauteile', taskPartsPct: 5 }, // @req REQ-GJ-55, REQ-GJ-74
+  { id: 4, name: 'Zweiter Laderaum', stardust: 120, parts: 1500, effect: '+2 h Offline-Cap', offlineCapHours: 2 }, // @req REQ-GJ-55, REQ-GJ-74
+  { id: 5, name: 'Meister-Schmiede', stardust: 240, parts: 4000, effect: '+1 Modul-Slot', moduleSlots: 1 }, // @req REQ-GJ-55, REQ-GJ-74
+  { id: 6, name: 'Tiefraum-Antenne', stardust: 480, parts: 10000, effect: '+10 % Sternenstaub', stardustPct: 10 }, // @req REQ-GJ-55, REQ-GJ-74
 ] as const;
+
+/**
+ * Forschungs-Graph (W4): 1 wurzelt frei; 2 <- 1; 3 <- 1; 4 <- 2 UND 3;
+ * 5 <- 4; 6 <- 5. Ein Knoten ist kaufbar erst, wenn ALLE Vorgaenger
+ * abgeschlossen sind. // @req REQ-GJ-74
+ */
+export const researchDependencies: Readonly<Record<number, readonly number[]>> = {
+  1: [],
+  2: [1],
+  3: [1],
+  4: [2, 3],
+  5: [4],
+  6: [5],
+} as const; // @req REQ-GJ-74
+
+/**
+ * Bonus-Energiezellen-Zyklus (W4, Sondermechanik an Knoten 3): der persis-
+ * tente Aufgaben-Zaehler zahlt an JEDEM durch taskCellEvery teilbaren
+ * Abschluss zusatzlich taskCellBonus Energiezellen (modulo-3-Rhythmus,
+ * Reload-fest, monotone Zaehlung JEDES echten Aufgaben-Abschlusses).
+ * // @req REQ-GJ-74
+ */
+export const research = {
+  taskCellEvery: 3, // jede 3. abgeschlossene Aufgabe // @req REQ-GJ-74
+  taskCellBonus: 1, // zahlt +1 Bonus-Energiezelle // @req REQ-GJ-74
+} as const; // @req REQ-GJ-74
 
 // --- Kapitel (5 Stationen des roten Fadens) -------------------------------------------
 
@@ -365,6 +469,18 @@ export const chapters: readonly ChapterConfig[] = [
     unlockSector: 's4', bonusRelic: 'ehrenRelikt', // @req REQ-GJ-55
   },
 ] as const;
+
+// --- Rang-/Kapitel-Banner (W7) -------------------------------------------------------
+
+/**
+ * Fade-Dauer des Banner-Overlays im balanced-Modus in Millisekunden
+ * (calm: 0 Bewegung, statische Karte; vivid: dezenter Glanzsaum, kein
+ * Burst — das Banner ist Information, kein Feuerwerk).
+ * // @req REQ-GJ-77
+ */
+export const banner = {
+  fadeMsBalanced: 250, // @req REQ-GJ-77
+} as const; // @req REQ-GJ-77
 
 // --- Save-Format ------------------------------------------------------------------------
 

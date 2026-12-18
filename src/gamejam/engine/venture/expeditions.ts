@@ -14,7 +14,11 @@
 // KEIN Vorab-Spoiler: Flug- und Kisten-Zustand tragen KEINE Belohnungs-
 // daten nach aussen — die Beute entsteht ERST hier. // @req REQ-GJ-65
 
-import { relics as relicConfigs, sectors as sectorConfigs } from '../../config/jamParameters.ts';
+import {
+  relicHomeSector,
+  relics as relicConfigs,
+  sectors as sectorConfigs,
+} from '../../config/jamParameters.ts';
 import type {
   MaterialId,
   RelicId,
@@ -31,6 +35,8 @@ const MS_PER_SECOND = 1000;
 const CHANCE_UNITS = 10_000;
 /** Prozent je Ganzzahl-Einheit (100 % = 10 000 Einheiten von 10 000). */
 const PERCENT_UNITS = 100;
+/** Voller Prozensatz (obere Chance-Grenze, Cap des Kompass-Zuschlags). */
+const PERCENT_FULL = 100;
 
 /** Typisierter, freundlicher Ablehnungsgrund — Klartext als Daten. // @req REQ-GJ-65 */
 export type ExpeditionDenial =
@@ -262,10 +268,13 @@ export function openCrate(state: VentureState, nowMs: number): OpenCrateOutcome 
   const baseParts = spanDraw(journal, sector.parts);
   let parts = Math.floor(baseParts * boni.expeditionLootFactor * boni.totalYieldFactor);
 
-  // Materialien: je Tabellen-Eintrag eine unabhaengige Chance (Menge 1).
+  // Materialien: je Tabellen-Eintrag eine unabhaengige Chance (Menge 1);
+  // der Kupfer-Kompass erhoeht die Chancen additiv um Prozentpunkte
+  // (derived-Kanal materialChanceBonusPct, Cap 100 % — W3/W5).
   const materials: Partial<Record<MaterialId, number>> = {};
   for (const drop of sector.materials) {
-    if (percentHit(journal, drop.chancePct)) {
+    const chancePct = Math.min(PERCENT_FULL, drop.chancePct + boni.materialChanceBonusPct); // @req REQ-GJ-75
+    if (percentHit(journal, chancePct)) {
       materials[drop.material] = 1;
     }
   }
@@ -277,16 +286,27 @@ export function openCrate(state: VentureState, nowMs: number): OpenCrateOutcome 
       ? 0
       : Math.floor(spanDraw(journal, sector.stardust) * boni.stardustFactor * boni.totalYieldFactor);
 
-  // Relikt: Chance aus der Tabelle plus rareChanceBonus; Restpool ohne
-  // Duplikat; leerer Pool => Bauteile-Fallback aus der Sektorspanne.
+  // Relikt: Chance aus der Tabelle plus rareChanceBonus; AFFINITAETS-DRAW
+  // (W5, additive Verfeinerung der Phase-2-Mathe): bei einem Treffen wird
+  // bevorzugt uniform aus den unerworbenen Relikten des HERKUNFTS-Sektors
+  // der Kiste gezogen (relicHomeSector); ist dieser Teilpool leer, aus dem
+  // RESTPOOL (alle unerworbenen, nichthonorarischen Relikte); ist der
+  // gesamte Pool leer => Bauteile-Fallback (Konvention unveraendert, Mi-
+  // nimum der Spannen bleibt). Das Ehren-Relikt taucht in KEINEM Pool auf
+  // (honorary). Determinismus bleibt beim Seq-Journal — die Ziehungs-
+  // Positionen und ihre Reihenfolge sind unveraendert.
+  // // @req REQ-GJ-75
   let relic: RelicId | null = null;
   let fallbackParts = 0;
   const relicChancePct = sector.relicChancePct + boni.rareChanceBonus * PERCENT_UNITS;
   if (percentHit(journal, relicChancePct)) {
     const owned = new Set(state.relics);
-    const pool = (Object.keys(relicConfigs) as RelicId[]).filter(
-      (id) => !relicConfigs[id].honorary && !owned.has(id),
+    const restPool = (Object.keys(relicConfigs) as RelicId[]).filter(
+      (id): id is Exclude<RelicId, 'ehrenRelikt'> =>
+        !relicConfigs[id].honorary && !owned.has(id), // @req REQ-GJ-75
     );
+    const homePool = restPool.filter((id) => relicHomeSector[id] === sector.id); // @req REQ-GJ-75
+    const pool = homePool.length > 0 ? homePool : restPool; // @req REQ-GJ-75
     if (pool.length > 0) {
       relic = pool[journal() % pool.length];
     } else {

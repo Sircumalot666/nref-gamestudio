@@ -19,9 +19,9 @@ import {
   signalBasePartsMin,
   signalIntervalBaseMin,
   signalStardustPerProjectorLevel,
-  stations,
 } from '../../config/jamParameters.ts';
 import { ACTIVE_SIGNAL_WINDOW_MS, type VentureState } from '../ventureTypes.ts';
+import { deriveBonuses } from './derived.ts';
 import { hashInt } from './hash.ts';
 
 /** Millisekunden je Minute — mathematische Einheit, kein Schwellenwert. */
@@ -30,20 +30,17 @@ const MS_PER_MINUTE = 60_000;
 const FULL_PERCENT = 100;
 
 /**
- * Effektives Signal-Intervall in Millisekunden: Basis · max(minSignalFactor,
- * 1 − Verkuerzung · Stufe), in Ganzzahl-Prozent-Einheiten gerechnet — die
- * EINE Rundungsstelle sitzt an der Intervallgrenze (floor). Beispiel
- * Sternenprojektor-Stufe 3: 6 min · max(0,4; 1 − 0,08 · 3) = 6 · 0,76 =
- * 4,56 min = 273 600 ms exakt. Projektoren-Stufen kuerzen bis zum Minimum,
- * nie darunter. // @req REQ-GJ-67
+ * Effektives Signal-Intervall in Millisekunden: Basis · skylightInter-
+ * valPercent/100 aus DERIVED (Einzige Bonusfunktion): Projektor-Verkuerzung
+ * und Sternkarten-Verkuerzung wirken dort GEMEINSAM unter dem minSignal-
+ * Factor-Boden 0,4 — die EINE Rundungsstelle sitzt an der Intervallgrenze
+ * (floor). Beispiel Sternenprojektor-Stufe 3 ohne Sternenkarte: 6 min ·
+ * 76 % = 4,56 min = 273 600 ms exakt. Nie unter 40 % der Basis.
+ * // @req REQ-GJ-67, REQ-GJ-75
  */
 export function signalIntervalMs(state: VentureState): number {
   const baseMs = signalIntervalBaseMin * MS_PER_MINUTE; // @req REQ-GJ-67
-  const level = state.stations.starProjector.level;
-  const percent = Math.max(
-    Math.round(stations.starProjector.minSignalFactor * FULL_PERCENT),
-    FULL_PERCENT - stations.starProjector.signalIntervalReductionPerLevelPct * level,
-  );
+  const percent = deriveBonuses(state).skylightIntervalPercent; // @req REQ-GJ-75
   return Math.floor((baseMs * percent) / FULL_PERCENT); // @req REQ-GJ-67
 }
 

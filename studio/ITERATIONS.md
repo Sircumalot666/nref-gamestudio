@@ -1454,3 +1454,193 @@ Expeditions-Loot: unverändert aus der bestehenden Phase-1-Sektortabelle (`secto
 - Phase 2 verbucht Materialien und Relikte dennoch in die bestehenden v4-Felder (`inventory`, `relics`, `chapterGrants`) — Phase 3 kann dann unverändert andocken.
 
 — Ende Phase 2 (Spec) —
+
+---
+
+## Phase 3 — Schmiede, Ausrüstung, Forschung & Relikt-Regal (REQ-GJ-71..78)
+
+**Status:** SPEC BESCHLOSSEN 2026-12-17 · Autor: User-Briefing (Spec-Deputat Phase 3) · Umfang: PHASE 3/3 — Schmiede & Materialwirtschaft, Modul-Slots, Derived-Aggregation, Forschung, Relikt-Regal, Kapitel-Gates 3–5, Rang-/Kapitel-Banner, Live-Stat-Vertrag.
+**Fundament:** Baut ausschließlich auf Phase 1+2 auf (Save v4 additiv, `deriveBonuses` als einzige Bonusfunktion, `costWithLightDay`, Store-`commit()`-Architektur, Loot-Journal mit Seq-Zähler, `chapterEvidence`/`chapterGrants`, `sectorFlown`-Journal). Bestandsbefund: Die Dock-Tabs „Schmiede" und „Forschung & Regal" sind weiterhin deaktiviert („Folgt in Phase 3") und werden hier lebendig. ALLE reservierten Phase-1-Konfigurationswerte (Materialien, Modul-Rezepte, Forschungsknoten, Relikte, Kapitel, Werkbank-Freigaben) werden referenziert — nie dupliziert, nie neu nummeriert.
+
+### 0. Reserve-Alignment (PFLICHTSCHRIFT 0 — gelesen: `src/gamejam/config/jamParameters.ts`, READ-ONLY)
+
+| Reservat (jamParameters, bestehend) | Reservierte Werte | Umgang in Phase 3 |
+| --- | --- | --- |
+| `materials` (5 IDs) | `kupferspule`, `messingRitzel`, `quarzKern`, `sternenglas`, `aetherLinse` | Referenz; Quellen-Tabelle in W1 zitiert die `sectors`-Chancen, nichts neu erfunden |
+| `modules` (8 Rezepte + Effekte) | u. a. `['quarzKern','quarzKern']` beim `quarzSpeicher` | Referenz; Bauteil-Kosten/Xp FEHLEN im Reservat → als Soll-Werte NEU definiert (`forge.*`, §2) |
+| `stations.workbench` | `recipeTierLevels [1,3,5]`, `moduleSlotsByLevel {1:1, 2:2, 4:3, 6:4}` | Kanonische Slot-Basislinie (W2); Tier-Gatter für Rezepte (W1) |
+| `researchNodes` 1–6 | Fixkosten 15/30/60/120/240/480 Sternenstaub + 100/250/600/1500/4000/10000 Bauteile; Effekte +10 % Gen, −10 % Flug, +5 % Aufgaben, +2 h Cap, +1 Slot, +10 % Sternenstaub | Zahlen UNVERÄNDERT; nur die sechs vorgegebenen NAMEN werden zugeordnet (Tabelle W4) |
+| `relics` | 6 Regal-Relikte + `ehrenRelikt` (`honorary: true`, `totalYieldPct: 10`) | Fundquellen-Zuordnung neu (Affinität, W5); Ehren-Relikt bleibt exklusiv Kapitel-5-Grant |
+| `sectors` | Material-Chancen; `relicChancePct` S3 = 10 %, S4 = 25 % | Referenz; Draw-Mathe aus Phase 2 (Restpool, Seq-Journal) unangetastet |
+| `chapters[2..4]` | Bedingungen + Boni wörtlich | Exakt die Gates ch3/ch4/ch5 (W6); Boni werden 1:1 ausbezahlt |
+| `xpForNextRank(r) = floor(100 · r^1.5)` | Rang-Schwelle | Banner-Trigger referenziert sie, ändert sie nie (W7) |
+| `lighterDay.costFactor = 0,5` | halbiert Kosten | Scope-Erweiterung dokumentiert: ab Phase 3 auch Schmiede- und Forschungs-BAUTEILKosten; Erträge voll |
+| `offline.capHours = 12` | Cap-Basis | Flat-Basis im Cap-Kanal (W3) |
+| `saveFormat.version = 4` | v4 | Bleibt 4; additive Felder (§3), Neutral-Befüllung wie Phase 2 |
+
+**Konflikte (alle gelöst):**
+1. **Slot-Doppelfreischaltung** (Werkbank-Stufen vs. Kapitel-4-Bonus `bonusModuleSlots: 1` vs. Forschungsknoten 5 `moduleSlots: 1`): Kanonische Regel in W2 — additive Beschleuniger auf EIN Konto, hart gedeckelt auf 4.
+2. **Forschungs-Namen ↔ reservierte Effekte:** Zuordnung so, dass Name und reservierter Effekt tragfähig zusammenpassen (Tabelle W4); Zahlen bleiben unberührt.
+3. **„Kalibrierung"-Sprachsperre** (Iter-5/6-Hartregel) vs. vorgegebenem Knotennamen „Basis-Kalibrierung": Das Nutzerbriefing rangiert über Alt-Beschlüssen (SOUL-Rangfolge 1). Die Sperre wird für diesen EINEN Eigennamen aufgehoben; im UI bleibt das Wort auf den Knotennamen beschränkt — keine leistungsadaptive Lesart (der Knoten kalibriert einen Generator, nie den Nutzer).
+4. **`quarzSpeicher`-Rezept** `['quarzKern','quarzKern']`: Multimengen-Semantik — das Rezept verbraucht ZWEI Quarz-Kerne (W1).
+5. **Relikt-Fundquellen** vs. Phase-2-globalem Restpool: Affinitäts-Draw als additive Verfeinerung ohne Änderung der Phase-2-Invarianten (Restpool ohne Duplikate, Bauteile-Fallback, Seq-Determinismus) — W5.
+
+### 1. Werkpakete (je mit Regeltext, maschinenprüfbaren Akzeptanzkriterien und `@req`-Zuordnung)
+
+#### W1 · Schmiede & Materialwirtschaft (`// @req REQ-GJ-71`)
+
+- **Regeltext:** Der Dock-Tab „Schmiede" wird aktiv. Die Materialwirtschaft liest ausschließlich das bestehende v4-Feld `inventory`; die fünf Materialien haben folgende Quellen (zitieren `sectors`, keine neuen Wege): Kupferspule ← S1 (55 %), Messing-Ritzel ← S1 (45 %), Quarz-Kern ← S2 (50 %), Sternenglas ← S2 (50 %) und S3 (40 %), Aether-Linse ← S3 (60 %) und S4 (100 %). Dachfenster-Signale liefern bewusst KEINE Materialien. Die acht Rezepte sind exakt die reservierten `modules` (je 2 Zutaten, reihenfolgeunabhängig); Tier-Zuordnung als Soll-Wert: Basis (Werkbank-Stufe 1) = Kupfer-Regler, Messing-Getriebee, Resonanz-Spule · Fein (Stufe 3) = Quarz-Speicher, Magnet-Greifer, Sternen-Prisma · Meister (Stufe 5) = Aether-Fokus, Chrono-Kern. `craftModule(matA, matB)` validiert VOR jeder Mutation: Ist die Kombination (in beliebiger Reihenfolge) kein Rezept oder reicht die Werkbank-Stufe nicht, kostet der Versuch exakt 0 — null Zustandsdiff — und Okafor gibt einen freundlichen, warmen Ein-Satz-Hinweis (Eigenhint-Pool, mindestens 4 Varianten, kein Sofort-Repeat; NREF: ein Fehlversuch bestraft nie). Ein gültiges Schmieden bucht ATOMAR in EINER `commit()`-Transaktion: Materialverbrauch gemäß Rezept-Multimenge (`quarzSpeicher` verbraucht zwei Quarz-Kerne), Bauteilkosten je Tier (Soll: 60 / 140 / 320) via `costWithLightDay` — Leichter-Tag-Faktor 0,5 auf Bauteile, `floor`, Minimum 1 —, das Modul wandert ins Inventar (`modulesOwned +1`), XP werden gebucht (Soll: 20 / 50 / 120, mit `xpPct`-Faktor, `floor` an der Buchungsgrenze) und die ch3-Evidenz `moduleForged` wird gesetzt. Energiezellen werden beim Schmieden NICHT verbraucht.
+- **Akzeptanz (Unit/DOM):**
+  - Reihenfolge-Unabhängigkeit: `craftModule(a, b)` und `craftModule(b, a)` erzeugen byte-identische Ergebnisse (Diff-Assert).
+  - Fehlrezept: null Diff auf Bauteilen, Materialien, XP, Evidenz; Okafor-Hinweis im DOM; unbegrenzt wiederholbar ohne jede Strafe.
+  - Atomarität: erfolgreicher Craft ist EINE Transaktion (Commit-Assert); kein teilweiser Verbrauch bei irgendeinem Fehlerpfad.
+  - Leichter Tag: Bauteilkosten exakt `max(1, floor(Tier · 0,5))`; Materialverbrauch und XP ungeschmälert.
+  - `quarzSpeicher`: Bestands-Diff exakt −2 `quarzKern`, −0 sonst (Multimengen-Assert).
+  - Tier-Gate: Werkbank unter Stufe 3 blockiert Fein-/Meister-Rezepte freundlich, null Diff.
+  - XP- und Evidenz-Assert: XP ganzzahlig gemäß Tier-Tabelle; `chapterEvidence.moduleForged` genau einmalig `true`.
+
+#### W2 · Modul-Slots & Ausrüsten (`// @req REQ-GJ-72`)
+
+- **Regeltext:** Es gibt genau 4 Modul-Slots. Kanonische Freischaltregel (EINE Wahrheit, ausschließlich über `jamParameters`): Basisschiene ist ausschließlich `moduleSlotsByLevel` (Werkbank-Stufe); Forschungsknoten 5 (+1) und der Kapitel-4-Bonus (+1) wirken als Beschleuniger auf DEMSELBEN Konto: `effektiveSlots = min(4, slotsAusWerkbankStufe + forschungsBonus + kapitelBonus)`. Es existiert kein zweites Slot-System; der Cap 4 verhindert Überzähligkeit, und die Werkbank-Schiene „holt nie doppelt nach", was ein Beschleuniger bereits vorarbeitete. `equipModule(slotIdx, moduleId)` verlangt: `slotIdx ∈ [0, 3]`, Modul im Besitz (`modulesOwned ≥ 1`), Modul NICHT bereits in einem anderen Slot ausgerüstet (kein Doppelequip desselben Moduls). Ein Tausch auf belegtem Slot ersetzt das Equip atomar: das alte Modul wandert zurück ins Inventar (+1), das neue verlässt es (−1). `unequipModule(slotIdx)` legt das Modul zurück ins Inventar und lässt den Slot leer. Die Ausrüstungsleiste (4 Steckplätze) sitzt in der Schmiede-Fläche unter der Werkbank-Karte; Bedienung per Drag-and-Drop UND vollwertiger Klick-/Tastatur-Kette (§4).
+- **Akzeptanz (Unit/DOM):**
+  - Slot-Freischaltung: Werkbank 1/2/4/6 → 1/2/3/4 Basisslots; Beschleuniger erhöhen früher, Cap 4 hart (Tabellen-Assert).
+  - Doppelequip: zweiter Equip-Versuch desselben Moduls wird freundlich abgelehnt, null Diff.
+  - Tausch: Inventar-Diff exakt `alt +1, neu −1`; Slot-Inhalt wechselt in EINER Transaktion.
+  - Unequip: Slot leer, Inventar +1; Wiederholung ist No-Op.
+  - Reload restore: `equippedModules` persistiert und restauriert die Slots exakt (Save-Assert).
+
+#### W3 · Derived-Aggregation (`// @req REQ-GJ-73`)
+
+- **Regeltext:** `derived.ts` bleibt DIE einzige Bonusfunktion (Phase-1-Vertrag); die bestehenden Kanäle (`flightTimeFactor`, `expeditionLootFactor`, `stardustFactor`, `rareChanceBonus`, Offline-Cap) werden in ihrer Quelle erweitert, es kommt kein zweites Rechzentrum hinzu. Formelrahmen: Prozentkanäle summieren sich je Klasse zu `S_k = Σ pᵢ/100` und wirken multiplikativ als `(1 + S_k)` auf den Basiswert; Flachkanäle addieren absolute Beträge; Reduktionsketten multiplizieren `(1 − pᵢ/100)` mit hartem Boden; `totalYieldPct` ist der LETZTE Faktor auf positiven Buchungen; intern wird float gerechnet und es gibt GENAU EINE Rundungsstelle (`Math.floor`) an der Buchungsgrenze (LEKTION P3). Kanäle und Quellen: Generator-% = aktive Module (`generatorPct`) + Forschung (`generatorPct`) auf `generatorPartsPerMin`; Aufgaben-% = Module + Forschung (`taskPartsPct`) auf Aufgaben-Bauteile; Sternenstaub-% = Module + Relikte + Forschung (`stardustPct`); XP-% = Module (`xpPct`) vereint mit dem Wollplaid (`taskXpPct`) — Vereinheitlichung auf alle XP-Buchungen, großzügige Lesart, dokumentiert; Flugzeit-% = Module + Forschung (`flightTimePct`) multiplikativ mit Boden 0,5 (konsistent zur Dock-Untergrenze); Offline-Cap = 12 h + Module + Forschung + Uhrwerk-Relikt (Flat-Stunden); Bonus-Material/Flug = Module (`bonusMaterialPerFlight`, Flat); Terrarium-`partsPerMin` (+1) wird NACH der Prozentstufe addiert; Kompass-`expeditionLootPct` multipliziert Flug-Bauteile und erhöht Material-Chancen additiv um Prozentpunkte (Cap 100 %); Sternkarten-`skylightIntervalPct` verkürzt das Signal-Intervall GEMEINSAM mit der Projektor-Verkürzung unter Beachtung von `minSignalFactor` 0,4; Ehren-Relikt `totalYieldPct` multipliziert zuletzt.
+- **Akzeptanz (Unit):**
+  - Je Kanal ein Quellen-Assert (Modul aktiv/inaktiv, Forschung ja/nein, Relikt ja/nein) mit exaktem Sollwert.
+  - Reihenfolge-Assert: Prozent → Flachzusätze → totalYield → floor; Zwischenschritte rundungsfrei (float-Audit).
+  - Flugzeit-Boden: extreme Stapelung unterschreitet Faktor 0,5 nie (Boundary-Assert).
+  - Determinismus: gleicher Zustand → bitgleiches Boni-Objekt; Funktion ohne Seiteneffekte.
+  - UI-Fremdrechnung verboten: Import-Audit — kein UI-Modul multipliziert Boni selbst (GJ-78 liest nur).
+
+#### W4 · Forschung (`// @req REQ-GJ-74`)
+
+- **Regeltext:** Der Dock-Tab „Forschung & Regal" wird aktiv; links die 6 Forschungsknoten, rechts das Relikt-Regal (W5). Die reservierten Kosten und Effekte der `researchNodes` gelten unverändert; die vorgegebenen Namen werden so zugeordnet: Knoten 1 „Basis-Kalibrierung" (+10 % Generator) · Knoten 2 „Schnellstart-Rampe" (−10 % Flugzeit) · Knoten 3 „Aufgaben-Synergie" (+5 % Aufgaben-Bauteile) · Knoten 4 „Zweiter Laderaum" (+2 h Offline-Cap) · Knoten 5 „Meister-Schmiede" (+1 Modul-Slot) · Knoten 6 „Tiefraum-Antenne" (+10 % Sternenstaub). Abhängigkeitsgraph: 1 wurzelt frei; 2 ← 1; 3 ← 1; 4 ← 2 ∧ 3; 5 ← 4; 6 ← 5. Kosten: Bauteile via `costWithLightDay` (Faktor 0,5, `floor`, Minimum 1); Sternenstaub bleibt UNVERÄNDERT voll — Festlegung: der Sternenstaub-Anteil folgt exakt den reservierten Werten, es gibt keinen zusätzlichen Rabatt und keinen Mix; Sternenstaub bleibt die seltene, preisstabile Achse. Abschluss ist ATOMAR (Dep-Check, Kostenabzug, `researchCompleted.append(id)`) und wirkt SOFORT: der nächste `derived`-Aufruf reflektiert den Effekt ohne Restart. Sondermechanik „Aufgaben-Zähler" (an Knoten 3 „Aufgaben-Synergie" als additive Klarstellung des reservierten Effekts): ein persistenter, monoton wachsender Zähler (`taskCellCycleCount`) erhöht sich bei JEDEM echten Aufgaben-Abschluss; ist der Zähler modulo 3 === 0, zahlt der Abschluss zusätzlich +1 Bonus-Energiezelle (eigene Floating-Zeile, bernsteinfarben in balanced/vivid). Der Zähler wird nie zurückgesetzt und überlebt Reload (Stand 2 gespeichert + 1 neuer Abschluss = Zahlung).
+- **Akzeptanz (Unit/DOM):**
+  - Dep-Assert: Knoten ohne erfüllte Voraussetzungen ist freundlich abgelehnt (typisierte Rückgabe), null Diff.
+  - Kosten-Assert: Bauteile exakt `max(1, floor(reserviert · 0,5))` bei Leichtem Tag, sonst exakt reserviert; Sternenstaub exakt reserviert.
+  - Sofortwirksamkeit: direkt nach Abschluss spiegelt der nächste `derived`-Aufruf den Effekt (Diff-Assert ohne Tick-Wartezeit).
+  - Zellen-Zyklus: Abschlüsse 1/2 zahlen keine Bonuszelle, Abschluss 3 zahlt exakt +1; Zähler persistiert über Reload; 6. Abschluss zahlt erneut (modulo-Assert).
+  - Graph-Assert: 4 erfordert sowohl 2 ALS AUCH 3; Reihenfolge 2-dann-3 und 3-dann-2 führen beide zur Freigabe.
+
+#### W5 · Relikt-Regal (`// @req REQ-GJ-75`)
+
+- **Regeltext:** Das Regal zeigt die 6 permanenten Sammelrelikte aus Kisten mit Name, Herkunftszeile und Effekt; unerworbene Plätze erscheinen als Silhouette ohne Defizit-Zähler (Iter-3-Auflage 4 bleibt). Konkrete Fundquellen (Affinitäts-Zuordnung, Soll-Wert `relicHomeSector`): S3 Relais-Turm (Relikt-Chance 10 %) → Kupfer-Kompass, Bernstein-Prismenglas, Kleines Pflanzenterrarium · S4 Tiefraum-Observatorium (25 %) → Alte Sternenkarte, Messing-Uhrwerk, Wollplaid. Draw-Verfeinerung innerhalb der bestehenden Phase-2-Mathe: bei einem Relikt-Treffen wird bevorzugt uniform aus den unerworbenen Relikten der Herkunfts-Sektors gezogen; ist dieser Teilpool leer, aus dem Restpool; ist der gesamte Pool leer → Bauteile-Fallback (Konvention unverändert). Determinismus bleibt beim Seq-Journal. Alle 6 wirken PERMANENT und ausschließlich über `derived.ts` (Kanäle siehe W3); es existiert kein Codepfad, der ein Relikt verliert, abbaut oder zurücksetzt (NREF: kein Verfall). Das Kapitel-5-Ehren-Relikt ist KEIN Beuteweg: es erscheint nie in einem Loot-Pool (`honorary: true`), wird ausschließlich durch die atomare Kapitel-5-Auszahlung verliehen (W6) und wirkt als +10 % Gesamt-Ertrag (`totalYieldPct`) dauerhaft; nach einmaliger Verleihung ist sein permanenter Bestand garantiert — weder Doppel-Grant noch Verlust sind möglich.
+- **Akzeptanz (Unit/DOM):**
+  - Affinität: S3-Kiste bevorzugt S3-Pool (statistischer Assert über Seeds: erste Ziehungen stammen aus dem Heimatpool, solange er nicht leer ist).
+  - Pool-Hygiene: kein Relikt je zweimal; erschöpfter Heimatpool fällt in den Restpool; erschöpfter Gesamtpool → Bauteile-Fallback.
+  - Permanenz: nach Erwerb ändert kein Aktionspfad den Reliktbestand negativ (Diff-Assert über Aktionsmatrix).
+  - Ehren-Relikt: null Occurrence in Loot-Ziehungen über 1000 seeded Flüge; Grant ausschließlich via ch5 (Idempotenz-Assert).
+  - Regal-DOM: Name + Herkunftszeile + Effekt lesbar; Silhouetten ohne „X von Y".
+
+#### W6 · Kapitel-Gates 3/4/5 (`// @req REQ-GJ-76`)
+
+- **Regeltext:** Die Gates evaluieren LAZY an Aktions- und Tick-Grenzen aus dem Domänenzustand: **ch3** = `chapterEvidence.moduleForged` UND `chapterEvidence.moduleEquipped` (Modul geschmiedet UND ausgerüstet) → Bonus exakt reserviert: +100 Bauteile, +5 Sternenstaub. **ch4** = mindestens 1 abgeschlossenes Forschungsknoten-Element UND `s2 ∈ sectorsFlown` (erste Forschung abgeschlossen UND Sektor 2 angeflogen) → +1 Modul-Slot (auf das Beschleuniger-Konto, W2) und +15 Sternenstaub. **ch5** = mindestens 3 AKTIVE Modul-Slots UND alle 4 Stationen (Generator, Drohnen-Dock, Werkbank, Sternenprojektor) auf Stufe ≥ 3 → `unlockSector: s4` und Verleih des Ehren-Relikts. Jede Auszahlung ist ATOMAR und idempotent: Der Paid-Flag (`chapterBonusPaid.append(chapterId)`) wird im SELBEN `commit()` gesetzt wie die Bonusbuchung; Evaluierung prüft den Flag VOR der Bedingung. Schwankt der Gate-Zustand später (z. B. Modul wird wieder ausgerüstet, Stationen bleiben), bleibt die Zahlung bestehen — gezahlt bleibt gezahlt; kein Entzug, keine Wiederholung, keine Nachzahlungsdramatik (NREF). Die Top-Bar erweitert die Phase-2-Anzeige: ch3/ch4/ch5 zeigen live ihren Zwei-Schritte-Fortschritt (ehrlich, ohne Attrappe, ohne Drucksprache).
+- **Akzeptanz (Unit/DOM):**
+  - Gate-Assert je Kapitel: Bedingung exakt wie spezifiziert (Und-Verknüpfungen, Schwellen 3/≥3).
+  - Idempotenz: Oscillationstest — Gate erfüllt → Zahlung → Bedingung bricht zusammen → Gate erfüllt erneut: exakt EINE Zahlung je Kapitel über den gesamten Lauf (Diff-Assert).
+  - Atomarität: Bonus und Paid-Flag in EINEM Commit (kein Crash-Fenster mit Bonus-ohne-Flag).
+  - Top-Bar: Fortschritt live ohne Reload; ch5 zeigt Stationen- und Slot-Anteil getrennt lesbar.
+
+#### W7 · Rang-Aufstiegs- & Kapitel-Banner (`// @req REQ-GJ-77`)
+
+- **Regeltext:** Dezentes Overlay-Banner (Karte in der `#1A2234`-Familie, 1-px-Slate-Rand, Titel + genau 1 Satz + ggf. Bonus-Zeile) bei zwei Trigger-Klassen: Rang-Aufstieg (XP-Buchung überschreitet die UNVERÄNDERTE Schwelle `xpForNextRank(r) = floor(100 · r^1.5)`) mit Key `rang:{neuerRang}` und Kapitelabschluss (W6) mit Key `kapitel:{id}`. Verhalten: ESC schließt (plus Close-Button), Fokus landet auf der Karte und kehrt nach dem Schließen zum Auslöser zurück; mehrere anstehende Keys queuern sequenziell — je ein ruhiger Blick, kein Stapel-Pop. Der dismissed-Status (`bannerDismissedKeys`) persistiert; derselbe Key poppt NIE erneut, auch nicht nach Reload. Im `SensoryContext calm` erscheint das Banner OHNE Bewegung, OHNE Partikel, OHNE Ton — eine statische Karte; `balanced` faded sanft (0,25 s); `vivid` ergibt lediglich einen dezenten Glanzsaum, keinen Partikelburst (das Banner ist Information, kein Feuerwerk).
+- **Akzeptanz (DOM/Unit):**
+  - Trigger-Assert: Rang-Sprung erzeugt genau den Key `rang:{r+1}`; ch-Abschluss erzeugt `kapitel:{id}`; Queue verarbeitet nacheinander.
+  - Persistenz: dismissed Key überlebt Reload; Repopup-Assert über 3 Reloads negativ.
+  - ESC/Close: Karte schließt, Fokus-Rückgabe zum Auslöser (Focus-Assert).
+  - Sense-Asserts: calm statisch, still, null Partikel; balanced 0,25-s-Fade; vivid ohne Burst (Pixel-Diff-Grenzassert).
+
+#### W8 · Live-Stat-UI-Vertrag (`// @req REQ-GJ-78`)
+
+- **Regeltext:** Ein Übersichtsblock „Aktive Boni" (kopfstehend im Drawer „Forschung & Regal") zeigt alle aktiven Gesamtboni in sechs Zeilen: Generator %, Flugzeit % (als Netto-Reduktion), Aufgaben-Bauteile %, Sternenstaub %, XP %, Offline-Cap in Stunden (inkl. der 12-h-Basis). DATENQUELLE EXKLUSIV `derived.ts` — der Selector liest das derived-Objekt, kein UI-Modul rechnet oder mischt selbst (Import-Audit). Anzeige ausschließlich via `Math.floor` als Ganzzahlen ohne Dezimalzeichen; KEINE `[n]`-Bracket-Badges, keine Zahlenreihen-Kacheln (Iter-6-Verbot bleibt); jede Zeile erklärt ihre Formel in ≤ 1 Hover (Transparenzpflicht). Die Werte aktualisieren live nach jeder Buchung, ohne Reload.
+- **Akzeptanz (DOM/Unit):**
+  - Wert-Assert: DOM-Text === `Math.floor(erwarteter Gesamtwert)` je Zeile, nach Modul-Equip, Forschungsabschluss und Relikt-Erwerb je aktualisiert.
+  - Quellen-Audit: Grep — die Stats-Fläche importiert Bonuszahlen ausschließlich aus dem derived-Selector.
+  - Badging-Audit: null Bracket-Muster (`[5][3][1]`) im neuen DOM; null Dezimalzeichen.
+  - Hover-Transparenz: jede Zeile erreicht Formel/Klartext in ≤ 1 Hover (Audit-Liste im PR).
+
+### 2. Startwerte-Ergänzung (NEUE Soll-Keys in `jamParameters`; jeder trägt `// @req REQ-GJ-7x`)
+
+| Bereich | Key | Soll-Wert |
+| --- | --- | --- |
+| Schmiede-Bauteilkosten | `forge.tierPartsCost` | `{ 1: 60, 3: 140, 5: 320 }` (je Rezept-Tier) |
+| Schmiede-XP | `forge.craftXp` | `{ 1: 20, 3: 50, 5: 120 }` |
+| Fehlrezept-Hinweis | `forge.okaforHintVariantMin` | 4 (Varianten, kein Sofort-Repeat) |
+| Bonus-Energiezelle | `research.taskCellEvery` / `research.taskCellBonus` | 3 / 1 (jede 3. Aufgabe +1 Zelle) |
+| Relikt-Heimat | `relicHomeSector` | `{ kupferKompass: 's3', bernsteinPrisma: 's3', pflanzenterrarium: 's3', sternenkarte: 's4', uhrwerk: 's4', plaid: 's4' }` |
+| Banner-Fade | `banner.fadeMsBalanced` | 250 (`calm` 0 Bewegung; `vivid` Glanzsaum ohne Burst) |
+| Slot-Cap | `moduleSlotsHardCap` | 4 (kanonische Deckelung der additiven Beschleuniger) |
+
+Referenziert, NICHT neu gesetzt: alle `materials`-, `modules`-, `researchNodes`-, `relics`-, `chapters`-, `sectors`-, `workbench`-Werte sowie `xpForNextRank`, `lighterDay.costFactor`, `offline.capHours`, `minSignalFactor`.
+
+### 3. Save-Schema-Addon (gamejam.venture.v4 — additiv, Version bleibt 4)
+
+Normalize-Befüllung wie in Phase 2: fehlende Felder erhalten ihre Defaults, Alt-v4-Stände laden neutral weiter, nichts wird verworfen oder gelöscht.
+
+| Feld | Typ | Default |
+| --- | --- | --- |
+| `modulesOwned` | `Partial<Record<ModuleId, number>>` | `{}` |
+| `equippedModules` | `(ModuleId \| null)[]`, Länge exakt 4 | `[null, null, null, null]` |
+| `researchCompleted` | `number[]` (Knoten-IDs, aufsteigend) | `[]` |
+| `taskCellCycleCount` | `number ≥ 0` (monoton, nie resettiert) | `0` |
+| `chapterBonusPaid` | `number[]` (Kapitel-IDs mit materiell gezahltem Bonus) | `[]` |
+| `bannerDismissedKeys` | `string[]` | `[]` |
+
+Explizit NICHT dupliziert (existieren bereits aus Phase 1/2): `inventory` (Materialbestand), `relics` (Regal-Bestand), `chapterEvidence`, `sectorsFlown`, Loot-Journal mit Seq-Zähler.
+
+### 4. Barrierefreiheit (bindend)
+
+- Drag-and-Drop (Inventar → Slot, Slot → Slot) besitzt IMMER eine vollwertige Klick-/Tastatur-Alternative mit identischem Ergebnis: Modul fokussieren → Enter „aufnehmen" → Pfeiltasten zum Ziel-Slot → Enter „ablesen"; ESC bricht die Auswahl ab. Beide Pfade laufen durch DIENSELBEN atomaren Domain-Aktionen (`equipModule`/`unequipModule`).
+- `aria-live="polite"` meldet Schmiedergebnis, Fehlrezept-Hinweis, Equip/Tausch, Forschungsabschluss, Bonuszelle und Banner-Inhalt textlich.
+- Banner und alle neuen Overlays: ESC + Close-Button, Fokusfalle lite, Fokusrückgabe zum Auslöser; null pointer-only Interaktion im gesamten Phase-3-Umfang (Audit).
+- Tokens/Kontraste exklusiv aus `DESIGN_SYSTEM.md`; Icons ausschließlich `lucide-react`; 0 Unicode-Emojis.
+
+### 5. Sensory-Verhaltenstabelle (hartes Gate, Logik identisch)
+
+| Moment | calm | balanced | vivid |
+| --- | --- | --- | --- |
+| Schmieden erfolgreich | statischer Ergebnis-Text, kein Ton | sanfter Hammer-Cue + Floating-Zahl | Funkenstoß via `ParticlePool` + Button-Bounce |
+| Fehlrezept-Hinweis | stiller Inline-Hinweis, kein Ton | dezenter Hinweis-Ton | dezenter Hinweis-Ton — kein Straf-Alarm, kein Rot |
+| Ausrüsten / Tausch | statischer Slot-Wechsel | 0,25-s-Übergang | 0,25-s-Übergang + sanfter Impuls |
+| Forschungsabschluss | statischer Knoten-Wechsel | warmer Cue + Floating-Zahl | Glut-Impuls Richtung Szene |
+| Rang-/Kapitel-Banner | statische Karte, still, null Partikel | 0,25-s-Fade | dezenter Glanzsaum, kein Burst |
+
+### 6. Testpflichten (Vitest, `src/gamejam/__tests__/`; je mindestens ein Assert)
+
+1. **Rezept-Reihenfolge:** `craftModule(a, b) ≡ craftModule(b, a)` (byte-identischer Zustandsdiff).
+2. **Fehlrezept kostet 0:** null Diff auf allen Kanälen; Okafor-Hinweis erscheint; Wiederholung unbegrenzt straffrei.
+3. **Leichter-Tag-Halbierung:** Bauteilkosten (Schmiede UND Forschung) exakt `max(1, floor(x · 0,5))`; Materialien/Sternenstaub/Erträge ungeschmälert.
+4. **Atomares Craften:** Erfolg = EIN Commit; kein teilverbrauchter Zustand in irgendeinem Fehlerpfad; `quarzSpeicher` −2 Quarz-Kerne.
+5. **Slot-Tausch:** Replace-Semantik (altes Modul zurück im Inventar), kein Doppelequip, `unequip` No-Op-safe, Cap 4 mit Beschleuniger-Tabellen-Assert.
+6. **Derived-Rechnung:** je Kanal Quellen-Assert; Reihenfolge Prozent → Flach → totalYield → floor; Flugzeit-Boden 0,5; Terrarium-Addition nach Prozentstufe.
+7. **Forschungsdeps:** 4 ← (2 ∧ 3) in beiden Reihenfolgen; freundliche Ablehnung ohne Diff; Sofortwirksamkeit im nächsten derived-Aufruf.
+8. **3-Aufgaben-Zelle:** Zahlung exakt an jedem 3. Abschluss; Zähler monoton, modulo-3, Reload-fest; keine Rücksetzung durch irgendeinen Pfad.
+9. **ch3/4/5-Idempotenz:** Oscillationstest je Gate — Zahlung genau einmal trotz Gate-Erfüllen/Brechen/Erfüllen; Bonus und Paid-Flag atomar.
+10. **v4-Additivität:** Alt-v4-Stand lädt mit Defaults; Roundtrip erhält alle neuen Felder; null Feldlöschung; `saveFormat.version` bleibt 4.
+11. **Banner:** Trigger-Keys korrekt; dismissed persistiert; kein Repopup über Reloads; ESC/Fokus-Vertrag; calm ohne Bewegung/Ton/Partikel.
+12. **Affinitäts-Draw:** Heimatpool bevorzugt, Restpool-Fallback, Bauteile-Fallback bei leerem Pool; Ehren-Relikt nie im Loot (1000 seeded Flüge).
+
+### 7. NREF-Konformität (betroffene Regeln namentlich, `specs/nref-constitution.md`)
+
+- **Keine Bestrafung bei verstrichenen Fristen [K]:** Phase 3 kennt keine Fristen; Fehlrezepte, gescheiterte Deps und knappe Bestände kosten nichts und mahnen nie.
+- **Degressive Begrenzung, niemals Nullstellung [K]:** Keine neue Degressionsquelle; Bonuszelle und Boni sind rein additiv, Bestände verfallen nie (Module, Forschung, Relikte permanent).
+- **Transparente Belohnungswahrscheinlichkeiten [K]:** Relikt-Chancen bleiben die publizierten Sektoren-Quoten; alle Formeln in ≤ 1 Hover (W8); kein verdeckter Drop.
+- **Body Doubling ohne Leistungserwartung [K]:** unberührt — Phase 3 führt keinen Ko-Regulations-Pfad ein.
+
+### 8. Hartregel-Block (unverhandelbar)
+
+- `thesis`-Build bleibt byteidentisch unberührt (Gate 15/15); `.env.local`, `src/config/designParameters.ts` und `playwright.full.config.ts` werden nicht angefasst; gesamter Code strikt in `src/gamejam/`.
+- ALLE Schwellenwerte ausschließlich in `src/gamejam/config/jamParameters.ts`; jeder neue Key trägt `// @req REQ-GJ-71..78`; reservierte Phase-1-Werte werden referenziert, nie doppelt definiert.
+- NREF-Verbote unverändert: keine Bestrafung, kein Verfall, keine Streaks, kein Ranking, keine intransparenten Quoten; degressive Erträge stets mit positivem Boden; Savegames strikt additiv (Version bleibt 4).
+- Alle sichtbaren Zahlen sind `Math.floor`-Ganzzahlen; null `[n]`-Bracket-Badges; 0 Unicode-Emojis; das Banner drängt nie (dismissed bleibt dismissed).
+- Die „Kalibrierung"-Sprachsperre gilt im UI ausschließlich für den Eigennamen „Basis-Kalibrierung" als aufgehoben (Nutzerbeschluss, §0 Konflikt 3); jede weitere Verwendung bleibt verboten.
+- Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
+
+— Ende Phase 3 (Spec) —

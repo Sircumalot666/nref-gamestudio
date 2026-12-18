@@ -14,12 +14,21 @@
 // — aeltere v4-Staende ohne diese Felder laden NEUTRAL befüllt (idle-
 // Expedition; nextSignalAtMs = 0 => beim Load frisch geplant); falsch
 // belegte Felder verwerfen den ganzen Stand (keine Legacy-Reste).
-// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67
+// Phase-3-Erweiterung (E2): Die Schmiede-/Rack-/Forschungs-/Zaehler- und
+// Banner-Felder (modulesOwned REQ-GJ-71, equippedModules REQ-GJ-72,
+// researchCompleted/taskCellCycleCount REQ-GJ-74, chapterBonusPaid
+// REQ-GJ-76, bannerDismissedKeys REQ-GJ-77) sind ebensolche ADDITIVEN
+// v4-Felder — die Version BLEIBT 4, Alt-Keys und Alt-v4-Staende laden
+// neutral mit Defaults weiter, nichts wird verworfen oder geloescht;
+// falsch belegte NEUE Felder verwerfen ebenfalls den ganzen Stand.
+// Serialize/Load-Roundtrip bleibt symmetrisch.
+// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77
 
 import { saveFormat } from '../config/jamParameters.ts';
 import {
   createFreshVentureState,
   freshExpeditionState,
+  MODULE_SLOTS_TOTAL,
   type ChapterEvidence,
   type ChapterGrant,
   type ChapterProgress,
@@ -139,6 +148,15 @@ export function serializeVentureState(state: VentureState): string {
     })),
     inventory: { ...state.inventory },
     modules: state.modules.map((m) => ({ index: m.index, moduleId: m.moduleId })),
+    // Phase-3-Felder (E2): Schmiede-Lager, Rack, Forschungs-Abschluesse,
+    // Aufgaben-Zykluszahler, gezahlte Kapitel-Boni, verworfene Banner.
+    // // @req REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77
+    modulesOwned: { ...state.modulesOwned }, // @req REQ-GJ-71
+    equippedModules: [...state.equippedModules], // @req REQ-GJ-72
+    researchCompleted: [...state.researchCompleted], // @req REQ-GJ-74
+    taskCellCycleCount: state.taskCellCycleCount, // @req REQ-GJ-74
+    chapterBonusPaid: [...state.chapterBonusPaid], // @req REQ-GJ-76
+    bannerDismissedKeys: [...state.bannerDismissedKeys], // @req REQ-GJ-77
     relics: [...state.relics],
     research: Object.fromEntries(
       Object.entries(state.research).map(([id, node]) => [id, { unlocked: node.unlocked }]),
@@ -321,6 +339,91 @@ function validateExpeditionState(u: unknown): ExpeditionsState | null {
 }
 
 /**
+ * Schmiede-Lager (E2): partielle Abbildung Modul-Id -> Bestand (int >= 0);
+ * fremde Schluessel oder negative/rationale Werte verwerfen den Stand.
+ * // @req REQ-GJ-71
+ */
+function validateModulesOwned(u: unknown): Partial<Record<ModuleId, number>> | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-71
+  const validModuleIds = Object.keys(moduleConfigs) as string[]; // @req REQ-GJ-71
+  const owned: Partial<Record<ModuleId, number>> = {}; // @req REQ-GJ-71
+  for (const [key, value] of Object.entries(u)) { // @req REQ-GJ-71
+    if (!validModuleIds.includes(key) || !isInt(value, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-71
+    owned[key as ModuleId] = value; // @req REQ-GJ-71
+  }
+  return owned; // @req REQ-GJ-71
+}
+
+/**
+ * Ausruestungs-Rack (E2): Array aus Modul-Ids/null; die Laenge wird NEUTRAL
+ * auf exakt MODULE_SLOTS_TOTAL normiert (zu kurz => null-Auffuellung, zu
+ * lang => Anlauf wird abgeschnitten — kein Verlust von Slot-Daten, NREF).
+ * Fremde Modul-Ids verwerfen den Stand. // @req REQ-GJ-72
+ */
+function validateEquippedModules(u: unknown): (ModuleId | null)[] | null {
+  if (!Array.isArray(u)) return null; // @req REQ-GJ-72
+  const validModuleIds = Object.keys(moduleConfigs) as string[]; // @req REQ-GJ-72
+  const rack: (ModuleId | null)[] = []; // @req REQ-GJ-72
+  for (const raw of u) { // @req REQ-GJ-72
+    if (raw === null) { // @req REQ-GJ-72
+      rack.push(null); // @req REQ-GJ-72
+      continue; // @req REQ-GJ-72
+    }
+    if (!isStr(raw) || !validModuleIds.includes(raw)) return null; // @req REQ-GJ-72
+    rack.push(raw as ModuleId); // @req REQ-GJ-72
+  }
+  const padded = rack.slice(0, MODULE_SLOTS_TOTAL); // @req REQ-GJ-72
+  while (padded.length < MODULE_SLOTS_TOTAL) padded.push(null); // @req REQ-GJ-72
+  return padded; // @req REQ-GJ-72
+}
+
+/**
+ * Abgeschlossene Forschungs-Knoten (E2): nur bekannte Knoten-Ids; kanonisie-
+ * rend aufsteigend + dublikatfrei (toleranter Leser, strenge Semantik).
+ * // @req REQ-GJ-74
+ */
+function validateResearchCompleted(u: unknown): number[] | null {
+  if (!Array.isArray(u)) return null; // @req REQ-GJ-74
+  const validIds = new Set(researchNodes.map((node) => node.id)); // @req REQ-GJ-74
+  const seen = new Set<number>(); // @req REQ-GJ-74
+  for (const raw of u) { // @req REQ-GJ-74
+    if (!isInt(raw, 1, Number.MAX_SAFE_INTEGER) || !validIds.has(raw)) return null; // @req REQ-GJ-74
+    seen.add(raw); // @req REQ-GJ-74
+  }
+  return [...seen].sort((a, b) => a - b); // @req REQ-GJ-74
+}
+
+/**
+ * Gezahlte Kapitel-Boni (E2): nur Kapitel-Ids 1..5; kanonisiert aufsteigend
+ * + dublikatfrei (Idempotenz-Anker, doppelt gezahlt wird nie gefuehrt).
+ * // @req REQ-GJ-76
+ */
+function validateChapterBonusPaid(u: unknown): number[] | null {
+  if (!Array.isArray(u)) return null; // @req REQ-GJ-76
+  const seen = new Set<number>(); // @req REQ-GJ-76
+  for (const raw of u) { // @req REQ-GJ-76
+    if (!isInt(raw, 1, 5)) return null; // @req REQ-GJ-76
+    seen.add(raw); // @req REQ-GJ-76
+  }
+  return [...seen].sort((a, b) => a - b); // @req REQ-GJ-76
+}
+
+/**
+ * Verworfene Banner-Keys (E2): String-Liste (rang:/kapitel:-Praefixe sind
+ * Domäne der Emit-Schicht; hier gilt nur String-Disziplin).
+ * // @req REQ-GJ-77
+ */
+function validateBannerDismissedKeys(u: unknown): string[] | null {
+  if (!Array.isArray(u)) return null; // @req REQ-GJ-77
+  const keys: string[] = []; // @req REQ-GJ-77
+  for (const raw of u) { // @req REQ-GJ-77
+    if (!isStr(raw)) return null; // @req REQ-GJ-77
+    keys.push(raw); // @req REQ-GJ-77
+  }
+  return keys; // @req REQ-GJ-77
+}
+
+/**
  * Strikte Validierung eines v4-Kandidaten: Version-Gate zuerst (nur exakt
  * saveFormat.version), dann Feld-fuer-Feld — jedes Defizit fuehrt zum
  * frischen Start, damit keine Legacy-Reste einsickern. // @req REQ-GJ-56
@@ -435,6 +538,60 @@ export function validateVentureState(u: unknown): VentureState | null {
     nextSignalAtMs = u.nextSignalAtMs;
   }
 
+  // Phase-3-Felder (E2): aeltere v4-Staende laden NEUTRAL mit Defaults
+  // (leeres Lager, entroostetes Rack, keine Forschung, Zaehler 0, keine
+  // gezahlten Boni, keine verworfenen Banner) — Version bleibt 4, nichts
+  // wird verworfen. FALSCH belegte Felder verwerfen dagegen den ganzen
+  // Stand (keine Legacy-Reste, analog Expedition/Signal).
+  // // @req REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77
+  let modulesOwned: Partial<Record<ModuleId, number>>;
+  if (u.modulesOwned === undefined) {
+    modulesOwned = {}; // @req REQ-GJ-71
+  } else {
+    const validatedOwned = validateModulesOwned(u.modulesOwned); // @req REQ-GJ-71
+    if (validatedOwned === null) return null; // @req REQ-GJ-71
+    modulesOwned = validatedOwned; // @req REQ-GJ-71
+  }
+  let equippedModules: (ModuleId | null)[];
+  if (u.equippedModules === undefined) {
+    equippedModules = Array.from({ length: MODULE_SLOTS_TOTAL }, (): ModuleId | null => null); // @req REQ-GJ-72
+  } else {
+    const validatedRack = validateEquippedModules(u.equippedModules); // @req REQ-GJ-72
+    if (validatedRack === null) return null; // @req REQ-GJ-72
+    equippedModules = validatedRack; // @req REQ-GJ-72
+  }
+  let researchCompleted: number[];
+  if (u.researchCompleted === undefined) {
+    researchCompleted = []; // @req REQ-GJ-74
+  } else {
+    const validatedCompleted = validateResearchCompleted(u.researchCompleted); // @req REQ-GJ-74
+    if (validatedCompleted === null) return null; // @req REQ-GJ-74
+    researchCompleted = validatedCompleted; // @req REQ-GJ-74
+  }
+  let taskCellCycleCount: number;
+  if (u.taskCellCycleCount === undefined) {
+    taskCellCycleCount = 0; // @req REQ-GJ-74
+  } else {
+    if (!isInt(u.taskCellCycleCount, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-74
+    taskCellCycleCount = u.taskCellCycleCount; // @req REQ-GJ-74
+  }
+  let chapterBonusPaid: number[];
+  if (u.chapterBonusPaid === undefined) {
+    chapterBonusPaid = []; // @req REQ-GJ-76
+  } else {
+    const validatedPaid = validateChapterBonusPaid(u.chapterBonusPaid); // @req REQ-GJ-76
+    if (validatedPaid === null) return null; // @req REQ-GJ-76
+    chapterBonusPaid = validatedPaid; // @req REQ-GJ-76
+  }
+  let bannerDismissedKeys: string[];
+  if (u.bannerDismissedKeys === undefined) {
+    bannerDismissedKeys = []; // @req REQ-GJ-77
+  } else {
+    const validatedKeys = validateBannerDismissedKeys(u.bannerDismissedKeys); // @req REQ-GJ-77
+    if (validatedKeys === null) return null; // @req REQ-GJ-77
+    bannerDismissedKeys = validatedKeys; // @req REQ-GJ-77
+  }
+
   return {
     v: saveFormat.version,
     tasks,
@@ -448,6 +605,12 @@ export function validateVentureState(u: unknown): VentureState | null {
     chapterGrants,
     inventory,
     modules,
+    modulesOwned, // @req REQ-GJ-71
+    equippedModules, // @req REQ-GJ-72
+    researchCompleted, // @req REQ-GJ-74
+    taskCellCycleCount, // @req REQ-GJ-74
+    chapterBonusPaid, // @req REQ-GJ-76
+    bannerDismissedKeys, // @req REQ-GJ-77
     relics,
     research,
     offlineReport,

@@ -214,7 +214,9 @@ describe('Store: Offline-Abholung (REQ-GJ-68)', () => {
     // Abwesenheit erzeugt einen 0-Report — kein Modal, kein Doppel-Credit).
     expect(reborn.getSnapshot().offlineReport?.partsGained ?? 0).toBe(0);
     expect(reborn.actions.collectOffline().collected).toBe(false);
-    expect(reborn.getSnapshot().resources.parts).toBe(3700); // keine Doppel-Buchung
+    // Lazy ch1-Bonus (+50) zahlte bei der Abhol-Aktion (W6, Aktionsgrenze):
+    // 100 + 3600 Credit + 50 = 3750 — keine DOPPELTE Offline-Buchung.
+    expect(reborn.getSnapshot().resources.parts).toBe(3750); // @req REQ-GJ-76
     reborn.dispose();
     store.dispose();
   });
