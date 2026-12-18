@@ -8,11 +8,10 @@
 // - Struktur (// @req REQ-GJ-59): TopBar <= 52 px, Dock <= 56 px, freie
 //   Buehne >= 75 % der Viewport-Hoehe bei GESCHLOSSENEM Drawer, EXAKT EIN
 //   Audio-Button im DOM (Zaehl-Selektoren: data-testid, aria-label und
-//   Volume-Icon-Klasse; toggle-bar ueber aria-pressed), ehrlich deaktivierte
-//   Dock-Wege ohne Klick-Wirkung (Phase 2: Stationen ist AKTIV und oeffnet
-//   den Stationen-Drawer, REQ-GJ-64; Expeditionen ist ab Phase 2 W3 AKTIV
-//   und oeffnet den Expeditionen-Drawer, REQ-GJ-65; Schmiede/Forschung
-//   folgen mit Phase 3), Esc schliesst den Drawer mit Fokus-Restore.
+//   Volume-Icon-Klasse; toggle-bar ueber aria-pressed), Dock-Wege: Stationen
+//   (Phase 2, REQ-GJ-64), Expeditionen (Phase 2 W3, REQ-GJ-65) und seit
+//   Phase 3 auch Schmiede/Forschung (REQ-GJ-71/74) sind ALLE live und
+//   oeffnen ihre Drawer, Esc schliesst den Drawer mit Fokus-Restore.
 // - Kanonischer Pflicht-Flow (// @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62):
 //   Aufgabe "Playtest-Aufgabe" (Kategorie Alltag, Gewicht Standard, 2 Unter-
 //   punkte) mit exakter Vorschau-Zeile "+75 Bauteile · +2 Energiezellen ·
@@ -173,7 +172,7 @@ async function createTask(page: Page, draft: TaskDraft): Promise<void> {
 }
 
 /** @req REQ-GJ-59 — Struktur-Geruest, Audio-Einflaeche, Dock-Verhalten. */
-test('Struktur: Leisten-Hoehen, Buehnen-Freiheit 75 Prozent, ein Audio-Button, deaktivierte Dock-Wege, Esc mit Fokus-Restore', async ({ page }) => {
+test('Struktur: Leisten-Hoehen, Buehnen-Freiheit 75 Prozent, ein Audio-Button, live Dock-Wege, Esc mit Fokus-Restore', async ({ page }) => {
   test.setTimeout(60000);
   const sink: string[] = [];
   attachCleanliness(page, sink);
@@ -244,22 +243,26 @@ test('Struktur: Leisten-Hoehen, Buehnen-Freiheit 75 Prozent, ein Audio-Button, d
   await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
   await expect(expeditionsBtn).toHaveAttribute('aria-expanded', 'false');
 
-  // Ehrlich deaktivierte Dock-Wege: aria-disabled, Kurz-Hinweis, kein Effekt.
-  const hints: ReadonlyArray<[string, string]> = [
-    ['venture-dock-forge', 'Folgt in Phase 3'],
-    ['venture-dock-research', 'Folgt in Phase 3'],
-  ];
-  for (const [testid, hint] of hints) {
-    const btn = page.getByTestId(testid);
-    await expect(btn).toHaveAttribute('aria-disabled', 'true');
-    await expect(btn).toHaveAttribute('title', hint);
-    await expect(btn).toHaveAttribute('tabindex', '-1');
-    // force: aria-disabled-Buttons gelten fuer Playwright als gesperrt — der
-    // erzwungene Klick beweist, dass trotzdem KEIN Handler anspringt.
-    await btn.click({ force: true });
-    await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
-    await expect(page.getByTestId('venture-dock-tasks')).toHaveAttribute('aria-expanded', 'false');
-  }
+  // Schmiede/Forschung sind seit Phase 3 LIVE (Alt-Annahme "Folgt in
+  // Phase 3" ist tot): beide Tabs sind normale Buttons; Klick oeffnet den
+  // jeweiligen Drawer mit seinem Kennzeichen, Esc schliesst ruehrig.
+  const forgeBtn = page.getByTestId('venture-dock-forge');
+  await forgeBtn.click();
+  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
+  await expect(forgeBtn).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('forge-inventory')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
+  await expect(forgeBtn).toHaveAttribute('aria-expanded', 'false');
+
+  const researchBtn = page.getByTestId('venture-dock-research');
+  await researchBtn.click();
+  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
+  await expect(researchBtn).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('research-nodes')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('venture-drawer')).toHaveCount(0);
+  await expect(researchBtn).toHaveAttribute('aria-expanded', 'false');
 
   // Esc schliesst den Drawer; der Fokus kehrt zum Ausloeser zurueck.
   await openTasksDrawer(page);
