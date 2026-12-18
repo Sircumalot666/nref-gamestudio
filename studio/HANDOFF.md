@@ -19,7 +19,7 @@
 ## Artefakte
 
 - Shots: `iter2-start/active/forge.png` (historisch) · `iter3-start/active.png` · `iter5-start/after1/breakthrough.png` (kanonisches Trio, 13:24 Ortszeit, je ~2 MB).
-- Mini-DOM-Checks aktuell: Spaltenende 810 ≤ 850 ✔ · Ausbau-Badge ganzzahlig ✔ · iter5: 0 Bracket-Badges, aria-Labels phasenkorrekt ✔.
+- Mini-DOM-Checks aktuell: Spaltenende 810 ≤ 850 (OK) · Ausbau-Badge ganzzahlig (OK) · iter5: 0 Bracket-Badges, aria-Labels phasenkorrekt (OK).
 
 ## Übergabe / Nächste Iteration
 
@@ -31,3 +31,4 @@
 ## Hartregeln (ungebrochen)
 
 Thesis unberührt · alles isoliert in `src/gamejam/` · Schwellen nur in `jamParameters.ts` · `// @req REQ-GJ-nn` Pflicht · NREF-Verbote (Strafe/Verfall/Streaks/Ranking/Prestige/opake Quoten) · keine Emojis.
+- **RESCUE-&-POLISH-PASS (18.12.2026, Deputat):** Retter-Audit (Scorecard 2-3er-Niveau, 10 Findings) · Engine-Batch (bannerQueue FIFO, softFloorDelta=2, Multitab-Guard, UTF8-Detector) · UI P1-P11 (aria, Hint, Mini-Pill, Copy, Plural, Legenda, Foreign-Tab-Note, P10 Blend-Screen) · QA (13 Polish-Shots, 7/8 Live-PASS, P10 kurz nachgezogen) · Vitest 42/526 grün.

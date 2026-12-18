@@ -201,6 +201,9 @@ function SkylightGlass(props: {
         opacity: warmOpacity,
         transitionProperty: 'opacity',
         transitionDuration: `${crossMs}ms`,
+        // P10-Fix: Screen-Blending lasst Schwarz verschwinden — das Glas
+        // transmittiert LICHT (Sterne), keine opaken Nacht-Flicken. // @req REQ-GJ-52
+        mixBlendMode: 'screen',
       }}
       aria-hidden="true"
     >

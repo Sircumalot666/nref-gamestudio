@@ -171,6 +171,20 @@ export function ForschungDrawer({
       <div className="flex flex-col gap-4">
         {/* Forschungspfade: sechs Knoten, Dep-Graph 1 frei; 2<-1; 3<-1; 4<-(2+3); 5<-4; 6<-5 */}
         <section aria-label="Forschungspfade" data-testid="research-nodes" className="flex flex-col gap-2">
+          {/* P9: Legenda der beiden Kostenmarken — Klartext statt raten. */}
+          <div
+            data-testid="research-cost-legend"
+            className="flex items-center justify-end gap-3 px-1 text-[10px] text-[#94A3B8]"
+          >
+            <span className="flex items-center gap-1">
+              <Cog size={10} className="text-[#A78BFA]" aria-hidden="true" />
+              Bauteile
+            </span>
+            <span className="flex items-center gap-1">
+              <Sparkles size={10} className="text-[#A78BFA]" aria-hidden="true" />
+              Sternenstaub
+            </span>
+          </div>
           {models.map((model) => {
             const glyph = statusGlyph(model.completed, model.available);
             return (

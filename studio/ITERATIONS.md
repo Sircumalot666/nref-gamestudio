@@ -1644,3 +1644,18 @@ Explizit NICHT dupliziert (existieren bereits aus Phase 1/2): `inventory` (Mater
 - Diese Sektion ist append-only; Nachträge erfolgen als neue Unterabschnitte, nie retrospektiv.
 
 — Ende Phase 3 (Spec) —
+
+## Anhang: Multi-Tab-Verhalten (Rescue-Pass)
+
+**Befund (dokumentationsfirst analysiert, dann entschieden):** Zwei simultane Tabs teilen den Save-Key `gamejam.venture.v4`; Hydration erfolgt ausschliesslich beim Boot (`loadVentureState` in der Store-Fabrik), der Debounce-Saver schreibt nach ~1500 ms plus pagehide-/visibilitychange-Flush. Ein `storage`-Listener existierte VOR diesem Pass NIRGENDWO im `src/gamejam/`-Baum (vollständige Suche) — Fremd-Schriebe waren für einen laufenden Tab unsichtbar; letzter Schreiber gewinnt stumm, ältere Mutationen anderer Tabs verdampften kommentarlos beim nächsten Eigen-Schrieb oder Reload.
+
+**Entscheid: Implementation (additiver Guard, konservativ).** Ein sicherer Zusatz-Wächter war in deutlich unter 30 Zeilen machbar und wurde gebaut — bewusst OHNE Blind-Rehydrate im Betrieb:
+
+- `VentureSaveScheduler` merkt sich das serialisierte Abbild seines letzten EIGENEN Schriebs (`lastOwnSerialized`, `null` bis zum ersten Eigen-Schrieb) und liest unmittelbar VOR jedem `setItem` den aktuell gespeicherten Rohstand. Weicht dieser vom eigenen Anker ab (und der Anker existiert), handelt es sich um einen FREMD-Schrieb desselben Keys: der injizierbare Callback `onForeignWrite(storedRaw)` feuert, danach schreibt der eigene autoritative Stand unverändert weiter (Wins-Policy unangetastet, kein Zuschuss, keine Nachzahlung, keine Merge-Magie).
+- `createVentureStore` setzt das Flag `foreignConflict` genau einmal und notifiziert die Subscriber; der Hook-Export `store.foreignWriteConflict(): boolean` stellt es bereit. Der Zustand selbst bleibt von der Erkennung UNBERÜHRT (kein Rehydrate, kein Rollback) — die sichtbare Aufklärung (Dialog/Hinweis) baut bewusst der folgende UI-Pass.
+- Bekannte, dokumentierte Blinder-Fenster: Fremd-Schriebe VOR dem ersten Eigen-Schrieb der Session sowie während des Debounce-Fensters werden erst beim jeweils nächsten Schrieb bemerkt — konservatives Bias zugunsten der Stabilität, kein Datenverlust durch den Wächter selbst.
+
+**Minimal-Experiment (Unit-Ebene):** Vier Tests in `src/gamejam/__tests__/multitabGuard.test.ts` — (1) Scheduler-Level: ein simulierter Fremd-Schrieb zwischen zwei Eigen-Schrieben löst `onForeignWrite` mit dem durchgereichten Rohstand; (2) Stillhalte-Beweis: wiederholte Eigen-Flushes ohne Fremd-Einfluss erzeugen keinen Fehlalarm; (3) Store-Level: nach zwei Commits mit eingeschobenem Fremd-Schrieb steht `foreignWriteConflict() === true`, während Snapshot-Saldi bitidentisch bleiben (stardust/muted unversehrt); (4) Transport-Experiment: ein simuliertes `storage`-Event über einen EventTarget-Bus liefert Key und `newValue` sauber an einen Listener — die Medium-Tauglichkeit für den späteren UI-Pass ist damit belegt.
+
+**Ausstehend für den UI-Pass:** dezente Konfliktanzeige beim Lesen von `foreignWriteConflict()` (Empfehlung: ruhiger Slate-Hinweis, kein Alarm-Rot, NREF-konform), Acknowledge-Mechanik und optional ein Takeover-Dialog mit transparenter Wahl (Übernehmen/Fortführen) — bewusst NICHT Teil dieses Engine-Passes.
+

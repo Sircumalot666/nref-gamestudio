@@ -482,6 +482,19 @@ export const banner = {
   fadeMsBalanced: 250, // @req REQ-GJ-77
 } as const; // @req REQ-GJ-77
 
+// --- Loot-Grenzwall (Rescue-Pass) ---------------------------------------------------
+
+/**
+ * Weiche Grenzkante der Kaufmoeglichkeits-Pruefung in der Expeditions-
+ * Oekonomie: ein Kisten-Roll gilt als kaufnah, wenn roll >= preis -
+ * softFloorDelta. NREF-freundliche Entschaerfung an der Grenzkante —
+ * KEINE Ertragserhoehung, kein Zuschuss, keine Nachzahlung; die
+ * tatsaechlichen Buchungen bleiben unberuehrt. // @req REQ-GJ-65
+ */
+export const loot = {
+  softFloorDelta: 2, // @req REQ-GJ-65 — Grenzkante entschaerft, Ertraege unangetastet
+} as const;
+
 // --- Save-Format ------------------------------------------------------------------------
 
 export const saveFormat = {

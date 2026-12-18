@@ -36,6 +36,7 @@ import { MATERIAL_ICONS } from '../expedition/CrateCeremony.tsx';
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import { usableModuleSlots, type EquipOutcome, type ForgeAttemptResult } from '../../engine/venture/forge.ts';
+import { hasSoftFloorAccess } from '../../engine/venture/expeditions.ts'; // @req REQ-GJ-65
 import { deriveBonuses } from '../../engine/venture/derived.ts';
 import {
   forge as forgeParams,
@@ -372,6 +373,11 @@ export function SchmiedeDrawer({
   }, [state.modulesOwned]);
 
   const hoverable = instant ? 'transition-none' : 'transition-colors duration-200';
+
+  // P2: niedrigste gesperrte Rezept-Stufe (null = alles offen) steuert den
+  // einzigen Kurzhinweis im Rezeptbuch — disabled ohne Erklaerung soll es
+  // im Drawer nicht geben. // @req REQ-GJ-71
+  const lowestLockedTier = ([1, 3, 5] as const).find((tier) => workbenchLevel < tier) ?? null;
 
   const socketTile = (socketIdx: 0 | 1) => {
     const materialId = sockets[socketIdx];
@@ -736,7 +742,11 @@ export function SchmiedeDrawer({
                         <span
                           className={cn(
                             'shrink-0 text-right text-[10px] tabular-nums',
-                            coverable && parts >= cost ? 'text-[#94A3B8]' : 'text-[#A78BFA]',
+                            // Grenzwall: kaufnahe Rolls (>= preis - softFloorDelta)
+                            // beruhigen die Kante statt Alarm-Violett. // @req REQ-GJ-65
+                            (coverable && parts >= cost) || hasSoftFloorAccess(parts, cost)
+                              ? 'text-[#94A3B8]'
+                              : 'text-[#A78BFA]',
                           )}
                         >
                           {cost}
@@ -747,6 +757,16 @@ export function SchmiedeDrawer({
                   })}
               </div>
             ))}
+            {/* P2: Kurzhinweis NUR solange Rezepte wegen der Werkbank-Stufe
+                gesperrt sind — imperativ-kurz, kein Lehrtext. */}
+            {lowestLockedTier !== null && (
+              <p
+                data-testid="forge-cookbook-hint"
+                className="mt-2 px-1 text-[10px] leading-snug text-[#A78BFA]"
+              >
+                Hebe die Werkbank auf Stufe {lowestLockedTier}, um dieses Rezept zu schmieden.
+              </p>
+            )}
           </div>
         </section>
 

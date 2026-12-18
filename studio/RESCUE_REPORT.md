@@ -143,11 +143,11 @@ Start 12/12 unique Hashes/10 s · Juice 14.805 px vs. Ambient 3.364 px (4,4x), r
 
 **URTEIL: FREIGEBEN MIT AUFLAGEN** — keine NREF-Hartregel verletzt, kein Runde-3-Konsens gebrochen, keine verkappte Druck-Schiene, keine versteckte Wirtschaft.
 
-1. Sichtbarer +N-Ping: **✔ MIT BEDINGUNG** (Auflage 1) — sofortiger, sinnlicher Lohn am Kernmoment ersetzt sr-only; exakt das <1-s-Signal gegen Delay-Aversion/verkuerzten Verstaerkungsgradient (Wirkmechanismus nach Sonuga-Barke/Sagvolden); rein visuell, null Oekonomie-Aenderung, calm statisch.
-2. Crew-Namensschilder: **✔ MIT BEDINGUNG** (Auflage 3) — Verbundenheit ohne Leistungsdruck, deterministisch, ohne Beduerfnis-Felder (code-verifiziert: nur Ausschluss-Kommentar in crewLife.ts), kein stiller Streak-Ersatz.
-3. Relikt-Identitaet: **✔ MIT BEDINGUNG** (Auflagen 4-5) — Neugier-Sog statt Rang-Zaehler; Quoten-Klartext 35 % und 25 %-Cap bleiben unangetastet (Konsens Ziffer 2: Expedition bleibt Zusatz-Impuls).
-4. Welt-Sprache statt Pflichtenheft-Prosa: **✔ MIT BEDINGUNG** (Auflage 2) — 3-Sekunden-Regel erfuellt, Chance-Transparenz bleibt voll lesbar; Degression muss als Nicht-Null erkennbar bleiben.
-5. Andock-Feier: **✔** — Zeilen-Flash 1 s + ein Satz haelt Konsens Ziffer 5 exakt (kein Partikelsturm, keine Versammlung, 1-s-Hardcap, calm statisch, 0 Wirtschaftsaenderung).
+1. Sichtbarer +N-Ping: **JA, MIT BEDINGUNG** (Auflage 1) — sofortiger, sinnlicher Lohn am Kernmoment ersetzt sr-only; exakt das <1-s-Signal gegen Delay-Aversion/verkuerzten Verstaerkungsgradient (Wirkmechanismus nach Sonuga-Barke/Sagvolden); rein visuell, null Oekonomie-Aenderung, calm statisch.
+2. Crew-Namensschilder: **JA, MIT BEDINGUNG** (Auflage 3) — Verbundenheit ohne Leistungsdruck, deterministisch, ohne Beduerfnis-Felder (code-verifiziert: nur Ausschluss-Kommentar in crewLife.ts), kein stiller Streak-Ersatz.
+3. Relikt-Identitaet: **JA, MIT BEDINGUNG** (Auflagen 4-5) — Neugier-Sog statt Rang-Zaehler; Quoten-Klartext 35 % und 25 %-Cap bleiben unangetastet (Konsens Ziffer 2: Expedition bleibt Zusatz-Impuls).
+4. Welt-Sprache statt Pflichtenheft-Prosa: **JA, MIT BEDINGUNG** (Auflage 2) — 3-Sekunden-Regel erfuellt, Chance-Transparenz bleibt voll lesbar; Degression muss als Nicht-Null erkennbar bleiben.
+5. Andock-Feier: **JA** — Zeilen-Flash 1 s + ein Satz haelt Konsens Ziffer 5 exakt (kein Partikelsturm, keine Versammlung, 1-s-Hardcap, calm statisch, 0 Wirtschaftsaenderung).
 
 **Auflagen (operativ, je 1 Satz):**
 1. Der +N-Ping zeigt den echten Gesamtlohn inkl. Meilenstein-Bonus (+2), und die Optik "Blitz 5 vs. Fokus 1" wird entschärft (Neukalibrierung SPARKS_PER_TASK oder kontextualisierte Anzeige) — echte Arbeit darf optisch nie wie ein Bruchteil eines Blitz-Sprints wirken; Schwellen in jamParameters.ts.

@@ -15,6 +15,7 @@
 // daten nach aussen — die Beute entsteht ERST hier. // @req REQ-GJ-65
 
 import {
+  loot,
   relicHomeSector,
   relics as relicConfigs,
   sectors as sectorConfigs,
@@ -236,6 +237,17 @@ function spanDraw(journal: () => number, span: readonly [number, number]): numbe
 function percentHit(journal: () => number, pct: number): boolean {
   const threshold = Math.round(pct * PERCENT_UNITS); // @req REQ-GJ-65
   return journal() % CHANCE_UNITS < threshold; // @req REQ-GJ-65
+}
+
+/**
+ * Kaufmoeglichkeits-Grenzwall der Expeditions-Oekonomie (Rescue-Pass):
+ * ein Kisten-Roll traegt eine Teile-frische Kaufmoeglichkeit, wenn er die
+ * Preiskante minus softFloorDelta erreicht. Ausschliesslich Prüf-SIGNAL —
+ * die eigentlichen Buchungen (Kosten, Ertraege) bleiben bitidentisch;
+ * kein Zuschuss, keine Nachzahlung. // @req REQ-GJ-65
+ */
+export function hasSoftFloorAccess(roll: number, price: number): boolean {
+  return roll >= price - loot.softFloorDelta; // @req REQ-GJ-65
 }
 
 /**

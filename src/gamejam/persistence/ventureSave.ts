@@ -654,6 +654,10 @@ export interface VentureSaveSchedulerDeps {
   saveKey?: string;
   onWritten?(stamped: VentureState): void;
   debounceMs?: number;
+  /** Multi-Tab-Waechter (Rescue-Pass): ein FREMD-Schrieb auf denselben
+   * Save-Key wurde vor dem eigenen Schrieb erkannt. KEIN Blind-Rehydrate —
+   * nur das dezente Konflikt-Flag. // @req REQ-GJ-56 */
+  onForeignWrite?(storedRaw: string): void;
 }
 
 /**
@@ -670,6 +674,9 @@ export class VentureSaveScheduler {
   private writes = 0;
   private readonly deps: VentureSaveSchedulerDeps;
   private readonly debounceMs: number;
+  /** Seriellisiertes Abbild des letzten EIGENEN Schriebs (Multi-Tab-
+   * Waechter-Anker; null bis zum ersten Eigen-Schrieb). // @req REQ-GJ-56 */
+  private lastOwnSerialized: string | null = null; // @req REQ-GJ-56
 
   constructor(deps: VentureSaveSchedulerDeps) {
     this.deps = deps;
@@ -727,7 +734,20 @@ export class VentureSaveScheduler {
   private performWrite(): void {
     const nowMs = this.deps.now();
     const stamped: VentureState = { ...this.deps.getState(), lastSeenMs: nowMs };
-    this.deps.storage.setItem(this.deps.saveKey ?? VENTURE_SAVE_KEY, serializeVentureState(stamped));
+    const serialized = serializeVentureState(stamped);
+    // Multi-Tab-Waechter (Rescue-Pass): FREMD-Schrieb erkennen, OHNE den
+    // eigenen autoritativen Stand anzutasten — kein Blind-Rehydrate, nur
+    // das dezente Konflikt-Flag (Anzeige baut der UI-Pass). // @req REQ-GJ-56
+    const storedRaw = this.deps.storage.getItem(this.deps.saveKey ?? VENTURE_SAVE_KEY); // @req REQ-GJ-56
+    if (
+      this.lastOwnSerialized !== null &&
+      storedRaw !== null &&
+      storedRaw !== this.lastOwnSerialized
+    ) {
+      this.deps.onForeignWrite?.(storedRaw); // @req REQ-GJ-56
+    }
+    this.deps.storage.setItem(this.deps.saveKey ?? VENTURE_SAVE_KEY, serialized);
+    this.lastOwnSerialized = serialized; // @req REQ-GJ-56
     this.writes += 1;
     this.deps.onWritten?.(stamped);
   }

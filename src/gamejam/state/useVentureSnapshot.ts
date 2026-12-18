@@ -283,6 +283,10 @@ export interface VentureStore {
   handlePageHide(): void;
   flushSave(): void;
   writeCount(): number;
+  /** Multi-Tab-Konflikt-Flag (Rescue-Pass): ein FREMD-Tab schrieb auf
+   * unseren Save-Key. Dezentes Signal fuer den spaeteren UI-Pass — KEIN
+   * automatisches Rehydrate. // @req REQ-GJ-56 */
+  foreignWriteConflict(): boolean;
   /**
    * Entnimmt ALLE pending Ui-Event-Keys (W7 Engine-Seite): Rang- und
    * Kapitel-Banner-Trigger, dedupliziert gegen bannerDismissedKeys; die
@@ -373,12 +377,23 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   if (state !== beforeSignal) initDirty = true;
   lastRolloverDay = todayIso(initNow);
 
+  let foreignConflict = false; // @req REQ-GJ-56 — Multi-Tab-Waechter (Rescue-Pass)
+
   const save = new VentureSaveScheduler({
     storage: deps.storage,
     now,
     getState: () => state,
     onWritten: (stamped) => {
       state = stamped;
+    },
+    // Fremd-Schrieb auf dem gemeinsamen Save-Key: dezentes Konflikt-Flag
+    // setzen (einmalig), Zustand UND Saves bleiben unangetastet — die
+    // sichtbare Aufloesung uebernimmt der spaetere UI-Pass. // @req REQ-GJ-56
+    onForeignWrite: () => {
+      if (!foreignConflict) {
+        foreignConflict = true; // @req REQ-GJ-56
+        notify();
+      }
     },
   });
 
@@ -548,6 +563,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     handlePageHide: () => save.flush(),
     flushSave: () => save.flush(),
     writeCount: () => save.writeCount(),
+    foreignWriteConflict: () => foreignConflict, // @req REQ-GJ-56
     drainUiEvents: () => pendingUiEvents.splice(0, pendingUiEvents.length), // @req REQ-GJ-77
     dispose: () => {
       disposed = true;
@@ -631,4 +647,18 @@ export function useVentureSnapshot(): { state: VentureState; actions: VentureSto
   const store = getSharedVentureStore();
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   return { state, actions: store.actions };
+}
+
+/**
+ * P11-Bruecke: dezentes Multi-Tab-Konflikt-Flag als React-Primitive.
+ * Boolescher Getter + derselbe Subscribe-Kanal — kein Objekt-Identitaets-
+ * Stress fuer useSyncExternalStore. // @req REQ-GJ-56
+ */
+export function useForeignWriteConflict(): boolean {
+  const store = getSharedVentureStore();
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.foreignWriteConflict(),
+    () => store.foreignWriteConflict(),
+  ); // @req REQ-GJ-56
 }

@@ -50,7 +50,12 @@ export function stationEffectText(station: StationId, level: number): string {
     }
     case 'workbench': {
       const slots = moduleSlotsForLevel(level);
-      return slots <= 0 ? 'Noch keine aktiven Modul-Slots' : `${slots} aktive Modul-Slots`;
+      // P8: Numeruskongruenz — genau EIN Slot bekommt Singular.
+      return slots <= 0
+        ? 'Noch keine aktiven Modul-Slots'
+        : slots === 1
+          ? '1 aktiver Modul-Slot'
+          : `${slots} aktive Modul-Slots`; // @req REQ-GJ-58
     }
     case 'starProjector': {
       if (level <= 0) return 'Noch keine Boni';

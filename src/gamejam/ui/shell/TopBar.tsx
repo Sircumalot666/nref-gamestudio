@@ -133,6 +133,19 @@ export function TopBar(props: TopBarProps) {
 
       <span className="hidden h-5 w-px shrink-0 bg-[rgba(148,163,184,0.12)] lg:block" aria-hidden="true" />
 
+      {/* P3: Genau EIN sichtbarer Kapitel-Anker je Viewport — kompakte Mini-
+          Pill (Punkt+Nummer) unterhalb lg, Klartext-Zeile ab lg. // @req REQ-GJ-69 */}
+      <span
+        data-testid="venture-chapter-mini"
+        title={chapterLabel}
+        className="flex shrink-0 items-center gap-1 rounded-full border border-[rgba(148,163,184,0.12)] bg-[#121826]/60 px-1.5 py-0.5 lg:hidden"
+      >
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#38BDF8]" aria-hidden="true" />
+        <span className="whitespace-nowrap text-[10px] font-medium tabular-nums text-[#94A3B8]">
+          {progress === null ? 'Alle' : `K${fmt(progress.active)}`}
+        </span>
+      </span>
+
       <div
         data-testid="venture-chapter"
         className="hidden min-w-0 items-center gap-1.5 lg:flex"

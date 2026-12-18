@@ -30,12 +30,14 @@ import {
   selectRankProgress,
   selectResourceBundle,
   selectStations,
+  useForeignWriteConflict,
   useVentureSnapshot,
 } from './state/useVentureSnapshot.ts';
 import { WorkshopStage, type WorkshopSceneSnapshot } from './ui/workshop/WorkshopStage.tsx';
 import type { WorkshopFx } from './ui/workshop/WorkshopScene.tsx';
 import { TopBar } from './ui/shell/TopBar.tsx';
 import { BottomDock } from './ui/shell/BottomDock.tsx';
+import { ForeignTabNote } from './ui/shell/ForeignTabNote.tsx';
 import { PlannerDrawer } from './ui/planner/PlannerDrawer.tsx';
 import { StationenDrawer } from './ui/stations/StationenDrawer.tsx';
 import { ExpeditionenDrawer } from './ui/expedition/ExpeditionenDrawer.tsx';
@@ -72,6 +74,8 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const [ceremony, setCeremony] = useState<CrateLoot | null>(null);
   const [crateOpens, setCrateOpens] = useState(0);
   const { state, actions } = useVentureSnapshot();
+  // P11: Multi-Tab-Waechter (dezentes Flag, kein Blind-Rehydrate). // @req REQ-GJ-56
+  const foreignConflict = useForeignWriteConflict();
 
   const muted = selectMuted(state);
   const resources = selectResourceBundle(state);
@@ -382,6 +386,8 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
       {/* Offline-Modal (REQ-GJ-68): nur bei echtem Ertrag — blockiert
           bewusst bis zur Abholung (Esc/Backdrop loesen nicht). */}
       <OfflineModal gate={gate} onCollected={celebrateOffline} />
+      {/* P11: Multi-Tab-Notiz unten links — nur bei gesetztem Waechter-Flag. // @req REQ-GJ-56 */}
+      {foreignConflict && <ForeignTabNote key="foreign-tab-note" gate={gate} />}
       {/* Rang-/Kapitel-Banner (REQ-GJ-77): dezentes Overlay ueber der Buehne,
           ESC-schliessbar, dismissed Keys poppen nie erneut. */}
       <KapitelBanner gate={gate} />

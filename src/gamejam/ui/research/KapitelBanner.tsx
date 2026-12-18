@@ -26,6 +26,7 @@ import {
   loadDismissedBannerKeys,
   rememberDismissedBannerKey,
 } from './bannerLedger.ts';
+import { shiftNextDisplayable } from './bannerQueue.ts'; // @req REQ-GJ-77
 
 interface BannerContent {
   key: string; // deduplizierter Trigger-Key // @req REQ-GJ-77
@@ -110,13 +111,20 @@ export function KapitelBanner({ gate }: { gate: SenseGate }) {
   }, []);
 
   // Sequentielle Anzeige: sobald die Karte frei wird, rueckt der naechste
-  // Key nach (je ein ruhiger Blick, kein Stapel-Pop). // @req REQ-GJ-77
+  // Key nach (je ein ruhiger Blick, kein Stapel-Pop). Unresolvierte Kopf-
+  // Keys werden still verzehrt — Nachfolger blockieren NIE (Rescue-Pass:
+  // schnelles Doppel-Enqueue ueberspringt keinen sichtbaren Key).
+  // // @req REQ-GJ-77
   useEffect(() => {
     if (current !== null) return;
-    const nextKey = bufferRef.current.shift();
-    if (nextKey === undefined) return;
-    bufferedRef.current.delete(nextKey);
-    const content = bannerContentForKey(nextKey);
+    const shift = shiftNextDisplayable(bufferRef.current, bannerContentForKey); // @req REQ-GJ-77
+    if (shift.consumed === 0) return;
+    for (let i = 0; i < shift.consumed; i += 1) {
+      const dropped = bufferRef.current.shift(); // @req REQ-GJ-77
+      if (dropped !== undefined) bufferedRef.current.delete(dropped); // @req REQ-GJ-77
+    }
+    if (shift.key === null) return;
+    const content = bannerContentForKey(shift.key);
     if (content === null) return;
     setCurrent(content);
   }, [current, pulse]);
