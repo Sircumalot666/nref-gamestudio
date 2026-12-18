@@ -60,3 +60,52 @@ Drohne (`props/drone-collector-hover.png`) steht dauerhaft sichtbar auf der rech
 - **Top-Bar (max. 52px):** Bauteile (+X/min), Energiezellen, Sternenstaub, Rang + XP-Balken, aktuelles Kapitel-Ziel, Leichter Tag, Reiz-Modus, exakt EIN Audio-Mute-Button.
 - **Freie Raum-Buehne (mind. 75 % Hoehe):** Keine dunkle Kasten-Wand mehr ueber der Werkstatt.
 - **Bottom-Dock (max. 56px):** 5 Buttons (`Aufgaben`, `Stationen`, `Expeditionen`, `Schmiede`, `Forschung & Regal`) oeffnen saubere Drawer; `Esc` schliesst sie wieder.
+
+## 6. Ausbau Phase 4A: Flugplan, Tages-Last, Takt-Oekonomie & Erfolgs-Recap
+Wir drehen die Anreizlogik um: Nicht blindes Ueberladen eines Tages wird am staerksten belohnt, sondern realistisches Eintakten, rechtzeitiges Entlasten und bewusstes Abschliessen — weiterhin strikt ohne Strafen, ohne Verfall und ohne neue Waehrungen.
+
+### Planer-Struktur (weiterhin 5 Dock-Buttons, keine neue Leiste)
+Der bestehende `Aufgaben`-Drawer wird zum 5-Tab-Planer: `Heute` | `Woche` | `Leitstern` | `Ideen` | `Rueckblick` (das bisherige `Erledigt`-Protokoll lebt chronologisch unterhalb der Recap-Karten im Tab `Rueckblick`).
+
+### Tages-Last & Ueberlastungs-Bremse
+- **Last-Punkte pro Aufgabe:** `Kleiner Schritt` = 1, `Standard` = 2, `Grosser Brocken` = 4.
+- **Tages-Kapazitaet:** `Normal` = 8 Last, `Leicht` = 4 Last (automatisch aktiv bei `Leichter Tag`), `Ruhe` = 2 Last; pro Tag frei zwischen 2 und 12 anpassbar. Optionale Fix-Blocker (`Langer Termin -2`, `Voller Tag -4`) senken die freie Kapazitaet transparent.
+- **Weiche Schichten im Tab `Heute`:** `Start`, `Kern`, `Ausklang` (frei verschiebbar, keine starren Uhrzeiten).
+- **Fokus-Modus „Nur 1 Ding jetzt“:** Blendet die uebrige Liste aus und zeigt genau den gewaehlten Schritt neben der ruhigen Werkstatt (optionaler, straffrei abbrechbarer Timer: 10 / 15 / 25 Min.).
+- **Sanfte Bremse statt Verbot:** Uebersteigt die geplante Last das Tageslimit, zeigt die Planer-Kopfzeile ruhig den Stand (z. B. `10 / 8`), Okafor gibt einmalig pro Tag einen warmen Hinweis, und ein 1-Klick-Button `Sanft entlasten` schlaegt vor, den juengsten grossen Brocken auf einen freien Wochentag zu schieben oder zu zerlegen.
+
+### 7-Tage-Flugplan (Tab `Woche`)
+- Zeigt die naechsten 7 Tage mit Tages-Modus, Fix-Blocker, Last-Balken (`belegt / Limit`) und optionalen Ziel-Markierungen.
+- Aufgaben lassen sich per Drag-and-Drop UND per 1-Klick-Tagesauswahl (Tastatur-tauglich) zwischen Tagen verschieben.
+- **Straffreie Vortags-Uebernahme:** Blieben am Vortag Aufgaben offen, erscheint beim ersten Oeffnen kein rotes Ueberfaellig-Warnzeichen, sondern eine ruhige Auswahl je Aufgabe: `Heute mitnehmen`, `Auf freien Tag schieben` oder `Parken`.
+
+### Umgedrehte Spielmechanik (nur bestehende Waehrungen)
+- **Takt-Bonus (1x/Tag):** Mindestens 1 Aufgabe aus `Kern` erledigt und geplante Tages-Last <= Tageslimit -> +1 Energiezelle, +3 Sternenstaub und ruhige Generator-Resonanz (+15 % Bauteil-Produktion bis Tagesende).
+- **Kalibrierungs-Bonus (1x/Tag):** Einen ueberladenen Tag aktiv durch Verschieben oder Zerlegen wieder auf <= Tageslimit gebracht -> +20 XP + warme Okafor-Bestaetigung.
+- **Puffer-Zelle (Hyperfokus-Schutz):** Aufgaben jenseits des Tageslimits liefern weiter vollen NREF-Ertrag und laden zusaetzlich eine ruhige `Puffer-Zelle` auf (max. 2 speicherbar). An einem `Leichten Tag` oder `Ruhe`-Tag per 1 Klick einloesbar (+1 Energiezelle, +40 Bauteile).
+- **Wochen-Versorgungskapsel (kein Streak-Zwang):** 3 ausgewogene Tage in der laufenden Kalenderwoche (egal welche Wochentage) schalten 1 kostenlose Versorgungskiste auf der Rampe frei.
+
+### Erfolgs-Recap (Tab `Rueckblick`)
+- Zeigt gegen Erfolgs-Blindheit jederzeit konkret, was geschafft wurde — umschaltbar zwischen `Heute`, `Diese Woche` und `Gesamt`: erledigte Schritte & Unterpunkte, abgeschlossene Brocken, ausgewogene Takt-Tage, bewusst getroffene Entlastungen, Werkstatt-Zuwachs (Kisten, Module, Rang) sowie ab Phase 4B Leitstern-Etappen und geparkte Funken.
+- Einmal pro Kalenderwoche (oder jederzeit per Button `Wochen-Rueckblick`) oeffnet sich eine ruhige, Esc-schliessbare Rueckschau-Karte mit warmem Okafor-Fazit — strikt positiv, null Vorwuerfe bei leeren oder ruhigen Tagen.
+
+## 7. Ausbau Phase 4B: Leitstern (Grand Goal), Funken-Speicher & Zerlege-Werkbank
+### Der Leitstern (Tab `Leitstern`, WIP-Limit = 1)
+- Genau **ein** aktives Grossziel gleichzeitig (z. B. ein echtes Lebens- oder Studienprojekt) mit 4 bis 6 frei benennbaren Etappen und optionalem Zieldatum.
+- Jede Aufgabe kann dem aktiven Leitstern und einer seiner Etappen zugeordnet werden.
+- Parallel waechst im Spiel ein sichtbares Missions-Bauwerk (Orbital-Relais / Fern-Sonde) ueber die Etappen mit (dezenter Fortschritt auf der Buehne bzw. im Leitstern-Kopf).
+- **Etappen-Kiste:** Jede abgeschlossene Etappe wirft sofort eine klickbare Etappen-Kiste ab (Bauteile, Materialien, Sternenstaub).
+- **Durchgezogen-Verewigung:** Ist der gesamte Leitstern abgeschlossen, gibt es ein einmaliges Abschluss-Banner, Bonus-Belohnungen und einen dauerhaften Ehren-Eintrag in der Chronik im Tab `Rueckblick`. Pausieren oder Wechseln ist jederzeit ohne Strafe moeglich (Fortschritt bleibt eingefroren erhalten).
+
+### Funken-Speicher (Tab `Ideen`)
+- **Null-Reibung-Erfassung:** Einzeiliges Eingabefeld (auch direkt ueber einen kleinen Schnell-Knopf in der Planer-Kopfzeile erreichbar): nur Titel eingeben, Enter, sicher aus dem Kopf — null Pflichtfelder.
+- **Vier klare Lebensphasen:** `Funke` (nur geparkt), `Reifung` (naeher geprueft), `Aktiv` (in Leitstern oder Planer uebernommen), `Verabschiedet` (bewusst aussortiert ohne schlechtes Gewissen).
+- **Park-Bonus (1x/Tag):** Eine neue Idee im Funken-Speicher ablegen statt impulsiv die laufende Aufgabe abzubrechen -> +10 XP + ruhiger Okafor-Spruch.
+
+### Zerlege-Werkbank (fuer `Ideen` und `Grosse Brocken`)
+- Jeder `Grosse Brocken` und jeder Eintrag im Funken-Speicher bietet `In kleine Schritte zerlegen` mit 3 kurzen Leitfragen:
+  1. *Woran erkenne ich, dass es fertig ist?* (1 Satz)
+  2. *Was ist der kleinste erste 5-Minuten-Handgriff?*
+  3. *Was sind die naechsten 2 Schritte danach?*
+- **Progressive Sichtbarkeit:** Die erzeugten Schritte landen als `Kleiner Schritt`-Kette; im Tab `Heute` sind standardmaessig nur die naechsten 1 bis 3 Schritte sichtbar, weitere Schritte ruhen verdeckt dahinter und ruecken automatisch nach.
+- **Abschluss-Bonus:** Werden alle zerlegten Schritte eines Projekts/Brockens vollstaendig erledigt, gibt es einmalig +5 Sternenstaub und +1 Bonus-Material.
