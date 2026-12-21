@@ -140,3 +140,25 @@ Planen und Spielen werden raeumlich sauber getrennt, bleiben aber mit 1 Klick vo
 ### UI-Hygiene & Playtest-Fixes
 - **Okafor-Wegpunkte:** Lauf- und Stehkoordinaten auf den freien Werkstattboden korrigieren (kein Stehen mehr auf dem Amboss).
 - **Sauberer Neustart:** Geschuetzter Button `Spielstand zuruecksetzen` mit explizitem Bestaetigungs-Dialog (erreichbar im Cockpit-Kopf / Profil), der `gamejam.venture.v4` sauber auf einen frischen Tag-1-Start zuruecksetzt.
+
+## 10. Ausbau Phase 7: Ein-Seiten-Cockpit & selbsterklaerende Werkstatt (UX-Konsolidierung)
+Kein Feature-Verlust, aber radikale Klarheit: Das Cockpit buendelt alle Planungs-Werkzeuge auf einer einzigen, bildschirmfuellenden Seite ohne 5-Tab-Menue, und die Werkstatt zeigt jederzeit klar, wie der Spielkreislauf funktioniert und was als Naechstes moeglich ist.
+
+### Das Ein-Seiten-Cockpit (volle Breite & Hoehe, keine 5 Untermenues)
+- **Stabiles Vollbild-Raster:** Nutzt die verfuegbare Viewport-Breite sauber aus (bis 1920+ px sinnvoll proportioniert, kein kleiner Kasten im leeren Schwarz, kein Abrutschen der Seitenleiste).
+- **Kopfzeile (1 ruhige Zeile mit Klartext-Labels):**
+  - Kompakter **Leitstern-Balken** (zeigt aktives Grossziel + Etappenstand; Klick oeffnet das Leitstern-Modal zum Anlegen/Bearbeiten/Pausieren/Archiv).
+  - Klar beschriftete Kennzahlen (`Last 0/8`, `Quest-Zeit 0/240 Min.`, `Puffer 0/2` — keine nackten Raetsel-Icons).
+  - Aktive Werkstatt-Sprungpunkte (`Kiste bereit`, `Ausbau fertig`), Button `Rueckblick` (oeffnet Erfolgs-Recap + Erledigt-Log + Chronik als ruhiges Esc-Modal), klar beschrifteter Button `Neustart` (kein Schild-Raetsel-Icon) und Primaer-Button `Zur Werkstatt`.
+- **Linke Seitenleiste (~26 % Breite, fest verankert):**
+  - `+ Neue Quest`
+  - **Quest-Brett** (wiederkehrende Routinen per Drag-and-Drop oder 1-Klick in den Kalender)
+  - **Ideen-Parkplatz (Funken)** direkt darunter: genau EIN Eingabefeld `Idee parken...` + kompakte Liste mit Status-Filter und 1-Klick-Aktionen (`Zerlegen`, `Als Leitstern`, `Verabschieden`).
+- **Hauptflaeche rechts (~74 % Breite, volle Hoehe):**
+  - Der **Kalender** mit schlichtem `Tag | Woche`-Umschalter: `Tag` nutzt die volle Hoehe fuer 06:00–22:00 ohne abgeschnittene Uhrzeiten; `Woche` zeigt 7 breite Spalten Mo–So mit kompaktem Modus-Chip (keine 7 offenen Dropdown-Bloecke); `Vorrat` sauber einklappbar darunter.
+
+### Selbsterklaerende Werkstatt & klarer Spielkreislauf
+- **Dynamischer „Naechster Schritt“-Kompass:** Dezente, klickbare Hinweis-Leiste am oberen Buehnenrand (unterhalb TopBar, blockiert die Buehne nicht). Zeigt kontextabhaengig genau den einen naechsten sinnvollen Spielschritt (z. B. Kiste abholen -> Ausbau abnehmen -> Drohne starten -> Modul schmieden -> Station ausbauen -> Quest im Cockpit starten) und springt per Klick direkt dorthin.
+- **Sichtbare Stations-Anker auf der Buehne:** Dezente, lesbare Etiketten direkt an Generator, Werkbank, Landeplattform und Sternenprojektor (mit Stufe und goldenem Aktionspunkt, wenn etwas bereit/baubar ist), die direkt den passenden Bereich oeffnen.
+- **4-Schritte-Kreislauf-Karte (`Spielprinzip`):** Per 1 Klick aus TopBar/Kompass oeffenbares, kurzes Esc-Modal, das den Zusammenhang in 4 Schritten erklaert (Quest-Zeit -> Bauteile & Energiezellen -> Drohne holt Materialien/Kisten -> Schmiede & Ueber-Nacht-Ausbau).
+- **Verstaendliche Drawer & TopBar:** TopBar-Ressourcen mit klaren Tooltips/Kurzlabels; jeder Werkstatt-Drawer erklaert in einer einzigen ruhigen Kopfzeile seinen Zweck im Kreislauf (z. B. *„Schmiede: Kombiniere Expeditions-Materialien zu festen Werkstatt-Boni“*).

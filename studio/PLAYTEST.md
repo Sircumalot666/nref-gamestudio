@@ -38,3 +38,8 @@ Datenschutz: nur Kürzel notieren, keine Gesundheitsangaben. Das ist ein informe
 - **Layout-Befund:** Der schmale rechte Planer-Drawer erwuerkt den Zeitstrahl und das Quest-Brett; die Wochenansicht zerfaellt in 7 gestapelte Dropdown-Zeilen.
 - **Navigation:** Der Nutzer soll zuerst in Ruhe eintakten, bevor er ins Spiel wechselt. Der Kalender gehoert auf eine eigene vollflaechige Cockpit-Seite als Kommandozentrale, von der aus man ueberall hin gelangt (Werkstatt, Stationen, Expeditionen, Schmiede, Forschung, Leitstern, Ideen, Rueckblick).
 - **UI-Hygiene:** Doppelte Schichten (`Start/Kern/Ausklang`) neben dem Zeitstrahl entfernen; Okafor-Wegpunkt korrigieren (stand auf dem Amboss); geschuetzte Spielstand-Reset-Funktion fuer frische Durchlaeufe ergaenzen.
+
+## 2026-12-21 — Playtest Runde 3 — Ein-Seiten-Cockpit & Spiel-Verstaendlichkeit (Stand Phase 6)
+- **Cockpit-Bruch 1 (Layout):** Auf grossen Monitoren klebt das Cockpit schmal mit viel Leerflaeche; in `Leitstern`, `Ideen` und `Rueckblick` rutscht die rechte Spalte komplett nach unten; `Idee/Funke parken` erscheint doppelt; `06:00` ist abgeschnitten.
+- **Cockpit-Bruch 2 (5 Untermenues):** `Tag`, `Woche`, `Leitstern`, `Ideen` und `Rueckblick` als 5 Kalender-Tabs zerpfluecken die Bedienung. Alles soll sauber auf EINE vollflaechige Cockpit-Seite gebuendelt werden, ohne Funktionen zu verlieren.
+- **Werkstatt-Bruch (Unklarer Sinn):** Vier textlastige Drawer (`Stationen`, `Expeditionen`, `Schmiede`, `Forschung & Regal`) und unbeschriftete Icons (`0/8`, `0/240`, `0/2`, Schild-Symbol fuer Reset) machen nicht klar, wie die Systeme zusammenhaengen und was der naechste sinnvolle Schritt ist.
