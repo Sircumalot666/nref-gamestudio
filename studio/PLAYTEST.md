@@ -26,3 +26,10 @@ Datenschutz: nur Kürzel notieren, keine Gesundheitsangaben. Das ist ein informe
 
 | Datum | Kürzel | Version | Bester Moment | Hängengeblieben bei | Morgen wieder? Warum? |
 |---|---|---|---|---|---|
+
+## 2026-12-21 — Erster vollstaendiger Mensch-Playtest (Stand Phase 4A+4B)
+- **Gesamteindruck:** Technisch sauber, aber spielerisch zu langweilig — die Systeme haengen noch nicht spuerbar zusammen.
+- **Bruch 1 (Fehlende Kausalitaet):** Aufgaben lassen sich eintragen und Sekunden spaeter abhaken, ohne spuerbare Verbindung zur Spielwelt.
+- **Bruch 2 (Kalender falsch platziert):** Der Kalender versteckt sich im Drawer, statt der Einstieg zu sein, der den Spieler in die heutige Spielrunde schiebt.
+- **Bruch 3 (Tag-1-Durchrush):** Man kann an einem einzigen Tag praktisch alles ausbauen — dadurch geht jeder Langzeit-Sog verloren.
+- **Zielbild (Dual-Focus):** Selbstorganisation und Spiel sind gleichberechtigte Hauptfokusse. Zeitblock-Kalender mit Quest-Brett fuer wiederkehrende Routinen, Pflicht-Zeitschaetzung, Quest-Split mit proportionalem Loot, aktiver Mission-Run in der Werkstatt und echtes Tages-Pacing (Reifung ueber Nacht).
