@@ -88,7 +88,13 @@ describe('ventureSave: RoundTrip v4 (REQ-GJ-56)', () => {
     const storage = memoryStorage();
     storage.setItem(VENTURE_SAVE_KEY, serializeVentureState(state));
     const loaded = loadVentureState(storage, T_TODAY + 60_000);
-    expect(loaded).toEqual(state);
+    // Fokus-Felder sind bewusst EPHEMER (Sitzungs-Gedaechtnis der Snapshot-
+    // Schicht, Store normalisiert sie beim Boot) — der Save-RoundTrip verge-
+    // licht deshalb die persistierbare Projektion.
+    const { focusActive, focusTaskId, ...persistable } = state;
+    expect(loaded).toEqual(persistable);
+    expect(loaded.focusActive).toBeUndefined(); // neutral geladen, kein Phantom-Zustand
+    expect(loaded.focusTaskId).toBeUndefined();
   });
 
   it('leerer Storage startet frisch (0 Bauteile, 3 Zellen, Rang 1, Ton an)', () => {

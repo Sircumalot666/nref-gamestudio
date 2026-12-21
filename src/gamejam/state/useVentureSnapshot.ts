@@ -13,13 +13,17 @@
 // Save-Spam. // @req REQ-GJ-56, REQ-GJ-57, REQ-GJ-65, REQ-GJ-67
 
 import { useSyncExternalStore } from 'react';
-import { stationLevel, xpForNextRank } from '../config/jamParameters.ts';
+import { cadence as cadenceParams, dayLoad as dlParams, stationLevel, xpForNextRank } from '../config/jamParameters.ts';
 import type {
   ChapterProgress,
+  DayConfig,
+  DayMode,
   ExpeditionsState,
   GrandGoal,
   GoalCrateHold,
+  Layer,
   OfflineReport,
+  RecapPeriod,
   ResourceBundle,
   SectorId,
   Sense,
@@ -43,6 +47,7 @@ import {
   checkSubItem as checkSubItemInState,
   completeTask as completeTaskInState,
   createTask as createTaskInState,
+  dayIsoOf,
   deleteTask as deleteTaskInState,
   editTask as editTaskInState,
   moveTaskDown as moveTaskDownInState,
@@ -53,6 +58,30 @@ import {
   type TaskEditPatch,
   type TaskInput,
 } from '../engine/venture/tasks.ts';
+import {
+  applySchedule,
+  blockerDelta,
+  cadenceDayKey,
+  chargeBufferCell,
+  claimCalibrationBonus,
+  claimTaktBonus,
+  computeDayLoad,
+  dayLimit,
+  isIsoDay,
+  isOverloaded,
+  markCapsuleWeek,
+  openCarriedFromPrevDays,
+  redeemBufferCell,
+  registerBalancedDay,
+  unassignTask,
+  weekKeyOf,
+  weeklyCapsuleCheck,
+  type BufferRedeemOutcome,
+  type CalibrationClaimOutcome,
+  type ScheduleOutcome,
+  type TaktClaimOutcome,
+  type TaktContext,
+} from '../engine/venture/cadence.ts';
 import {
   chapterProgress,
   evaluateChapters,
@@ -107,6 +136,7 @@ import {
   assignTaskToStage as assignTaskToStageInState,
   completeStage as completeStageInState,
   createGrandGoal as createGrandGoalInState,
+  enqueueSupplyCrate,
   openGoalCrate as openGoalCrateInState,
   pauseGrandGoal as pauseGrandGoalInState,
   releaseNextGoalCrate,
@@ -118,6 +148,7 @@ import {
   type GoalTransitionOutcome,
   type GrandGoalCreateOutcome,
   type StageCompletionOutcome,
+  type SupplyCrateRoute,
 } from '../engine/venture/grandGoal.ts';
 import {
   captureSpark as captureSparkInState,
@@ -127,7 +158,13 @@ import {
   type SparkConversionOutcome,
   type SparkStatusOutcome,
 } from '../engine/venture/sparkBank.ts';
-import { computeRecapStats, type RecapRange, type VentureRecapStats } from '../engine/venture/recap.ts';
+import {
+  computeRecapStats,
+  computeRecapStatsForPeriod,
+  computeWeeksReviewState,
+  type RecapRange,
+  type VentureRecapStats,
+} from '../engine/venture/recap.ts';
 import {
   type MaterialId,
   type ModuleId,
@@ -309,7 +346,103 @@ export function selectRecapStats(state: VentureState, range?: RecapRange): Ventu
   return computeRecapStats(state, range); // @req REQ-GJ-93
 }
 
+// --- Kadenz-Schicht (Phase 4A, Staffel B): Selektoren -----------------------------
+
+/** Sicht einer Tageslast: Last, Grenze, Ueberladen — alles ganzzahlig. // @req REQ-GJ-80 */
+export interface DayLoadView {
+  dateIso: string; // @req REQ-GJ-80
+  load: number; // @req REQ-GJ-80
+  limit: number; // @req REQ-GJ-80
+  overloaded: boolean; // @req REQ-GJ-80
+}
+
+/** Tageslast-Selektor (Lazy-Auswertung, kein Timer). // @req REQ-GJ-80 */
+export function selectDayLoad(state: VentureState, dateIso: string): DayLoadView {
+  const load = computeDayLoad(state, dateIso); // @req REQ-GJ-80
+  const limit = dayLimit(state.dayConfigs[dateIso], state.lighterDay); // @req REQ-GJ-79
+  return { dateIso, load, limit, overloaded: isOverloaded(load, limit) }; // @req REQ-GJ-80
+}
+
+/** Ist der Tag ueberladen? (strikt groesser, Gleichheit ist okay). // @req REQ-GJ-80 */
+export function selectDayOverloaded(state: VentureState, dateIso: string): boolean {
+  return selectDayLoad(state, dateIso).overloaded; // @req REQ-GJ-80
+}
+
+/** Vortags-Rest: offene Aufgaben mit geplantem Datum vor heute (straffrei). // @req REQ-GJ-81 */
+export function selectCarriedFromYesterday(state: VentureState, nowMs: number): readonly TaskItem[] {
+  return openCarriedFromPrevDays(state, dayIsoOf(nowMs)); // @req REQ-GJ-79
+}
+
+/** Rueckblick nach Periode: 'today' | 'week' | 'all'. // @req REQ-GJ-86 */
+export function selectRecapForPeriod(
+  state: VentureState,
+  period: RecapPeriod,
+  nowMs: number,
+): VentureRecapStats {
+  return computeRecapStatsForPeriod(state, period, nowMs); // @req REQ-GJ-86
+}
+
+/** KW-Fortschritt 0..Schwelle fuer die Wochen-Rueckblick-Karte. // @req REQ-GJ-86 */
+export function selectWeeksReviewState(state: VentureState, nowMs: number): number {
+  return computeWeeksReviewState(state, nowMs); // @req REQ-GJ-86
+}
+
+/** Puffer-Ladungen 0..Cap (ganzzahlig, kein Verfall). // @req REQ-GJ-85 */
+export function selectBufferCharges(state: VentureState): number {
+  return state.bufferCharges; // @req REQ-GJ-85
+}
+
+/** Takt-Bonus des HEUTIGEN Tags bereits verbucht? (Resonanz-Anzeige). // @req REQ-GJ-83 */
+export function selectTaktClaimedToday(state: VentureState, nowMs: number): boolean {
+  return state.bonusClaims.taktDays.includes(dayIsoOf(nowMs)); // @req REQ-GJ-83
+}
+
+/** Kalibrierungs-Bonus des HEUTIGEN Tags bereits verbucht? // @req REQ-GJ-84 */
+export function selectCalibrationClaimedToday(state: VentureState, nowMs: number): boolean {
+  return state.bonusClaims.calibratedDays.includes(dayIsoOf(nowMs)); // @req REQ-GJ-84
+}
+
+/** Angebots-Stufen der Fokus-Timer (rein aus der Konfiguration). // @req REQ-GJ-82 */
+export function selectFocusTimerPresets(): readonly number[] {
+  return cadenceParams.focusTimersMin; // @req REQ-GJ-82
+}
+
+/** Fokus-Presets (Angebots-Stufen aus der Kadenz-Konfiguration). // @req REQ-GJ-79 */
+export function selectFocusPresets(): readonly number[] {
+  return cadenceParams.focusTimersMin; // @req REQ-GJ-79
+}
+
+/** Kalenderwochen-Key eines Tags (Weiterleitung an die Kadenz-Schicht). // @req REQ-GJ-86 */
+export function selectWeekKeyOf(dateIso: string): string {
+  return weekKeyOf(dateIso); // @req REQ-GJ-86
+}
+
+/** Aktueller dayKey einer Millisekunden-Zeit (Weiterleitung). // @req REQ-GJ-79 */
+export function selectCurrentDayKey(nowMs: number): string {
+  return cadenceDayKey(nowMs); // @req REQ-GJ-79
+}
+
 // --- Store -----------------------------------------------------------------------
+
+// --- Kadenz-Schicht (Phase 4A, Staffel B): Typen ----------------------------------
+
+/** Patch einer Tageskonfiguration (Merge auf den bestehenden Eintrag). // @req REQ-GJ-79 */
+export interface DayConfigPatch {
+  mode?: DayMode; // @req REQ-GJ-79
+  customLimit?: number; // @req REQ-GJ-79
+  termin?: boolean; // @req REQ-GJ-81
+  voller?: boolean; // @req REQ-GJ-81
+}/**
+ * Fokus-Modus `Nur 1 Ding jetzt` (EPHEMER, bewusst NICHT serialisiert):
+ * genau eine Aufgabe im Rampenlicht, Timer-Preset als Angebot (kein
+ * Zwang, Abbruch/Ablauf ohne Kosten). // @req REQ-GJ-82
+ */
+export interface VentureFocusState {
+  active: boolean; // @req REQ-GJ-82
+  taskId: string | null; // @req REQ-GJ-82
+  durationMs: number | null; // @req REQ-GJ-82
+  startedAtMs: number | null; // @req REQ-GJ-82
+}
 
 /** Test-injizierbare Abhaengigkeiten. // @req REQ-GJ-56 */
 export interface VentureStoreDeps {
@@ -388,6 +521,39 @@ export interface VentureStoreActions {
   createChainFromSpark(sparkId: string, answers: BreakdownAnswers): CreateChainOutcome; // @req REQ-GJ-91
   /** Schritt an Kette ergaenzen (bis maxStepsPerChain, sonst freundlich). // @req REQ-GJ-91 */
   addChainStep(chainId: string, title: string): AddStepOutcome; // @req REQ-GJ-91
+  // --- Kadenz-Schicht (Phase 4A, Staffel B) -----------------------------------
+  /** Aufgabe auf Kalendertag vormerken/schieben (Ebene optional). // @req REQ-GJ-79 */
+  assignToDay(taskId: string, dateIso: string, layer?: Layer): ScheduleOutcome; // @req REQ-GJ-79
+  /** Parken: aus der Tagesplanung zurueck in den Vorrat (straffrei). // @req REQ-GJ-79 */
+  unassignFromDate(taskId: string): ScheduleOutcome; // @req REQ-GJ-79
+  /** Tagesebene einer geplanten Aufgabe wechseln (Datum bleibt). // @req REQ-GJ-79 */
+  setLayer(taskId: string, layer: Layer): ScheduleOutcome; // @req REQ-GJ-79
+  /** Tageskonfiguration mergen (Mode/Grenze/Blocker). // @req REQ-GJ-79, REQ-GJ-81 */
+  setDayConfig(dateIso: string, patch: DayConfigPatch): void; // @req REQ-GJ-79
+  /** Takt-Bonus versuchen (Bedingungen + Idempotenz in der Kadenz-Schicht). // @req REQ-GJ-83 */
+  claimTakt(): TaktClaimOutcome; // @req REQ-GJ-83
+  /** Kalibrierungs-Bonus versuchen (idempotent je dayKey). // @req REQ-GJ-84 */
+  claimCalibration(): CalibrationClaimOutcome; // @req REQ-GJ-84
+  /** Puffer-Zelle einloesen (NUR leicht/ruhe, konstanter Ertrag). // @req REQ-GJ-85 */
+  redeemBuffer(): BufferRedeemOutcome; // @req REQ-GJ-85
+  /** Kapsel-Pruefung + Lieferung in die bestehende Kisten-Queue (idempotent). // @req REQ-GJ-86 */
+  deliverWeeklyCapsule(): { routed: SupplyCrateRoute | null; weekKey: string }; // @req REQ-GJ-86
+  /** Fokus-Modus starten (Preset aus cadence.focusTimersMin). // @req REQ-GJ-82 */
+  startFocus(taskId: string, presetMin: number): void; // @req REQ-GJ-82
+  /** Fokus-Modus beenden (Abbruch ohne Kosten). // @req REQ-GJ-82 */
+  stopFocus(): void; // @req REQ-GJ-82
+  /**
+   * Wochen-Kapsel oeffnen (Kadenz): Pruefung ueber weeklyCapsuleCheck; bei
+   * Trigger faellt GENAU EINE kostenlose Versorgungskiste (Inhalt laut
+   * jamParameters.cadence.weeklyCapsule) durch die BESTEHENDE Rampe/FIFO-
+   * Queue; der capsuleWeeks-Ledger bewacht GENAU 1x je KW (idempotent).
+   * // @req REQ-GJ-85
+   */
+  openWeeklyCapsule(): { routed: SupplyCrateRoute | null; weekKey: string }; // @req REQ-GJ-85
+  /** Fokus betreten: genau diese Aufgabe ins Rampenlicht (straffrei). // @req REQ-GJ-79 */
+  enterFocus(taskId: string): void; // @req REQ-GJ-79
+  /** Fokus verlassen: ohne Kosten, ohne Sanktion. // @req REQ-GJ-79 */
+  exitFocus(): void; // @req REQ-GJ-79
 }
 
 /** Store-Vertrag: Snapshot + Subscribe + Aktionen + Testgriffe. // @req REQ-GJ-56 */
@@ -410,6 +576,12 @@ export interface VentureStore {
    * // @req REQ-GJ-77
    */
   drainUiEvents(): string[];
+  /**
+   * Fokus-Modus-Snapshot (Phase 4A, Staffel B): EPHEMERER Sitzungszustand
+   * ausserhalb des v4-Saves; identische Subscribe-Kanal-Nutzung.
+   * // @req REQ-GJ-82
+   */
+  focusSnapshot(): VentureFocusState; // @req REQ-GJ-82
   dispose(): void;
 }
 
@@ -442,6 +614,16 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       ...state,
       activeSignalWindowMs: ACTIVE_SIGNAL_WINDOW_MS, // @req REQ-GJ-67
       activeSignalStartedAtMs: null, // @req REQ-GJ-67
+    };
+  }
+  // Fokus-Modus (Fabrik-Defaults beim Laden): aeltere v4-Staende ohne die
+  // Felder laden neutral — kein Rampenlicht gesetzt (straffreier Reset).
+  // // @req REQ-GJ-79
+  if (state.focusActive === undefined || state.focusTaskId === undefined) {
+    state = {
+      ...state,
+      focusActive: false, // @req REQ-GJ-79
+      focusTaskId: null, // @req REQ-GJ-79
     };
   }
   let lastTickMs = 0;
@@ -539,6 +721,21 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     save.markDirty();
   }
 
+  // Fokus-Modus (Phase 4A, Staffel B): EPHEMERER Sitzungszustand — bewusst
+  // NICHT im Save (Schema-Addon bleibt auf die Spec-Felder beschraenkt);
+  // Restart des Stores beginnt ruhig ohne Fokus. Identisches Notify-Kanal.
+  // // @req REQ-GJ-82
+  let focusSnap: VentureFocusState = {
+    active: false, // @req REQ-GJ-82
+    taskId: null, // @req REQ-GJ-82
+    durationMs: null, // @req REQ-GJ-82
+    startedAtMs: null, // @req REQ-GJ-82
+  }; // @req REQ-GJ-82
+  const setFocus = (patch: Partial<VentureFocusState>): void => {
+    focusSnap = { ...focusSnap, ...patch }; // @req REQ-GJ-82
+    notify();
+  };
+
   const notify = (): void => {
     for (const fn of listeners) fn();
   };
@@ -572,6 +769,81 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     }
     save.markDirty();
     notify();
+  };
+
+  // --- Kadenz-Helfer (Phase 4A, Staffel B): reine Aggregationen ---------------
+
+  /**
+   * planLast eines Tages: Summe der Last ALLER fuer den Tag geplanten Auf-
+   * gaben (offen + erledigt — die Kopfzeilen-Zahl bleibt nach dem Abhaken
+   * stabil, Entscheidungs-Log 2) abzueglich der Blocker, unten bei 0.
+   * Ruhende Kettenschritte ruhen auch hier (Kontinuitaet REQ-GJ-92).
+   * // @req REQ-GJ-80
+   */
+  const planLoadOfDay = (s: VentureState, dateIso: string): number => {
+    let load = 0; // @req REQ-GJ-80
+    for (const task of s.tasks) { // @req REQ-GJ-80
+      if (task.scheduledDate !== dateIso) continue; // @req REQ-GJ-80
+      const link = task.chainLink; // @req REQ-GJ-80
+      if (link !== null && link !== undefined && link.resting) continue; // @req REQ-GJ-92
+      load += dlParams.loadWeights[task.weight]; // @req REQ-GJ-80
+    }
+    load += blockerDelta(s.dayConfigs[dateIso]); // @req REQ-GJ-81
+    return Math.max(0, load); // @req REQ-GJ-80
+  };
+
+  /** Kern-Abschluesse des heutigen Tags (layer 'kern', doneAtMs heute). // @req REQ-GJ-83 */
+  const kernDoneToday = (s: VentureState, today: string): number => {
+    let count = 0; // @req REQ-GJ-83
+    for (const task of s.tasks) { // @req REQ-GJ-83
+      if (task.status !== 'done') continue; // @req REQ-GJ-83
+      if (task.scheduledDate !== today) continue; // @req REQ-GJ-83
+      if (task.layer !== 'kern') continue; // @req REQ-GJ-83
+      if (task.doneAtMs === null || dayIsoOf(task.doneAtMs) !== today) continue; // @req REQ-GJ-83
+      count += 1; // @req REQ-GJ-83
+    }
+    return count; // @req REQ-GJ-83
+  };
+
+  /**
+   * Kapsel-Lieferung (W7/Anker 4): loest die Kapsel-Pruefung aus und rou-
+   * tet GENAU EINE kostenlose Versorgungskiste durch die BESTEHENDE Rampe/
+   * FIFO-Queue; der capsuleWeeks-Ledger bewacht GENAU 1x je KW.
+   * // @req REQ-GJ-86
+   */
+  const runCapsuleDelivery = (
+    s: VentureState,
+    nowMs: number,
+  ): { state: VentureState; routed: SupplyCrateRoute | null; weekKey: string } => {
+    const check = weeklyCapsuleCheck(s, todayIso(nowMs)); // @req REQ-GJ-86
+    if (!check.triggered) return { state: s, routed: null, weekKey: check.weekKey }; // @req REQ-GJ-86
+    const enq = enqueueSupplyCrate(s, nowMs); // @req REQ-GJ-86
+    const marked = markCapsuleWeek(enq.state, check.weekKey); // @req REQ-GJ-86
+    return { state: marked, routed: enq.routed, weekKey: check.weekKey }; // @req REQ-GJ-86
+  };
+
+  /**
+   * Takt-Kaskade: Takt-Claim versuchen; bei Erfolg den Tag als ausgewoge-
+   * nen Tag registrieren und die Kapsel-Lieferung pruefen — alles reine
+   * State-Komposition, DER Aufrufer committet das Gesamtbild einmal.
+   * // @req REQ-GJ-83, REQ-GJ-86
+   */
+  const attemptTaktCascade = (s: VentureState, nowMs: number): VentureState => {
+    const today = todayIso(nowMs); // @req REQ-GJ-83
+    const context: TaktContext = {
+      kernDoneToday: kernDoneToday(s, today), // @req REQ-GJ-83
+      plannedLoad: planLoadOfDay(s, today), // @req REQ-GJ-80
+      limit: dayLimit(s.dayConfigs[today], s.lighterDay), // @req REQ-GJ-79
+    };
+    const claim = claimTaktBonus(s, today, context); // @req REQ-GJ-83
+    if (!claim.claimed) return s; // @req REQ-GJ-83
+    const registered = registerBalancedDay(claim.state, today); // @req REQ-GJ-86
+    return runCapsuleDelivery(registered.state, nowMs).state; // @req REQ-GJ-86
+  };
+
+  /** Kalibrierungs-Claim als reiner Verbuchungs-Hook (idempotent je dayKey). // @req REQ-GJ-84 */
+  const attemptCalibration = (s: VentureState, nowMs: number): VentureState => {
+    return claimCalibrationBonus(s, todayIso(nowMs)).state; // @req REQ-GJ-84
   };
 
   const tick = (): void => {
@@ -616,13 +888,33 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     moveTaskDown: (taskId) => commit(moveTaskDownInState(state, taskId)),
     promoteBacklog: (taskId) => commit(promoteBacklogInState(state, taskId)),
     completeTask: (taskId) => {
-      const result = completeTaskInState(state, taskId, now());
+      const nowMs = now();
+      const actor = state.tasks.find((t) => t.id === taskId) ?? null;
+      // Bewertungs-Anker zum ABSCHLUSS-Zeitpunkt: der Tag der Aufgabe
+      // (geplant) bzw. heute (ungeplant) und seine Last VOR dem Abhaken.
+      // // @req REQ-GJ-85
+      const preDay = actor === null ? null : (actor.scheduledDate ?? todayIso(nowMs)); // @req REQ-GJ-85
+      const preLoad = preDay === null ? 0 : computeDayLoad(state, preDay); // @req REQ-GJ-85
+      const preLimit = preDay === null ? 0 : dayLimit(state.dayConfigs[preDay], state.lighterDay); // @req REQ-GJ-85
+      const result = completeTaskInState(state, taskId, nowMs);
       if (result.state === state) return result; // No-Op (auch Anker-Sperre) // @req REQ-GJ-91
       // Zerlege-Ketten-Nachfassung (Phase 4B): war der Abschluss ein Ketten-
       // glied, prueft dies den automatischen Anker-Abschluss + Ketten-Bonus
       // in DEMSELBEN Commit (atomares Gesamtbild). // @req REQ-GJ-92
-      const chainFollowup = applyChainProgressAfterStep(result.state, taskId, now()); // @req REQ-GJ-92
-      commit(chainFollowup.state); // @req REQ-GJ-92
+      const chainFollowup = applyChainProgressAfterStep(result.state, taskId, nowMs); // @req REQ-GJ-92
+      let merged = chainFollowup.state; // @req REQ-GJ-92
+      // Puffer-Zelle (W6/REQ-GJ-85): Abschluss an einem ueberplanten Tag
+      // laedt den Puffer — der Ertrag der Aufgabe bleibt UNVERAENDERT voll
+      // (keine Degression, keine Nullstellung; Cap intern bewacht).
+      // // @req REQ-GJ-85
+      if (preDay !== null && isOverloaded(preLoad, preLimit)) {
+        merged = chargeBufferCell(merged).state; // @req REQ-GJ-85
+      }
+      // Takt-Kaskade (W4+W7): Kern-Abschluss im Plan zahlt den Takt-Bonus,
+      // registriert den ausgewogenen Tag und liefert ggf. die Wochen-Kap-
+      // sel — alles in DIESEM Commit. // @req REQ-GJ-83, REQ-GJ-86
+      merged = attemptTaktCascade(merged, nowMs); // @req REQ-GJ-83, REQ-GJ-86
+      commit(merged); // @req REQ-GJ-92
       return result; // @req REQ-GJ-92
     },
     checkSubItem: (taskId, itemId) => {
@@ -781,11 +1073,22 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     // aktiviert sich mit); ruhende Marken renormalisieren im selben Commit.
     // // @req REQ-GJ-91
     createChainFromTask: (taskId, answers) => {
-      const result = createChainFromTaskInState(state, taskId, answers, now()); // @req REQ-GJ-91
+      const nowMs = now();
+      const result = createChainFromTaskInState(state, taskId, answers, nowMs); // @req REQ-GJ-91
       if (!result.accepted) return result; // @req REQ-GJ-91 — null Diff
       const rested = refreshChainResting(result.state); // @req REQ-GJ-92
-      commit(rested.state); // @req REQ-GJ-91
-      return { ...result, state: rested.state }; // @req REQ-GJ-91
+      // Kalibrierungs-Hook Weg 2 (W5/REQ-GJ-84): das ZERLEGEN eines HEUTE
+      // geplanten Grossen Brocken ist die bewusste Entlastung durch die
+      // bestehende 4B-Zerlege-Kette — Anspruch idempotent je dayKey; der
+      // Verschiebe-Weg zahlt am selben Tag deshalb nicht doppelt.
+      // // @req REQ-GJ-84
+      const anchor = state.tasks.find((t) => t.id === taskId) ?? null; // @req REQ-GJ-84
+      let merged = rested.state; // @req REQ-GJ-84
+      if (anchor !== null && anchor.scheduledDate === todayIso(nowMs)) {
+        merged = attemptCalibration(merged, nowMs); // @req REQ-GJ-84
+      }
+      commit(merged); // @req REQ-GJ-91
+      return { ...result, state: merged }; // @req REQ-GJ-91
     },
     // Zerlege-Werkbank am Funken: Kette haelt am Funken (Status aktiv).
     // // @req REQ-GJ-91
@@ -805,6 +1108,152 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       commit(rested.state); // @req REQ-GJ-91
       return { ...result, state: rested.state }; // @req REQ-GJ-91
     },
+    // --- Kadenz-Schicht (Phase 4A, Staffel B) ---------------------------------
+    // Vormerken/Schieben: verlustfreie Plan-Bewegung; der Kalibrierungs-
+    // Hook Weg 1 (Verschieben einer HEUTIGEN Aufgabe auf einen FREIEN ande-
+    // ren Tag) bucht den Bonus im SELBEN Commit — idempotent je dayKey.
+    // // @req REQ-GJ-79, REQ-GJ-84
+    assignToDay: (taskId, dateIso, layer) => {
+      const nowMs = now();
+      const today = todayIso(nowMs);
+      const mover = state.tasks.find((t) => t.id === taskId) ?? null; // @req REQ-GJ-84
+      const result = applySchedule(state, taskId, dateIso, layer); // @req REQ-GJ-79
+      if (!result.accepted) return result; // @req REQ-GJ-79 — null Diff
+      let merged = result.state; // @req REQ-GJ-79
+      if (
+        dateIso !== null && // @req REQ-GJ-84
+        mover !== null && // @req REQ-GJ-84
+        mover.status !== 'done' && // @req REQ-GJ-84
+        mover.scheduledDate === today && // @req REQ-GJ-84
+        dateIso !== today && // @req REQ-GJ-84
+        computeDayLoad(merged, dateIso) <= dayLimit(merged.dayConfigs[dateIso], merged.lighterDay) // @req REQ-GJ-84
+      ) {
+        merged = attemptCalibration(merged, nowMs); // @req REQ-GJ-84
+      }
+      commit(merged); // @req REQ-GJ-79
+      return { ...result, state: merged }; // @req REQ-GJ-79
+    },
+    // Parken: straffreier Rueckweg in den Vorrat (keine Kalibrierung —
+    // bewusst nur die zwei Wege des Briefings). // @req REQ-GJ-79
+    unassignFromDate: (taskId) => {
+      const result = unassignTask(state, taskId); // @req REQ-GJ-79
+      commit(result.state); // @req REQ-GJ-79
+      return result; // @req REQ-GJ-79
+    },
+    // Tagesebene wechseln: nur bei GEPLANTER offener Aufgabe; Datum und
+    // alle uebrigen Felder bleiben unangetastet. // @req REQ-GJ-79
+    setLayer: (taskId, layer) => {
+      const task = state.tasks.find((t) => t.id === taskId) ?? null; // @req REQ-GJ-79
+      if (task === null) {
+        return { state, accepted: false, refusal: 'unknownTask' }; // @req REQ-GJ-79
+      }
+      if (task.status === 'done') {
+        return { state, accepted: false, refusal: 'taskDone' }; // @req REQ-GJ-79
+      }
+      if (task.scheduledDate === undefined || task.scheduledDate === null) {
+        return { state, accepted: false, refusal: 'invalidDate' }; // @req REQ-GJ-79
+      }
+      const shaped: TaskItem = { ...task, layer }; // @req REQ-GJ-79
+      const next: VentureState = {
+        ...state,
+        tasks: state.tasks.map((t) => (t.id === taskId ? shaped : t)), // @req REQ-GJ-79
+      };
+      commit(next); // @req REQ-GJ-79
+      return { state: next, accepted: true, refusal: null }; // @req REQ-GJ-79
+    },
+    // Tageskonfiguration mergen: unbekannte Modi werden still ignoriert
+    // (freundliches No-Op), Eigen-Grenze ganzzahlig. // @req REQ-GJ-79, REQ-GJ-81
+    setDayConfig: (dateIso, patch) => {
+      if (!isIsoDay(dateIso)) return; // @req REQ-GJ-79 — Missformat: friedliches No-Op
+      const existing = state.dayConfigs[dateIso]; // @req REQ-GJ-79
+      const base: DayConfig = existing ?? { mode: 'normal' }; // @req REQ-GJ-79
+      const nextConfig: DayConfig = { ...base }; // @req REQ-GJ-79
+      if (
+        patch.mode !== undefined && // @req REQ-GJ-79
+        (patch.mode === 'normal' || patch.mode === 'leicht' || patch.mode === 'ruhe' || patch.mode === 'eigen') // @req REQ-GJ-79
+      ) {
+        nextConfig.mode = patch.mode; // @req REQ-GJ-79
+      }
+      if (patch.customLimit !== undefined) {
+        nextConfig.customLimit = Math.floor(patch.customLimit); // @req REQ-GJ-79
+      }
+      if (patch.termin !== undefined) nextConfig.termin = patch.termin; // @req REQ-GJ-81
+      if (patch.voller !== undefined) nextConfig.voller = patch.voller; // @req REQ-GJ-81
+      commit({
+        ...state,
+        dayConfigs: { ...state.dayConfigs, [dateIso]: nextConfig }, // @req REQ-GJ-79
+      });
+    },
+    // Takt-Bonus manuell ausloesen (Bedingungen + Idempotenz bewacht die
+    // Kadenz-Schicht; Erfolg kaskadiert ausgewogener Tag + Kapsel-Pruefung).
+    // // @req REQ-GJ-83, REQ-GJ-86
+    claimTakt: () => {
+      const nowMs = now();
+      const today = todayIso(nowMs);
+      const context: TaktContext = {
+        kernDoneToday: kernDoneToday(state, today), // @req REQ-GJ-83
+        plannedLoad: planLoadOfDay(state, today), // @req REQ-GJ-80
+        limit: dayLimit(state.dayConfigs[today], state.lighterDay), // @req REQ-GJ-79
+      };
+      const claim = claimTaktBonus(state, today, context); // @req REQ-GJ-83
+      if (!claim.claimed) return claim; // @req REQ-GJ-83 — friedlicher No-Op
+      const registered = registerBalancedDay(claim.state, today); // @req REQ-GJ-86
+      const caps = runCapsuleDelivery(registered.state, nowMs); // @req REQ-GJ-86
+      commit(caps.state); // @req REQ-GJ-83
+      return { ...claim, state: caps.state }; // @req REQ-GJ-83
+    },
+    // Kalibrierungs-Bonus direkt ausloesen (idempotent je dayKey).
+    // // @req REQ-GJ-84
+    claimCalibration: () => {
+      const result = claimCalibrationBonus(state, todayIso(now())); // @req REQ-GJ-84
+      commit(result.state); // @req REQ-GJ-84
+      return result; // @req REQ-GJ-84
+    },
+    // Puffer-Zelle einloesen: NUR an Leichten/Ruhe-Tagen, konstanter
+    // Ertrag, Ladung verbraucht — keine Strafe, kein Verfall. // @req REQ-GJ-85
+    redeemBuffer: () => {
+      const result = redeemBufferCell(state, todayIso(now())); // @req REQ-GJ-85
+      commit(result.state); // @req REQ-GJ-85
+      return result; // @req REQ-GJ-85
+    },
+    // Kapsel-Lieferung: Pruefung + Routing in die bestehende Kisten-Queue,
+    // GENAU 1x je KW (capsuleWeeks-Ledger bewacht). // @req REQ-GJ-86
+    deliverWeeklyCapsule: () => {
+      const caps = runCapsuleDelivery(state, now()); // @req REQ-GJ-86
+      commit(caps.state); // @req REQ-GJ-86
+      return { routed: caps.routed, weekKey: caps.weekKey }; // @req REQ-GJ-86
+    },
+    // Fokus-Modus `Nur 1 Ding jetzt`: Preset-Angebot aus der Konfiguration,
+    // Abbruch/Ablauf ohne Kosten — ephemerer Sitzungszustand. // @req REQ-GJ-82
+    startFocus: (taskId, presetMin) => {
+      const presets: readonly number[] = cadenceParams.focusTimersMin; // @req REQ-GJ-82
+      const minutes = presets.includes(presetMin) ? presetMin : presets[0]; // @req REQ-GJ-82
+      setFocus({ active: true, taskId, durationMs: minutes * 60_000, startedAtMs: now() }); // @req REQ-GJ-82
+    },
+    stopFocus: () => {
+      setFocus({ active: false, taskId: null, durationMs: null, startedAtMs: null }); // @req REQ-GJ-82
+    },
+    // Wochen-Kapsel: Pruefung + GENAU EINE kostenlose Versorgungskiste
+    // ueber die bestehende Kisten-Queue; das KW-Flag setzt der capsuleWeeks-
+    // Ledger idempotent (GENAU 1x je Kalenderwoche). // @req REQ-GJ-85
+    openWeeklyCapsule: () => {
+      const caps = runCapsuleDelivery(state, now()); // @req REQ-GJ-85
+      commit(caps.state); // @req REQ-GJ-85
+      return { routed: caps.routed, weekKey: caps.weekKey }; // @req REQ-GJ-85
+    },
+    // Fokus-Modus im State (Fabrik-Defaults): Betreten stellt genau eine
+    // Aufgabe ins Rampenlicht, Verlassen ist straffrei — beide idempotent.
+    // // @req REQ-GJ-79
+    enterFocus: (taskId) => {
+      if (state.focusActive === true && state.focusTaskId === taskId) return; // @req REQ-GJ-79
+      commit({ ...state, focusActive: true, focusTaskId: taskId }); // @req REQ-GJ-79
+      setFocus({ active: true, taskId, durationMs: null, startedAtMs: null }); // @req REQ-GJ-79 - Bruecke zum ephemeren UI-Kanal
+    },
+    exitFocus: () => {
+      if (state.focusActive !== true && state.focusTaskId === null) return; // @req REQ-GJ-79
+      commit({ ...state, focusActive: false, focusTaskId: null }); // @req REQ-GJ-79
+      setFocus({ active: false, taskId: null, durationMs: null, startedAtMs: null }); // @req REQ-GJ-79 - Bruecke zum ephemeren UI-Kanal
+    },
   };
 
   const api: VentureStore = {
@@ -822,6 +1271,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     writeCount: () => save.writeCount(),
     foreignWriteConflict: () => foreignConflict, // @req REQ-GJ-56
     drainUiEvents: () => pendingUiEvents.splice(0, pendingUiEvents.length), // @req REQ-GJ-77
+    focusSnapshot: () => focusSnap, // @req REQ-GJ-82
     dispose: () => {
       disposed = true;
       save.dispose();
@@ -918,4 +1368,14 @@ export function useForeignWriteConflict(): boolean {
     () => store.foreignWriteConflict(),
     () => store.foreignWriteConflict(),
   ); // @req REQ-GJ-56
+}
+
+/**
+ * Fokus-Modus `Nur 1 Ding jetzt` (Phase 4A, Staffel B): ephemerer Sit-
+ * zungszustand ueber denselben Subscribe-Kanal — stabile Snapshot-Referenz
+ * zwischen Mutationen, kein Save-Kontakt. // @req REQ-GJ-82
+ */
+export function useVentureFocus(): VentureFocusState {
+  const store = getSharedVentureStore();
+  return useSyncExternalStore(store.subscribe, store.focusSnapshot, store.focusSnapshot); // @req REQ-GJ-82
 }

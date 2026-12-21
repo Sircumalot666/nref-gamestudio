@@ -150,6 +150,44 @@ export interface GoalCrateHold {
   queuedAtMs: number; // Warteschlangen-/Landeeit // @req REQ-GJ-88
 }
 
+// --- Kadenz-Schicht (Phase 4A): Tagesmodi, Plan-Ebenen, Bonus-Ledgers -------
+
+/** Tagesmodus: normaler Tag / Leichter Tag / Ruhe-Tag / Eigene Grenze. // @req REQ-GJ-79 */
+export type DayMode = 'normal' | 'leicht' | 'ruhe' | 'eigen'; // @req REQ-GJ-79
+
+/**
+ * Konfiguration EINES Kalendertags (dayKey -> Config): Mode plus optionale
+ * Eigen-Grenze (wirkt nur im Eigen-Modus, wird beim Lesen auf
+ * dayLoad.customClampMin/Max geclampt) und die beiden Blocker-Merkmale.
+ * Fehlende Tage laufen automatisch normal — bzw. leicht, solange der globale
+ * Leichte-Tag-Schalter des States an ist.
+ * // @req REQ-GJ-79, REQ-GJ-81
+ */
+export interface DayConfig {
+  mode: DayMode; // @req REQ-GJ-79
+  customLimit?: number; // Eigen-Grenze, nur im Mode 'eigen' wirksam // @req REQ-GJ-79
+  termin?: boolean; // langer Termin an diesem Tag (Blocker-Abzug) // @req REQ-GJ-81
+  voller?: boolean; // voller Tag (Blocker-Abzug) // @req REQ-GJ-81
+}
+
+/** Tagesebene einer geplanten Aufgabe: Auftakt / Kerntag / Ausklang. // @req REQ-GJ-79 */
+export type Layer = 'start' | 'kern' | 'ausklang'; // @req REQ-GJ-79
+
+/** Rueckblick-Periode (Leseschicht Staffel B): Heute / Diese Woche / Gesamt. // @req REQ-GJ-86 */
+export type RecapPeriod = 'today' | 'week' | 'all'; // @req REQ-GJ-86
+
+/**
+ * Idempotenz-Ledger der Kadenz-Boni: je MECHANIK genau eine Liste von
+ * dayKeys (ISO yyyy-mm-dd) bzw. der Kapsel-Zaehler der registrierten
+ * ausgewogenen Tage — doppelt gezahlt wird nie (Reload-fest).
+ * // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
+ */
+export interface CadenceBonusClaims {
+  taktDays: string[]; // dayKeys mit verbuchtem Takt-Bonus // @req REQ-GJ-83
+  calibratedDays: string[]; // dayKeys mit verbuchtem Kalibrierungs-Bonus // @req REQ-GJ-84
+  balancedDays: string[]; // dayKeys registrierter ausgewogener Tage (Kapsel-Zaehler) // @req REQ-GJ-86
+}
+
 /** Ein Checklisten-Unterpunkt einer Aufgabe (Ertrag: checklistYield). // @req REQ-GJ-55 */
 export interface ChecklistItem {
   id: string; // stabile Aufgaben-interne Id // @req REQ-GJ-55
@@ -191,6 +229,15 @@ export interface TaskItem {
    * einmaligen Ketten-Abschluss-Bonus. // @req REQ-GJ-91, REQ-GJ-92
    */
   chainAnchor?: { chainId: string; doneCriterion: string; bonusPaid: boolean } | null; // @req REQ-GJ-91, REQ-GJ-92
+  /**
+   * Tagesplanung (Phase 4A, additiv): geplanter Kalendertag als ISO-Datum
+   * (yyyy-mm-dd) oder null/fehlend = ungeplant; aeltere v4-Staende laden
+   * neutral (Feld einfach nicht gesetzt).
+   * // @req REQ-GJ-79
+   */
+  scheduledDate?: string | null; // @req REQ-GJ-79
+  /** Tagesebene der geplanten Aufgabe (nur neben scheduledDate sinnvoll). // @req REQ-GJ-79 */
+  layer?: Layer; // @req REQ-GJ-79
 }
 
 /** Ausbaustand einer Station (0 bis 10). // @req REQ-GJ-55 */
@@ -403,6 +450,25 @@ export interface VentureState {
   goalCrateOnPad: GoalCrateHold | null; // @req REQ-GJ-88
   goalCrates: GoalCrateHold[]; // @req REQ-GJ-88
   goalCrateSeq: number; // @req REQ-GJ-88
+  /**
+   * Kadenz-Schicht (Phase 4A, additiv): Tageskonfigurationen je dayKey, die
+   * Bonus-Ledgers (Takt/Kalibrierung/ausgewogene Tage), die Ladungen der
+   * Puffer-Zellen und die Wochen der bereits ausgelieferten Kapsel-Kisten.
+   * Aeltere v4-Staende laden neutral mit Defaults (ventureSave).
+   * // @req REQ-GJ-79, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
+   */
+  dayConfigs: Record<string, DayConfig>; // @req REQ-GJ-79
+  bonusClaims: CadenceBonusClaims; // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
+  bufferCharges: number; // @req REQ-GJ-85
+  capsuleWeeks: string[]; // @req REQ-GJ-86
+  /**
+   * Fokus-Modus `Nur 1 Ding jetzt` (additiv, straffrei): genau eine Aufgabe
+   * im Rampenlicht. Optionale Felder analog den Signal-Fenstern — aeltere
+   * v4-Staende laden neutral, der Store normalisiert beim Laden.
+   * // @req REQ-GJ-79
+   */
+  focusActive?: boolean; // @req REQ-GJ-79
+  focusTaskId?: string | null; // @req REQ-GJ-79
 }
 
 /** Frischer Werkbank-Bestand: Start-Slot-Anzahl aus der Konfiguration. // @req REQ-GJ-55 */
@@ -515,5 +581,17 @@ export function createFreshVentureState(nowMs: number = Date.now()): VentureStat
     goalCrateOnPad: null, // @req REQ-GJ-88
     goalCrates: [], // @req REQ-GJ-88
     goalCrateSeq: 0, // @req REQ-GJ-88
+    // Kadenz-Schicht (Phase 4A): keine Tageskonfigurationen, leere Ledgers,
+    // keine Puffer-Ladungen, keine ausgelieferten Kapsel-Wochen — Defaults
+    // gelten identisch in ventureSave (Normalize aelterer v4-Staende).
+    // // @req REQ-GJ-79, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
+    dayConfigs: {}, // @req REQ-GJ-79
+    bonusClaims: { taktDays: [], calibratedDays: [], balancedDays: [] }, // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
+    bufferCharges: 0, // @req REQ-GJ-85
+    capsuleWeeks: [], // @req REQ-GJ-86
+    // Fokus-Modus (Fabrik-Defaults): kein Rampenlicht gesetzt.
+    // // @req REQ-GJ-79
+    focusActive: false, // @req REQ-GJ-79
+    focusTaskId: null, // @req REQ-GJ-79
   };
 }

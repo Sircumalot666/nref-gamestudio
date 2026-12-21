@@ -568,6 +568,86 @@ export const breakdown = {
   chainBonusMaterialCount: 1, // @req REQ-GJ-92
 } as const; // @req REQ-GJ-91, REQ-GJ-92
 
+/**
+ * Tageslast (Phase 4A): Last-Gewichte je Aufgabengewicht, Tagesgrenzen der
+ * Modi, Eigen-Clamp und Blocker-Abzuege. Die Last eines Tags ist die Summe
+ * der OFFENEN geplanten Aufgaben nach Gewicht abzueglich der Blocker des
+ * Tages, unten bei 0 begrenzt (Math.floor-Disziplin, niemals negativ).
+ * Ruhende Kettenschritte belasten bewusst NICHT (Kontinuitaet zu REQ-GJ-92).
+ * // @req REQ-GJ-79, REQ-GJ-80, REQ-GJ-81
+ */
+export const dayLoad = {
+  /** Lastpunkte je Aufgabengewicht: kleiner Schritt 1, Standard 2, Brocken 4. // @req REQ-GJ-80 */
+  loadWeights: { small: 1, standard: 2, big: 4 } as const satisfies Record<TaskWeight, number>, // @req REQ-GJ-80
+  /**
+   * Tagesgrenzen je Modus: normal 8, Leichter Tag 4, Ruhe-Tag 2. Die
+   * LEICHT-Grenze gilt automatisch (ohne eigene Tageskonfiguration), sobald
+   * der globale Leichte-Tag-Schalter des States an ist.
+   * // @req REQ-GJ-79
+   */
+  limits: { normal: 8, leicht: 4, ruhe: 2 } as const, // @req REQ-GJ-79
+  /** Unterer Clamp des Eigen-Modus — die Selbst-Einschaetzung bleibt tragfaehig. // @req REQ-GJ-79 */
+  customClampMin: 2, // @req REQ-GJ-79
+  /** Oberer Clamp des Eigen-Modus — Schutz vor unrealistischem Selbstdruck. // @req REQ-GJ-79 */
+  customClampMax: 12, // @req REQ-GJ-79
+  /** Blocker-Abzuege: langer Termin ent-lastet um 2, voller Tag um 4 Punkte. // @req REQ-GJ-81 */
+  blockers: { langerTermin: -2, vollerTag: -4 } as const, // @req REQ-GJ-81
+  /**
+   * Suchhorizont der UI-Entlastung («Sanft entlasten», Staffel A-2): wie
+   * viele Kalendertage nach vorn nach einem freien Wochentag gesucht wird,
+   * bevor still auf die Zerlege-Werkbank ausgewichen wird. // @req REQ-GJ-84
+   */
+  relaxHorizonDays: 14, // @req REQ-GJ-84
+} as const; // @req REQ-GJ-79, REQ-GJ-80, REQ-GJ-81
+
+/**
+ * Kadenz (Phase 4A): Fokus-Timer-Stufen, Takt-Bonus, Kalibrierungs-Bonus,
+ * Puffer-Zellen und die Wochen-Kapsel. Ausschliesslich Ganzzahl-Oekonomie;
+ * jeder Bonus ist idempotent je Kalendertag (Ledger dayKey) bzw. die Kapsel
+ * je Kalenderwoche (Ledger Wochenkey) — doppelt gezahlt wird nie.
+ * // @req REQ-GJ-82, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
+ */
+export const cadence = {
+  /** Angebots-Stufen der Fokus-Timer in Minuten (Auswahl, kein Zwang). // @req REQ-GJ-82 */
+  focusTimersMin: [10, 15, 25] as const, // @req REQ-GJ-82
+  /**
+   * Takt-Bonus des Tages: Kernarbeit geschafft und der Plan hielt — genau
+   * EIN Mal je Kalendertag. resonancePct ist der Anteil, mit dem die
+   * Derived-Resonanz-Schicht (Staffel B) den Takt beruecksichtigt.
+   * // @req REQ-GJ-83
+   */
+  taktBonus: {
+    cells: 1, // Energiezellen des Takt-Bonus // @req REQ-GJ-83
+    stardust: 3, // Sternenstaub des Takt-Bonus // @req REQ-GJ-83
+    resonancePct: 15, // Resonanz-Beteiligung in Prozent (Derived-Schicht liest) // @req REQ-GJ-83
+  } as const, // @req REQ-GJ-83
+  /** Kalibrierungs-Bonus in XP: Plan auf freien Tag verschoben oder entlastet, 1x/Tag. // @req REQ-GJ-84 */
+  calibrationBonusXp: 20, // @req REQ-GJ-84
+  /**
+   * Puffer-Zelle: maximal 2 Ladungen halten gute Tage vor; eingelöst wird
+   * AUSSCHLIESSLICH an Leichten Tagen oder Ruhe-Tagen (Ertrag pro Zelle
+   * konstant, keine Skalierung, keine Strafe).
+   * // @req REQ-GJ-85
+   */
+  bufferCell: {
+    cap: 2, // maximale Ladungen // @req REQ-GJ-85
+    redeemCells: 1, // Energiezellen pro Einloesung // @req REQ-GJ-85
+    redeemParts: 40, // Bauteile pro Einloesung // @req REQ-GJ-85
+  } as const, // @req REQ-GJ-85
+  /**
+   * Wochen-Kapsel: 3 ausgewogene Tage innerhalb EINER Kalenderwoche fuellen
+   * genau DIE eine Kiste der Woche (GENAU 1x je KW, Reset durch den natuer-
+   * lichen Wochenwechsel).
+   * // @req REQ-GJ-86
+   */
+  weeklyCapsule: {
+    thresholdBalancedDays: 3, // ausgewogene Tage je KW fuer die Kiste // @req REQ-GJ-86
+    capsuleParts: 60, // Bauteile der Kisten-Kapsel // @req REQ-GJ-86
+    capsuleCells: 2, // Energiezellen der Kisten-Kapsel // @req REQ-GJ-86
+    capsuleMaterialCount: 1, // Materialien der Kisten-Kapsel // @req REQ-GJ-86
+  } as const, // @req REQ-GJ-86
+} as const; // @req REQ-GJ-82, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
+
 // --- Save-Format ------------------------------------------------------------------------
 
 export const saveFormat = {

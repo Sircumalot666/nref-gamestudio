@@ -14,6 +14,7 @@
 // // @req REQ-GJ-58, REQ-GJ-72, REQ-GJ-73
 
 import {
+  cadence as cadenceParams,
   moduleSlotsForWorkbenchLevel,
   moduleSlotsHardCap,
   modules as moduleConfigs,
@@ -31,6 +32,7 @@ import {
   type SectorId,
   type VentureState,
 } from '../ventureTypes.ts';
+import { dayIsoOf } from './tasks.ts';
 
 /** Saemtliche abgeleiteten Boni-Kanaele des Neubaus. // @req REQ-GJ-58 */
 export interface DerivedBoni {
@@ -90,10 +92,35 @@ function mul(terms: readonly number[]): number {
 }
 
 /**
- * Reine Bonus-Ableitung: gleicher Input-Zustand erzeugt identisches
- * Boni-Objekt, keine Seiteneffekte. // @req REQ-GJ-58
+ * Resonanz-Faktor des Takt-Bonus (Phase 4A, Staffel B): 1 + resonancePct/100
+ * (konfiguriert 15 % -> 1,15), sobald bonusClaims.taktDays den dayKey von
+ * nowMs fuehrt, sonst neutral 1. Rein (nur Zustand + Zeitpunkt); die
+ * Tagesbegrenzung lebt allein im dayKey-Vergleich (lazy beim Lesen, kein
+ * Timer) — am Folgetag ist der Key vorbei und die Resonanz verstummt. Die
+ * EINE Rundungsstelle bleibt an der Buchungsgrenze (floor), nicht hier.
+ * // @req REQ-GJ-82
  */
-export function deriveBonuses(state: VentureState): DerivedBoni {
+function taktResonanceFactor(state: VentureState, nowMs: number): number {
+  return state.bonusClaims.taktDays.includes(dayIsoOf(nowMs))
+    ? 1 + cadenceParams.taktBonus.resonancePct / 100 // @req REQ-GJ-82
+    : 1;
+}
+
+/**
+ * Reine Bonus-Ableitung: gleicher Input-Zustand erzeugt identisches
+ * Boni-Objekt, keine Seiteneffekte. Phase 4A (Staffel B): der optionale
+ * Zeitanker `nowMs` aktiviert die Generator-RESONANZ — ist der Takt-Bonus
+ * des HEUTIGEN Kalendertags verbucht (bonusClaims.taktDays enthaelt den
+ * dayKey), wirken zusaetzlich cadence.taktBonus.resonancePct Prozent auf
+ * den Bauteile-pro-Minute-Kanal, MULTIPLIKATIV in die bestehende Faktor-
+ * kette (Rang/Module/Forschung) eingefalten; die EINE Rundungsstelle
+ * bleibt an der Buchungsgrenze (generatorRatePerMin, floor). Der Effekt
+ * wirkt natuerlich bis Tagesende — der dayKey-Vergleich ersetzt jeden
+ * Timer; am Folgetag ist der Key vorbei und die Resonanz verstummt. Ohne
+ * Zeitanker (oder ohne heutigen Takt-Eintrag) bleibt alles bitidentisch
+ * zum bisherigen Verhalten. // @req REQ-GJ-58, REQ-GJ-82
+ */
+export function deriveBonuses(state: VentureState, nowMs: number = Date.now()): DerivedBoni {
   const active = new Set<ModuleId>();
   for (const slot of state.modules) {
     if (slot.moduleId !== null) active.add(slot.moduleId);
@@ -108,11 +135,20 @@ export function deriveBonuses(state: VentureState): DerivedBoni {
   const researched = (id: number): boolean => state.research[id]?.unlocked === true;
   const node = (id: number) => researchNodes.find((n) => n.id === id);
 
-  const generatorOutputFactor = mul([
+  const generatorTerms = [
     active.has('kupferRegler') ? 1 + frac(moduleConfigs.kupferRegler.generatorPct) : 1,
     active.has('aetherFokus') ? 1 + frac(moduleConfigs.aetherFokus.generatorPct) : 1,
     researched(1) ? 1 + frac(node(1)?.generatorPct) : 1,
-  ]);
+  ]; // @req REQ-GJ-58
+  // Generator-Resonanz (Phase 4A, Staffel B): der Takt-Bonus des HEUTIGEN
+  // Kalendertags (bonusClaims.taktDays enthaelt den dayKey von nowMs)
+  // faellt den Resonanz-Faktor MULTIPLIKATIV an das Ende derselben Fakto-
+  // rkette — ohne heutigen Takt-Eintrag liefert der Helper neutral 1 und
+  // das Ergebnis bleibt bitidentisch. Die EINE Rundungsstelle bleibt an
+  // der Buchungsgrenze (generatorRatePerMin, floor).
+  // // @req REQ-GJ-82
+  generatorTerms.push(taktResonanceFactor(state, nowMs)); // @req REQ-GJ-82
+  const generatorOutputFactor = mul(generatorTerms); // @req REQ-GJ-58
 
   const taskPartsFactor = mul([
     1 + (rankParams.bonusPerRankPct / 100) * Math.max(0, state.rank - 1),

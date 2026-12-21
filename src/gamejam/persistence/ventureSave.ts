@@ -26,22 +26,32 @@
 // Kisten-Domain REQ-GJ-88, sparks REQ-GJ-89, sparkParkBonusDayKey REQ-GJ-90,
 // Aufgaben-Anker REQ-GJ-91/92) sind ebensolche ADDITIVEN v4-Felder — die
 // Version BLEIBT 4, Alt-v4-Staende laden neutral mit Defaults.
-// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77, REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90, REQ-GJ-91, REQ-GJ-92
+// Phase-4A-Erweiterung (Kadenz): Die Tages-Konfigurationen samt Aufgaben-
+// Plan-Feldern (dayConfigs/scheduledDate/layer REQ-GJ-79), die Bonus-Ledgers
+// (bonusClaims REQ-GJ-83/84/86), die Puffer-Ladungen (bufferCharges REQ-GJ-85)
+// und die Kapsel-Wochen (capsuleWeeks REQ-GJ-86) sind ebensolche ADDITIVEN
+// v4-Felder — die Version BLEIBT 4, Alt-v4-Staende laden neutral mit
+// Defaults; falsch belegte NEUE Felder verwerfen weiterhin den ganzen Stand.
+// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77, REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90, REQ-GJ-91, REQ-GJ-92, REQ-GJ-79, REQ-GJ-80, REQ-GJ-81, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
 
 import { saveFormat } from '../config/jamParameters.ts';
 import {
   createFreshVentureState,
   freshExpeditionState,
   MODULE_SLOTS_TOTAL,
+  type CadenceBonusClaims,
   type ChapterEvidence,
   type ChapterGrant,
   type ChapterProgress,
   type ChecklistItem,
+  type DayConfig,
+  type DayMode,
   type ExpeditionsState,
   type GrandGoal,
   type GrandGoalChronicleEntry,
   type GrandGoalStage,
   type GoalCrateHold,
+  type Layer,
   type MaterialId,
   type ModuleId,
   type ModuleSlot,
@@ -101,6 +111,19 @@ export function resolveStorage(): StorageLike {
 // --- Serialisieren: explizite Feldliste --------------------------------------
 
 /**
+ * Whitelist-Packung einer Tageskonfiguration: nur definierte optionale
+ * Felder wandern ins Save (Shape-Symmetrie mit Alt-v4-Objects).
+ * // @req REQ-GJ-79, REQ-GJ-81
+ */
+function packDayConfig(config: DayConfig): Record<string, unknown> {
+  const packed: Record<string, unknown> = { mode: config.mode }; // @req REQ-GJ-79
+  if (config.customLimit !== undefined) packed.customLimit = config.customLimit; // @req REQ-GJ-79
+  if (config.termin !== undefined) packed.termin = config.termin; // @req REQ-GJ-81
+  if (config.voller !== undefined) packed.voller = config.voller; // @req REQ-GJ-81
+  return packed; // @req REQ-GJ-79
+}
+
+/**
  * Schreibt JEDES Pflichtfeld explizit aus — ein neues State-Feld, das hier
  * fehlt, faellt im Review auf, statt im Save still zu verschwinden.
  * // @req REQ-GJ-56
@@ -134,6 +157,9 @@ export function serializeVentureState(state: VentureState): string {
             },
           }
         : {}),
+      // Tagesplanung (Phase 4A, additiv — nur wenn gesetzt). // @req REQ-GJ-79
+      ...(t.scheduledDate !== undefined && t.scheduledDate !== null ? { scheduledDate: t.scheduledDate } : {}),
+      ...(t.layer !== undefined && t.layer !== null ? { layer: t.layer } : {}),
     })),
     stations: {
       generator: { level: state.stations.generator.level },
@@ -259,6 +285,19 @@ export function serializeVentureState(state: VentureState): string {
       queuedAtMs: h.queuedAtMs, // @req REQ-GJ-88
     })),
     goalCrateSeq: state.goalCrateSeq, // @req REQ-GJ-88
+    // Kadenz-Schicht (Phase 4A, additiv — Version BLEIBT 4): Tageskonfigura-
+    // tionen, Bonus-Ledgers, Puffer-Ladungen, Kapsel-Wochen.
+    // // @req REQ-GJ-79, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
+    dayConfigs: Object.fromEntries(
+      Object.entries(state.dayConfigs).map(([dayKey, config]) => [dayKey, packDayConfig(config)]),
+    ), // @req REQ-GJ-79
+    bonusClaims: {
+      taktDays: [...state.bonusClaims.taktDays], // @req REQ-GJ-83
+      calibratedDays: [...state.bonusClaims.calibratedDays], // @req REQ-GJ-84
+      balancedDays: [...state.bonusClaims.balancedDays], // @req REQ-GJ-86
+    },
+    bufferCharges: state.bufferCharges, // @req REQ-GJ-85
+    capsuleWeeks: [...state.capsuleWeeks], // @req REQ-GJ-86
   });
 }
 
@@ -308,6 +347,11 @@ function validateTask(u: unknown): TaskItem | null {
   // Falsch belegte verwerfen den GESAMTEN Stand. // @req REQ-GJ-87, REQ-GJ-91, REQ-GJ-92
   if (u.grandGoalId !== undefined && u.grandGoalId !== null && !isStr(u.grandGoalId)) return null; // @req REQ-GJ-87
   if (u.stageId !== undefined && u.stageId !== null && !isStr(u.stageId)) return null; // @req REQ-GJ-87
+  // Tagesplanung (Phase 4A, additiv): fehlen => neutral WEGLASSEN; falsch
+  // belegte (kein ISO-Datum, unbekannte Ebene) verwerfen den GESAMTEN Stand.
+  // // @req REQ-GJ-79
+  if (u.scheduledDate !== undefined && u.scheduledDate !== null && !isIsoDayString(u.scheduledDate)) return null; // @req REQ-GJ-79
+  if (u.layer !== undefined && u.layer !== null && !VALID_LAYERS.includes(u.layer as string)) return null; // @req REQ-GJ-79
   let chainLink: TaskItem['chainLink'] = null; // @req REQ-GJ-91
   if (u.chainLink !== undefined && u.chainLink !== null) { // @req REQ-GJ-91
     if (!isObj(u.chainLink) || !isStr(u.chainLink.chainId) || !isInt(u.chainLink.position, 0, Number.MAX_SAFE_INTEGER) || !isBool(u.chainLink.resting)) {
@@ -343,6 +387,8 @@ function validateTask(u: unknown): TaskItem | null {
   };
   if (u.grandGoalId !== undefined && u.grandGoalId !== null) restored.grandGoalId = u.grandGoalId as string; // @req REQ-GJ-87
   if (u.stageId !== undefined && u.stageId !== null) restored.stageId = u.stageId as string; // @req REQ-GJ-87
+  if (u.scheduledDate !== undefined && u.scheduledDate !== null) restored.scheduledDate = u.scheduledDate as string; // @req REQ-GJ-79
+  if (u.layer !== undefined && u.layer !== null) restored.layer = u.layer as Layer; // @req REQ-GJ-79
   if (chainLink !== null) restored.chainLink = chainLink; // @req REQ-GJ-91
   if (chainAnchor !== null) restored.chainAnchor = chainAnchor; // @req REQ-GJ-91
   return restored;
@@ -642,6 +688,108 @@ function validateGoalCrateHold(u: unknown): GoalCrateHold | null {
   return { goalId: u.goalId, stageId: u.stageId, queuedAtMs: u.queuedAtMs }; // @req REQ-GJ-88
 }
 
+/** Striktes ISO-Kalendertag-Muster (yyyy-mm-dd). // @req REQ-GJ-79 */
+const ISO_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/; // @req REQ-GJ-79
+
+/** Wohlgeformtes ISO-Datum? // @req REQ-GJ-79 */
+function isIsoDayString(u: unknown): u is string {
+  return isStr(u) && ISO_DAY_PATTERN.test(u); // @req REQ-GJ-79
+}
+
+/** Gueltige Tagesebenen (Domäne ventureTypes). // @req REQ-GJ-79 */
+const VALID_LAYERS: readonly string[] = ['start', 'kern', 'ausklang']; // @req REQ-GJ-79
+
+/** Gueltige Tagesmodi (Domäne ventureTypes). // @req REQ-GJ-79 */
+const VALID_DAY_MODES: readonly string[] = ['normal', 'leicht', 'ruhe', 'eigen']; // @req REQ-GJ-79
+
+/**
+ * Tageskonfiguration (Phase 4A): Mode-Pflicht, optionale Eigen-Grenze
+ * (strukturell ganzzahlig >= 0; die SEMANTISCHE Clampanwendung passiert
+ * beim Lesen via dayLoad.customClampMin/Max) und optionale Blocker-Flags.
+ * // @req REQ-GJ-79, REQ-GJ-81
+ */
+function validateDayConfig(u: unknown): DayConfig | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-79
+  if (!isStr(u.mode) || !VALID_DAY_MODES.includes(u.mode)) return null; // @req REQ-GJ-79
+  const config: DayConfig = { mode: u.mode as DayMode }; // @req REQ-GJ-79
+  if (u.customLimit !== undefined) { // @req REQ-GJ-79
+    if (!isInt(u.customLimit, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-79
+    config.customLimit = u.customLimit; // @req REQ-GJ-79
+  }
+  if (u.termin !== undefined) { // @req REQ-GJ-81
+    if (!isBool(u.termin)) return null; // @req REQ-GJ-81
+    config.termin = u.termin; // @req REQ-GJ-81
+  }
+  if (u.voller !== undefined) { // @req REQ-GJ-81
+    if (!isBool(u.voller)) return null; // @req REQ-GJ-81
+    config.voller = u.voller; // @req REQ-GJ-81
+  }
+  return config; // @req REQ-GJ-79
+}
+
+/**
+ * Tageskonfigurations-Map (Phase 4A): Schluessel muessen ISO-Tage sein,
+ * Werte volle Tageskonfigurationen — jedes Defizit verwirft den Stand.
+ * // @req REQ-GJ-79
+ */
+function validateDayConfigs(u: unknown): Record<string, DayConfig> | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-79
+  const map: Record<string, DayConfig> = {}; // @req REQ-GJ-79
+  for (const [dayKey, raw] of Object.entries(u)) { // @req REQ-GJ-79
+    if (!isIsoDayString(dayKey)) return null; // @req REQ-GJ-79
+    const config = validateDayConfig(raw); // @req REQ-GJ-79
+    if (config === null) return null; // @req REQ-GJ-79
+    map[dayKey] = config; // @req REQ-GJ-79
+  }
+  return map; // @req REQ-GJ-79
+}
+
+/**
+ * ISO-Tagesliste (Phase 4A): dedupliziert in Erst-Sichtungs-Reihenfolge
+ * (toleranter Leser, strenge Semantik — Dublikate zaehlen eh nie doppelt).
+ * // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
+ */
+function validateIsoDayList(u: unknown): string[] | null {
+  if (!Array.isArray(u)) return null; // @req REQ-GJ-83
+  const seen = new Set<string>(); // @req REQ-GJ-83
+  for (const raw of u) { // @req REQ-GJ-83
+    if (!isIsoDayString(raw)) return null; // @req REQ-GJ-83
+    seen.add(raw); // @req REQ-GJ-83
+  }
+  return [...seen]; // @req REQ-GJ-83
+}
+
+/**
+ * Freie String-Liste (Phase 4A, z. B. Kapsel-Wochenkeys): String-Disziplin
+ * genuegt — das Format "JJJJ-KWww" ist Domäne der Kadenz-Schicht.
+ * // @req REQ-GJ-86
+ */
+function validateFreeStringList(u: unknown): string[] | null {
+  if (!Array.isArray(u)) return null; // @req REQ-GJ-86
+  const seen = new Set<string>(); // @req REQ-GJ-86
+  for (const raw of u) { // @req REQ-GJ-86
+    if (!isStr(raw)) return null; // @req REQ-GJ-86
+    seen.add(raw); // @req REQ-GJ-86
+  }
+  return [...seen]; // @req REQ-GJ-86
+}
+
+/**
+ * Bonus-Ledgers (Phase 4A): drei ISO-Tageslisten (Takt, Kalibrierung,
+ * ausgewogene Tage) — falsch belegte verwerfen den GESAMTEN Stand.
+ * // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
+ */
+function validateBonusClaims(u: unknown): CadenceBonusClaims | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-83
+  const taktDays = validateIsoDayList(u.taktDays); // @req REQ-GJ-83
+  if (taktDays === null) return null; // @req REQ-GJ-83
+  const calibratedDays = validateIsoDayList(u.calibratedDays); // @req REQ-GJ-84
+  if (calibratedDays === null) return null; // @req REQ-GJ-84
+  const balancedDays = validateIsoDayList(u.balancedDays); // @req REQ-GJ-86
+  if (balancedDays === null) return null; // @req REQ-GJ-86
+  return { taktDays, calibratedDays, balancedDays }; // @req REQ-GJ-83
+}
+
 /**
  * Strikte Validierung eines v4-Kandidaten: Version-Gate zuerst (nur exakt
  * saveFormat.version), dann Feld-fuer-Feld — jedes Defizit fuehrt zum
@@ -897,6 +1045,43 @@ export function validateVentureState(u: unknown): VentureState | null {
     goalCrateSeq = u.goalCrateSeq; // @req REQ-GJ-88
   }
 
+  // Kadenz-Schicht (Phase 4A): aeltere v4-Staende laden NEUTRAL mit Defaults
+  // (keine Tageskonfigurationen, leere Ledgers, keine Puffer-Ladungen, keine
+  // Kapsel-Wochen) — Version BLEIBT 4, nichts verworfen. FALSCH belegte Fel-
+  // der verwerfen den ganzen Stand (keine Legacy-Reste).
+  // // @req REQ-GJ-79, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
+  let dayConfigs: Record<string, DayConfig>;
+  if (u.dayConfigs === undefined) {
+    dayConfigs = {}; // @req REQ-GJ-79
+  } else {
+    const validatedDayConfigs = validateDayConfigs(u.dayConfigs); // @req REQ-GJ-79
+    if (validatedDayConfigs === null) return null; // @req REQ-GJ-79
+    dayConfigs = validatedDayConfigs; // @req REQ-GJ-79
+  }
+  let bonusClaims: CadenceBonusClaims;
+  if (u.bonusClaims === undefined) {
+    bonusClaims = { taktDays: [], calibratedDays: [], balancedDays: [] }; // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
+  } else {
+    const validatedClaims = validateBonusClaims(u.bonusClaims); // @req REQ-GJ-83
+    if (validatedClaims === null) return null; // @req REQ-GJ-83
+    bonusClaims = validatedClaims; // @req REQ-GJ-83
+  }
+  let bufferCharges: number;
+  if (u.bufferCharges === undefined) {
+    bufferCharges = 0; // @req REQ-GJ-85
+  } else {
+    if (!isInt(u.bufferCharges, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-85
+    bufferCharges = u.bufferCharges; // @req REQ-GJ-85
+  }
+  let capsuleWeeks: string[];
+  if (u.capsuleWeeks === undefined) {
+    capsuleWeeks = []; // @req REQ-GJ-86
+  } else {
+    const validatedWeeks = validateFreeStringList(u.capsuleWeeks); // @req REQ-GJ-86
+    if (validatedWeeks === null) return null; // @req REQ-GJ-86
+    capsuleWeeks = validatedWeeks; // @req REQ-GJ-86
+  }
+
   return {
     v: saveFormat.version,
     tasks,
@@ -933,6 +1118,10 @@ export function validateVentureState(u: unknown): VentureState | null {
     goalCrateOnPad, // @req REQ-GJ-88
     goalCrates, // @req REQ-GJ-88
     goalCrateSeq, // @req REQ-GJ-88
+    dayConfigs, // @req REQ-GJ-79
+    bonusClaims, // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
+    bufferCharges, // @req REQ-GJ-85
+    capsuleWeeks, // @req REQ-GJ-86
   };
 }
 

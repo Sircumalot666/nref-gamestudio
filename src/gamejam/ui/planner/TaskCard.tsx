@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   FolderKanban,
+  Focus,
   GraduationCap,
   Home,
   Pencil,
@@ -28,7 +29,7 @@ import {
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import type { TaskBooking, TaskRewardPreview } from '../../engine/venture/tasks.ts';
-import type { TaskCategory, TaskItem } from '../../engine/ventureTypes.ts';
+import type { Layer, TaskCategory, TaskItem } from '../../engine/ventureTypes.ts';
 import type { VentureStoreActions } from '../../state/useVentureSnapshot.ts';
 import { ChecklistRow } from './ChecklistRow.tsx';
 import { rewardText } from './rewardText.ts';
@@ -44,6 +45,12 @@ const WEIGHT_LABELS = {
   small: 'Kleiner Schritt',
   standard: 'Standard',
   big: 'Großer Brocken',
+} as const;
+
+const LAYER_LABELS = {
+  start: 'Start',
+  kern: 'Kern',
+  ausklang: 'Ausklang',
 } as const;
 
 const TONES = {
@@ -98,13 +105,19 @@ export interface TaskCardProps {
   onEdit: (task: TaskItem) => void;
   /** Optionaler Fuehrungs-Slot vor der Aktionsgruppe (z. B. 'Zerlegen' bei grossen Brocken). // @req REQ-GJ-91 */
   leadingSlot?: ReactNode;
+  /** Rampenlicht-Umschalter (nur Ansicht focus): ein Klick dimmt die Geschwister. // @req REQ-GJ-82 */
+  onToggleFocus?: (taskId: string) => void;
+  /** Diese Karte steht gerade im Rampenlicht. // @req REQ-GJ-82 */
+  spotlit?: boolean;
+  /** Geschwister-Dimmung, solange eine andere Karte im Rampenlicht steht. // @req REQ-GJ-82 */
+  dimmed?: boolean;
   /** Nur Ansicht focus: Randposition fuer Pfeil-Deaktivierung. */
   isFirst?: boolean;
   isLast?: boolean;
 }
 
 export function TaskCard(props: TaskCardProps) {
-  const { task, view, preview, gate, actions, onBooked, onCompleteFloat, onEdit, leadingSlot = null, isFirst = false, isLast = false } = props;
+  const { task, view, preview, gate, actions, onBooked, onCompleteFloat, onEdit, leadingSlot = null, onToggleFocus, spotlit = false, dimmed = false, isFirst = false, isLast = false } = props;
   const [armed, setArmed] = useState(false);
   const cardRef = useRef<HTMLElement | null>(null);
   const instant = gate.transitionMs === 0;
@@ -124,6 +137,16 @@ export function TaskCard(props: TaskCardProps) {
   const totalCount = task.checklist.length;
   const progressPct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
   const CategoryIcon = CATEGORY_ICONS[task.category];
+  // Plan-Metadaten (Phase 4A, additiv): dezente Pills nur, wenn wirklich
+  // etwas geplant ist — ältere v4-Staende ohne Felder bleiben unberührt.
+  // // @req REQ-GJ-79
+  const scheduledIso = task.scheduledDate ?? null; // @req REQ-GJ-79
+  const layerTag: Layer | null = task.layer ?? null; // @req REQ-GJ-79
+  const scheduledShort =
+    scheduledIso !== null
+      ? `${scheduledIso.slice(8, 10)}.${scheduledIso.slice(5, 7)}.` // @req REQ-GJ-79
+      : null;
+  const layerLabel = layerTag !== null ? LAYER_LABELS[layerTag] : null; // @req REQ-GJ-79
 
   return (
     <article
@@ -133,7 +156,8 @@ export function TaskCard(props: TaskCardProps) {
       className={cn(
         'relative rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/80 py-2.5 pl-3 pr-2 backdrop-blur-sm',
         'hover:[box-shadow:inset_2px_0_0_#38BDF8] focus-within:[box-shadow:inset_2px_0_0_#38BDF8]',
-        instant ? 'transition-none' : 'transition-[box-shadow] duration-[250ms]',
+        instant ? 'transition-none' : 'transition-[box-shadow,opacity] duration-[250ms]',
+        dimmed && 'pointer-events-none select-none opacity-40', // Geschwister-Dimmung // @req REQ-GJ-82
       )}
     >
       <div className="flex items-start gap-2">
@@ -162,6 +186,26 @@ export function TaskCard(props: TaskCardProps) {
               </>
             )}
           </div>
+          {(scheduledShort !== null || layerLabel !== null) && (
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              {scheduledShort !== null && (
+                <span
+                  title="Geplant"
+                  className="rounded border border-[rgba(148,163,184,0.12)] px-1.5 py-0.5 text-[10px] tabular-nums text-[#94A3B8]"
+                >
+                  {scheduledShort} {/* @req REQ-GJ-79 */}
+                </span>
+              )}
+              {layerLabel !== null && (
+                <span
+                  title="Tagesebene"
+                  className="rounded border border-[rgba(148,163,184,0.12)] px-1.5 py-0.5 text-[10px] text-[#94A3B8]"
+                >
+                  {layerLabel} {/* @req REQ-GJ-79 */}
+                </span>
+              )}
+            </div>
+          )}
           <p
             data-testid="planner-preview"
             className={cn('mt-1.5 text-xs tabular-nums', warm ? 'text-[#F59E0B]' : 'text-[#94A3B8]')}
@@ -196,6 +240,17 @@ export function TaskCard(props: TaskCardProps) {
               {leadingSlot}
               {view === 'focus' && (
                 <>
+                  {onToggleFocus !== undefined && (
+                    <CardIconButton
+                      testid={`focus-toggle-${task.id}`}
+                      label={spotlit ? 'Rampenlicht verlassen' : 'Ins Rampenlicht'}
+                      tone={spotlit ? 'accent' : 'neutral'}
+                      instant={instant}
+                      onClick={() => onToggleFocus(task.id)} // @req REQ-GJ-82
+                    >
+                      <Focus size={13} aria-hidden="true" />
+                    </CardIconButton>
+                  )}
                   <CardIconButton
                     testid="planner-move-up"
                     label="Nach oben"

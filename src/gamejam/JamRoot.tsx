@@ -245,6 +245,13 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     audio.cue('spark.chime');
   }, [audio]);
 
+  // Fokus-Ablauf (Staffel A-2): derselbe dezente Glocken-Duo-Cue — das zen-
+  // trale JamAudio-Gate stuft calm ohnehin stumm, Mute blockt sowieso.
+  // // @req REQ-GJ-82
+  const celebrateFocusExpire = useCallback((): void => {
+    audio.cue('spark.chime');
+  }, [audio]);
+
   // Offline-Abholung (REQ-GJ-68): warmer Doppelklick (calm still).
   const celebrateOffline = useCallback((): void => {
     audio.cue('werk.collect');
@@ -355,6 +362,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         onClose={closeDrawer}
         gate={gate}
         onCelebrate={celebrate}
+        onFocusExpire={celebrateFocusExpire}
       />
       <StationenDrawer
         open={drawer === 'stations'}

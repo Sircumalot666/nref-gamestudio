@@ -18,7 +18,7 @@
 //   +40 XP", Unterpunkt-Buchung +10 Bauteile / +5 XP, Aufgaben-Abschluss
 //   +75 / +2 / +40, TopBar-Endstand 85/5/45 mit Ganzzahl-Beweis (exakte
 //   Strings, Regex ^\d+$ bzw. ^\d+ \/ \d+ XP$, kein Dezimalpunkt, before/
-//   after-DOM-Vergleich) und Erledigt-Log-Karte oben im dritten Tab.
+//   after-DOM-Vergleich) und Erledigt-Log-Karte oben unter dem Rueckblick.
 // - Persistenz (// @req REQ-GJ-56): Reload haelt 85/5/45 und den Log-Eintrag.
 // - Stummheit (// @req REQ-GJ-53, REQ-GJ-62): Mute (aria-pressed true)
 //   blockiert jeden Abschluss-Cue — bewiesen ueber den am AudioContext-Proto-
@@ -321,8 +321,9 @@ test('Pflicht-Flow: Playtest-Aufgabe mit 2 Unterpunkten bis 85/5/45 mit Ganzzahl
   expect(final1).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
   await expectGanzzahl(final1);
 
-  // Erledigt-Log: Karte oben mit derselben Belohnungszeile in Worten.
-  await page.getByTestId('planner-tab-done').click();
+  // Erledigt-Log: Karte oben mit derselben Belohnungszeile in Worten
+  // (Log wohnt seither unter dem Rueckblick — gleicher Mount, gleiche Tiefe).
+  await page.getByTestId('nav-tab-rueckblick').click();
   const entry = page.getByTestId('planner-done-entry').first();
   await expect(entry).toHaveAttribute('data-title', TASK_TITLE);
   await expect(entry.getByTestId('planner-done-reward')).toHaveText(REWARD_LINE);
@@ -343,7 +344,7 @@ test('Pflicht-Flow: Playtest-Aufgabe mit 2 Unterpunkten bis 85/5/45 mit Ganzzahl
   expect(persisted).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
   await expectGanzzahl(persisted);
   await openTasksDrawer(page);
-  await page.getByTestId('planner-tab-done').click();
+  await page.getByTestId('nav-tab-rueckblick').click();
   await expect(page.getByTestId('planner-done-entry').first()).toHaveAttribute('data-title', TASK_TITLE);
 
   expect(sink, sink.join(' | ')).toHaveLength(0);

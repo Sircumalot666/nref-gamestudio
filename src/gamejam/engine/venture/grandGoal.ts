@@ -11,9 +11,14 @@
 // Bonus, Banner-Key (via events.transitionEventKeys) und append-only
 // Chronik-Eintrag. Pausieren friert ein, Wiederaufnahme setzt bitidentisch
 // fort. Materialwahl deterministisch aus Save-Seed + Journal-Zaehler
-// (hashInt, null neuer Zufallskanal). // @req REQ-GJ-87, REQ-GJ-88
+// (hashInt, null neuer Zufallskanal). Phase 4A (Staffel B, additiv): die
+// kostenlose Wochen-Versorgungskapsel reist als Sentinel-Halt (SUPPLY_
+// CRATE_STAGE_ID) durch DIESELBE Rampe/FIFO/Oeffnungs-Zeremonie — eigener
+// Buchungszweig mit den Kadenz-Inhalten, kein zweiter Kisten-Kanal.
+// // @req REQ-GJ-87, REQ-GJ-88, REQ-GJ-86
 
 import {
+  cadence as cdParams,
   grandGoal as ggParams,
 } from '../../config/jamParameters.ts';
 import type {
@@ -340,6 +345,49 @@ function pickPoolMaterial(state: VentureState): MaterialId {
 }
 
 /**
+ * Ursprungs-Schluessel der kostenlosen Wochen-Versorgungskapsel (Phase 4A,
+ * Staffel B): die Kapsel-Kiste reist als GoalCrateHold mit diesem Etappen-
+ * Sentinel durch die BESTEHENDE Rampe/FIFO-Queue — kein zweiter Kisten-
+ * kanal, Pad-Invariante unangetastet (Integrations-Anker 4). // @req REQ-GJ-86
+ */
+export const SUPPLY_CRATE_STAGE_ID = 'versorgung'; // @req REQ-GJ-86
+
+/** Routing-Ergebnis der Kapsel-Kiste (Rampe sofort oder FIFO-Wartezimmer). */
+export interface SupplyCrateRoute {
+  placedOnPad: boolean; // @req REQ-GJ-86
+  enqueued: boolean; // @req REQ-GJ-86
+}
+
+/**
+ * Reiht die kostenlose Versorgungskapsel in die BESTEHENDE Kisten-Domain
+ * ein: freies Pad => sofort auf die Rampe, sonst FIFO hinter die warten-
+ den Etappen-Kisten (identische Route wie completeStage). Die Buchung des
+ Inhalts erfolgt ERST beim Oeffnen (openGoalCrate, Versorgungszweig) —
+ GENAU 1x je KW garantiert der capsuleWeeks-Ledger des Aufrufers.
+ // @req REQ-GJ-86
+ */
+export function enqueueSupplyCrate(
+  state: VentureState,
+  nowMs: number,
+): { state: VentureState; routed: SupplyCrateRoute } {
+  const hold: GoalCrateHold = {
+    goalId: '',
+    stageId: SUPPLY_CRATE_STAGE_ID, // @req REQ-GJ-86
+    queuedAtMs: nowMs, // @req REQ-GJ-86
+  };
+  if (isGoalCratePadFree(state)) {
+    return {
+      state: { ...state, goalCrateOnPad: hold }, // @req REQ-GJ-86
+      routed: { placedOnPad: true, enqueued: false }, // @req REQ-GJ-86
+    };
+  }
+  return {
+    state: { ...state, goalCrates: [...state.goalCrates, hold] }, // @req REQ-GJ-86
+    routed: { placedOnPad: false, enqueued: true }, // @req REQ-GJ-86
+  };
+}
+
+/**
  * Schliesst eine Etappe BEWUSST ab (1-Klick, kein Auto-Abschluss, keine
  * Mindestaufgaben-Schwelle; offene Aufgaben bleiben unangetastet) und
  * routet ATOMAR die Etappen-Kiste: sofort aufs freie Pad, sonst FIFO in
@@ -484,6 +532,40 @@ export function completeStage(
 export function openGoalCrate(state: VentureState, nowMs: number): GoalCrateOutcome {
   const hold = state.goalCrateOnPad; // @req REQ-GJ-88
   if (hold === null) return { state, opened: false, booked: null }; // @req REQ-GJ-88
+  if (hold.stageId === SUPPLY_CRATE_STAGE_ID) {
+    // Versorgungszweig (Phase 4A, Staffel B): feste, transparente Inhalte
+    // aus dem Kadenz-Block (Bauteile/Zellen/Material), deterministische Ma-
+    // terialwahl ueber DENSELben Journal-Zaehler, goalCrateSeq++ als Jour-
+    // nal-Position, Pad-Freigabe + stiller FIFO-Nachrucker — identische Bu-
+    // chungsstruktur, kein zweiter Kisten-Kanal. // @req REQ-GJ-86
+    const materialId = pickPoolMaterial(state); // @req REQ-GJ-86
+    const materials: Partial<Record<MaterialId, number>> = {
+      [materialId]: cdParams.weeklyCapsule.capsuleMaterialCount, // @req REQ-GJ-86
+    };
+    const inventory = { ...state.inventory }; // @req REQ-GJ-86
+    inventory[materialId] += cdParams.weeklyCapsule.capsuleMaterialCount; // @req REQ-GJ-86
+    const freed: VentureState = {
+      ...state,
+      resources: {
+        ...state.resources,
+        parts: state.resources.parts + cdParams.weeklyCapsule.capsuleParts, // @req REQ-GJ-86
+        cells: state.resources.cells + cdParams.weeklyCapsule.capsuleCells, // @req REQ-GJ-86
+      },
+      inventory, // @req REQ-GJ-86
+      goalCrateOnPad: null, // @req REQ-GJ-86 — Pad frei
+      goalCrateSeq: state.goalCrateSeq + 1, // @req REQ-GJ-86
+    };
+    const released = releaseNextGoalCrate(freed, nowMs); // @req REQ-GJ-86 — stiller FIFO-Nachrucker
+    return {
+      state: released.state, // @req REQ-GJ-86
+      opened: true, // @req REQ-GJ-86
+      booked: {
+        parts: cdParams.weeklyCapsule.capsuleParts, // @req REQ-GJ-86
+        stardust: 0, // @req REQ-GJ-86 — die Kapsel zahlt Zellen, keinen Staub
+        materials, // @req REQ-GJ-86
+      },
+    };
+  }
   const goal = state.grandGoals.find((g) => g.id === hold.goalId) ?? null; // @req REQ-GJ-88
   if (goal === null) return { state, opened: false, booked: null };
   const stage = goal.stages.find((s) => s.id === hold.stageId) ?? null; // @req REQ-GJ-88

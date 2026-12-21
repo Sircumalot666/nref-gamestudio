@@ -1,33 +1,47 @@
-// PlannerDrawer — der Aufgaben-Planer: DrawerShell mit SECHS Tab-Segmenten
-// (Heute im Fokus / Vorrat / Erledigt / Leitstern / Ideen / Rueckblick — die
-// beiden letzteren seit Phase 4B echte Flaechen statt Platzhalter), Neue-
-// Aufgabe-/Bearbeiten-Dialog, Zerlege-Werkbank, Leitstern-Anlege-Pane und
-// dem kopfbehaustlichen Funken-Schnellknopf (aus JEDEM Tab erreichbar).
-// Karten/Zeilen direkt aus der Snapshot-Schicht (gleicher Store wie die
-// Top-Bar — Buchungen spiegeln sofort). Tab-Zustand ist lokal und damit
-// sitzungs-persistent. Esc schliesst bei offenem Overlay zuerst das Overlay,
-// dann den Drawer (Kaskade in handleClose). // @req REQ-GJ-60, REQ-GJ-61,
-// REQ-GJ-62, REQ-GJ-87, REQ-GJ-89, REQ-GJ-91, REQ-GJ-92
+// PlannerDrawer — der Aufgaben-Planer: DrawerShell mit FUENF Tab-Segmenten
+// (Heute im Fokus / Woche / Leitstern / Ideen / Rueckblick — die drei letzten
+// seit Phase 4B echte Flaechen statt Platzhalter), Neue-Aufgabe-/Bearbeiten-
+// Dialog, Zerlege-Werkbank, Leitstern-Anlege-Pane und dem kopfbehaustlichen
+// Funken-Schnellknopf (aus JEDEM Tab erreichbar). Der fruehere Vorrat-Tab
+// lebt als einklappbarer Abschnitt am Kopf des Heute-Fokus weiter, der
+// Erledigt-Log haelt seinen Mount unter dem Rueckblick bereit. Karten/Zeilen
+// direkt aus der Snapshot-Schicht (gleicher Store wie die Top-Bar — Buchun-
+// gen spiegeln sofort). Tab-Zustand ist lokal und damit sitzungs-persistent.
+// Staffel A-2 rüstet den Heute-Fokus weiter aus: Tageslast-Kopf (Balken,
+// Modus-Chip, Puffer-Zellen), ruhige Überladungs-Zeile mit «Sanft entlasten»,
+// Vortags-Übernahme, Schichten-Band und die Rampenlicht-Kompaktkarte mit
+// straffreiem Timer.
+// Esc schliesst bei offenem Overlay zuerst das Overlay, dann den Drawer
+// (Kaskade in handleClose). // @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62,
+// REQ-GJ-87, REQ-GJ-89, REQ-GJ-91, REQ-GJ-92
 
-import { useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { Lightbulb, Plus } from 'lucide-react';
+import { ChevronDown, Lightbulb, Plus, X } from 'lucide-react';
 import { cn } from '../cn.ts';
 import { DrawerShell } from '../shell/DrawerShell.tsx';
 import {
+  selectBufferCharges,
+  selectCarriedFromYesterday,
   selectChainGroups,
+  selectDayLoad,
+  selectFocusPresets,
   selectTasksByView,
+  selectWeeksReviewState,
+  useVentureFocus,
   useVentureSnapshot,
-  type TaskView,
 } from '../../state/useVentureSnapshot.ts';
+import { cadence as cadenceParams } from '../../config/jamParameters.ts';
+import { effectiveDayMode } from '../../engine/venture/cadence.ts';
 import {
+  dayIsoOf,
   previewTaskRewards,
   previewWeightRewards,
   type TaskBooking,
   type TaskEditPatch,
 } from '../../engine/venture/tasks.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
-import type { SparkEntry, TaskItem } from '../../engine/ventureTypes.ts';
+import type { Layer, SparkEntry, TaskItem } from '../../engine/ventureTypes.ts';
 import type { ChainGroupView } from '../../engine/venture/breakdown.ts';
 import { TaskCard } from './TaskCard.tsx';
 import { ErledigtLog } from './ErledigtLog.tsx';
@@ -40,22 +54,27 @@ import { RueckblickTab } from './RueckblickTab.tsx';
 import { BreakdownDialog, type BreakdownSubmitPayload, type BreakdownSubmitResult } from './BreakdownDialog.tsx';
 import { GoalCreatePane, type GoalCreateSubmitPayload, type GoalCreateSubmitResult } from './GoalCreatePane.tsx';
 import { ChainAnchorCard } from './ChainBits.tsx';
+import { LoadBar } from './LoadBar.tsx';
+import { SoftenRow } from './SoftenRow.tsx';
+import { CarryoverSection } from './CarryoverSection.tsx';
+import { LayerBand } from './LayerBand.tsx';
+import { FocusCard } from './FocusCard.tsx';
+import { WeekGrid } from './WeekGrid.tsx';
+import { addDaysIso } from './plannerDates.ts';
 
-type PlannerTab = TaskView | 'leitstern' | 'ideen' | 'rueckblick';
+type PlannerTab = 'focus' | 'woche' | 'leitstern' | 'ideen' | 'rueckblick';
 
 const TABS: ReadonlyArray<{ id: PlannerTab; label: string; testid?: string }> = [
   { id: 'focus', label: 'Heute im Fokus' },
-  { id: 'backlog', label: 'Vorrat' },
-  { id: 'done', label: 'Erledigt' },
+  { id: 'woche', label: 'Woche', testid: 'nav-tab-woche' },
   { id: 'leitstern', label: 'Leitstern', testid: 'nav-tab-leitstern' }, // @req REQ-GJ-87
   { id: 'ideen', label: 'Ideen', testid: 'nav-tab-ideen' }, // @req REQ-GJ-89
   { id: 'rueckblick', label: 'Rueckblick', testid: 'nav-tab-rueckblick' }, // @req REQ-GJ-93
 ];
 
-const EMPTY_LINES: Record<TaskView, string> = {
+const EMPTY_LINES: Record<'focus' | 'backlog', string> = {
   focus: 'Noch keine Aufgaben — lege deine erste an.',
   backlog: 'Dein Vorrat ist leer.',
-  done: 'Noch nichts erledigt.',
 };
 
 type BreakdownSource = { kind: 'task'; task: TaskItem } | { kind: 'spark'; spark: SparkEntry };
@@ -66,7 +85,8 @@ type Overlay =
   | { mode: 'edit'; task: TaskItem }
   | { mode: 'goal-create'; presetTitle: string | null; sparkId: string | null }
   | { mode: 'breakdown'; source: BreakdownSource }
-  | { mode: 'spark' };
+  | { mode: 'spark' }
+  | { mode: 'weekly-review' }; // @req REQ-GJ-86 — ruhige KW-Karte, Esc schliesst
 
 /** Abschluss-Float im Viewport-Anker der gerade erledigten Karte. */
 interface DoneFloat extends FloatDeltaEvent {
@@ -148,19 +168,79 @@ export interface PlannerDrawerProps {
   gate: SenseGate;
   /** Audio-Cue + Funkenpuls (vivid) nach echter Buchung (verdrahtet in JamRoot). */
   onCelebrate: (kind: 'sub' | 'complete') => void;
+  /** Ablauf-Chime des Fokus-Timers (JamRoot spielt 'spark.chime'; calm bleibt stumm). // @req REQ-GJ-82 */
+  onFocusExpire?: () => void;
 }
 
-export function PlannerDrawer({ open, onClose, gate, onCelebrate }: PlannerDrawerProps) {
+export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire }: PlannerDrawerProps) {
   const { state, actions } = useVentureSnapshot();
   // Erstes Oeffnen der Sitzung ohne Voreinstellung im Heute-Fokus; der
   // gewaehlte Tab ueberlebt Schliessen/Neu-Oeffnen (lokaler Zustand).
   const [tab, setTab] = useState<PlannerTab>('focus');
+  // Vorrat-Abschnitt startet eingeklappt: der Heute-Fokus bleibt ruhig, der
+  // Bestand ist einen Klick entfernt (ebenso sitzungspersistent wie der Tab).
+  const [vorratOpen, setVorratOpen] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>({ mode: 'closed' });
   const [doneFloat, setDoneFloat] = useState<DoneFloat | null>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const floatSeq = useRef(0);
   const ideeInputRef = useRef<HTMLInputElement | null>(null);
   const instant = gate.transitionMs === 0;
+
+  // --- Kadenz-Kopf des Heute-Fokus (Staffel A-2) -------------------------------
+  const focusSession = useVentureFocus(); // ephemerer Sitzungszustand // @req REQ-GJ-82
+  const nowStamp = Date.now();
+  const todayIso = dayIsoOf(nowStamp); // @req REQ-GJ-79
+  const tomorrowIso = addDaysIso(todayIso, 1); // @req REQ-GJ-79
+  const dayLoad = selectDayLoad(state, todayIso); // @req REQ-GJ-80
+  const dayMode = effectiveDayMode(state, todayIso); // @req REQ-GJ-79
+  const carried = selectCarriedFromYesterday(state, nowStamp); // @req REQ-GJ-81
+  const bufferCharges = selectBufferCharges(state); // @req REQ-GJ-85
+  const focusPresets = selectFocusPresets(); // @req REQ-GJ-82
+  const spotlightTask =
+    focusSession.taskId !== null && focusSession.taskId !== undefined
+      ? (state.tasks.find((t) => t.id === focusSession.taskId) ?? null)
+      : null;
+  const spotlightLive = focusSession.active === true && spotlightTask !== null && spotlightTask.status === 'focus';
+  // Heutige Plan-Auswahl fuer das Schichten-Band: Rampenlicht gewinnt, sonst
+  // fuehrt die erste offene heutige Aufgabe (ruhende Kettenschritte ruhen).
+  const todayPlanned = state.tasks.filter(
+    (t) => t.status === 'focus' && t.scheduledDate === todayIso && !(t.chainLink != null && t.chainLink.resting),
+  );
+  const layerCounts: Record<Layer, number> = { start: 0, kern: 0, ausklang: 0 }; // @req REQ-GJ-79
+  for (const planned of todayPlanned) {
+    if (planned.layer !== null && planned.layer !== undefined) layerCounts[planned.layer] += 1;
+  }
+  const layerTarget: TaskItem | null =
+    spotlightTask !== null && spotlightTask.status === 'focus' && spotlightTask.scheduledDate === todayIso
+      ? spotlightTask
+      : (todayPlanned[0] ?? null);
+
+  // Verwaistes Rampenlicht (Aufgabe geloescht/verschoben) still abbauen.
+  useEffect(() => {
+    if (focusSession.active === true && spotlightTask === null) actions.exitFocus(); // @req REQ-GJ-82
+  }, [focusSession.active, spotlightTask, actions]);
+
+  const handleCarryTake = (taskId: string): void => {
+    actions.assignToDay(taskId, todayIso); // @req REQ-GJ-79
+  };
+  const handleCarryShift = (taskId: string): void => {
+    actions.assignToDay(taskId, tomorrowIso); // @req REQ-GJ-79
+  };
+  const handleCarryPark = (taskId: string): void => {
+    actions.unassignFromDate(taskId); // @req REQ-GJ-79 — straffrei parken
+  };
+  const handleLayerPick = (layer: Layer): void => {
+    if (layerTarget !== null) actions.setLayer(layerTarget.id, layer); // @req REQ-GJ-79
+  };
+  const handleToggleFocus = (taskId: string): void => {
+    if (state.focusActive === true && state.focusTaskId === taskId) actions.exitFocus(); // @req REQ-GJ-82
+    else actions.enterFocus(taskId); // @req REQ-GJ-82
+  };
+  const handleFocusFinished = (): void => {
+    actions.stopFocus(); // Uhr weg, ohne Kosten // @req REQ-GJ-82
+    actions.exitFocus(); // Spotlight verlassen, ohne Kosten // @req REQ-GJ-82
+  };
 
   const backlogTasks = selectTasksByView(state, 'backlog');
   const doneTasks = selectTasksByView(state, 'done');
@@ -422,6 +502,9 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate }: PlannerDrawe
             {overlay.mode === 'spark' && (
               <SparkQuickCapture actions={actions} gate={gate} onClose={() => setOverlay({ mode: 'closed' })} />
             )}
+            {overlay.mode === 'weekly-review' && (
+              <WeeklyReviewCard state={state} gate={gate} onClose={() => setOverlay({ mode: 'closed' })} />
+            )}
           </div>
         ) : (
           <div
@@ -431,72 +514,205 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate }: PlannerDrawe
             data-testid={`planner-panel-${tab}`}
             className="flex flex-col gap-2"
           >
-            {tab === 'focus' &&
-              (focusNodes.length === 0 ? (
-                <p data-testid="planner-empty-focus" className={emptyBox}>
-                  {EMPTY_LINES.focus}
-                </p>
-              ) : (
-                focusNodes.map((node, index) =>
-                  node.kind === 'task' ? (
-                    <TaskCard
-                      key={node.task.id}
-                      task={node.task}
-                      view="focus"
-                      preview={previewForTask(node.task)}
-                      gate={gate}
-                      actions={actions}
-                      onBooked={onCelebrate}
-                      onCompleteFloat={handleCompleteFloat}
-                      onEdit={(t) => setOverlay({ mode: 'edit', task: t })}
-                      leadingSlot={breakdownSlotFor(node.task)}
-                      isFirst={index === 0}
-                      isLast={index === focusNodes.length - 1}
+            {tab === 'focus' && (
+              <>
+                {/* Tageslast-Kopf (Staffel A-2): Balken, Modus-Chip, Puffer-
+                    Zellen (nur leicht/ruhe) — alles ganzzahlig. // @req REQ-GJ-80, REQ-GJ-85 */}
+                <LoadBar
+                  load={dayLoad.load}
+                  limit={dayLoad.limit}
+                  mode={dayMode}
+                  charges={bufferCharges}
+                  cap={cadenceParams.bufferCell.cap}
+                  redeemAllowed={dayMode === 'leicht' || dayMode === 'ruhe'}
+                  onRedeem={() => {
+                    actions.redeemBuffer(); // @req REQ-GJ-85 — Engine bewacht Modus/Bestand
+                  }}
+                  gate={gate}
+                />
+                {/* Ruhige Überladungs-Zeile: violett, nie rot; «Sanft entlasten»
+                    schiebt den jüngsten Brocken oder öffnet die Zerlege-Werkbank. // @req REQ-GJ-80, REQ-GJ-84 */}
+                <SoftenRow
+                  state={state}
+                  todayIso={todayIso}
+                  overloaded={dayLoad.overloaded}
+                  actions={actions}
+                  onBreakdown={(taskId) => {
+                    const victim = state.tasks.find((t) => t.id === taskId);
+                    if (victim !== undefined) setOverlay({ mode: 'breakdown', source: { kind: 'task', task: victim } });
+                  }}
+                  gate={gate}
+                />
+                {/* Vortags-Rest: drei straffreiche Wege je Aufgabe, still weg
+                    bei Leerstand. // @req REQ-GJ-79, REQ-GJ-81 */}
+                <CarryoverSection
+                  tasks={carried}
+                  onTake={handleCarryTake}
+                  onShift={handleCarryShift}
+                  onPark={handleCarryPark}
+                  gate={gate}
+                />
+                {/* Frueherer Vorrat-Tab als ruhiger Klappabschnitt am Kopf
+                    des Heute-Fokus; Foerderung (Nach Heute) und Zerlegen
+                    bleiben voll erhalten. // @req REQ-GJ-61 */}
+                <section
+                  data-testid="vorrat-collapse"
+                  aria-label="Vorrat / Ungeplant"
+                  className="mb-1 border-b border-[rgba(148,163,184,0.12)] pb-2"
+                >
+                  <button
+                    type="button"
+                    data-testid="vorrat-toggle"
+                    aria-expanded={vorratOpen}
+                    aria-controls="vorrat-list"
+                    onClick={() => setVorratOpen((v) => !v)}
+                    className={cn(
+                      'flex w-full items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-[rgba(148,163,184,0.08)]',
+                      instant ? 'transition-none' : 'transition-colors duration-200',
+                    )}
+                  >
+                    <ChevronDown
+                      size={13}
+                      aria-hidden="true"
+                      className={cn(
+                        'shrink-0 text-[#94A3B8]',
+                        instant ? '' : 'transition-transform duration-200',
+                        vorratOpen && 'rotate-180',
+                      )}
                     />
-                  ) : (
-                    <ChainAnchorCard
-                      key={node.group.chainId}
-                      anchor={node.anchor}
-                      fallbackTitle={node.fallbackTitle}
-                      group={{
-                        chainId: node.group.chainId,
-                        total: node.group.total,
-                        done: node.group.done,
-                        restingCount: node.group.restingCount,
-                      }}
-                      steps={node.steps}
-                      gate={gate}
-                      onCompleteStep={(stepId) => {
-                        actions.completeTask(stepId); // @req REQ-GJ-92 — Nachruecken regelt die Engine
-                        onCelebrate('complete');
-                      }}
-                      onEdit={(t) => setOverlay({ mode: 'edit', task: t })}
-                    />
-                  ),
-                )
-              ))}
-            {tab === 'backlog' &&
-              (backlogTasks.length === 0 ? (
-                <p data-testid="planner-empty-backlog" className={emptyBox}>
-                  {EMPTY_LINES.backlog}
-                </p>
-              ) : (
-                backlogTasks.map((task) => (
-                  <TaskCard
-                    key={task.id}
-                    task={task}
-                    view="backlog"
-                    preview={previewForTask(task)}
+                    <span className="text-[11px] font-medium uppercase tracking-wide text-[#94A3B8]">
+                      Vorrat / Ungeplant
+                    </span>
+                    <span className="ml-auto text-[11px] tabular-nums text-[#94A3B8]">{backlogTasks.length}</span>
+                  </button>
+                  {vorratOpen && (
+                    <div id="vorrat-list" className="mt-2 flex flex-col gap-2">
+                      {backlogTasks.length === 0 ? (
+                        <p data-testid="planner-empty-backlog" className={emptyBox}>
+                          {EMPTY_LINES.backlog}
+                        </p>
+                      ) : (
+                        backlogTasks.map((task) => (
+                          <TaskCard
+                            key={task.id}
+                            task={task}
+                            view="backlog"
+                            preview={previewForTask(task)}
+                            gate={gate}
+                            actions={actions}
+                            onBooked={onCelebrate}
+                            onCompleteFloat={handleCompleteFloat}
+                            onEdit={(t) => setOverlay({ mode: 'edit', task: t })}
+                            leadingSlot={breakdownSlotFor(task)}
+                          />
+                        ))
+                      )}
+                    </div>
+                  )}
+                </section>
+                {/* Schichten-Band: Start/Kern/Ausklang auf der heutigen Auswahl
+                    (Rampenlicht, sonst fuehrende heutige Aufgabe). // @req REQ-GJ-79 */}
+                <LayerBand target={layerTarget} counts={layerCounts} onSelect={handleLayerPick} gate={gate} />
+                {/* Rampenlicht-Kompaktkarte: Titel / Timer / Fertig, straffrei. // @req REQ-GJ-82 */}
+                {spotlightLive && spotlightTask !== null && (
+                  <FocusCard
+                    task={spotlightTask}
+                    session={{
+                      active: focusSession.active === true,
+                      durationMs: focusSession.durationMs,
+                      startedAtMs: focusSession.startedAtMs,
+                    }}
+                    presets={focusPresets}
+                    onStart={(minutes) => {
+                      actions.startFocus(spotlightTask.id, minutes); // @req REQ-GJ-82
+                    }}
+                    onStop={() => {
+                      actions.stopFocus(); // @req REQ-GJ-82
+                    }}
+                    onFinish={handleFocusFinished}
+                    onExpire={() => {
+                      onFocusExpire?.(); // Ablauf-Chime, zentral gegated // @req REQ-GJ-82
+                    }}
                     gate={gate}
-                    actions={actions}
-                    onBooked={onCelebrate}
-                    onCompleteFloat={handleCompleteFloat}
-                    onEdit={(t) => setOverlay({ mode: 'edit', task: t })}
-                    leadingSlot={breakdownSlotFor(task)}
                   />
-                ))
-              ))}
-            {tab === 'done' && <ErledigtLog tasks={doneTasks} previewFor={previewForTask} gate={gate} />}
+                )}
+                {focusNodes.length === 0 ? (
+                  <p data-testid="planner-empty-focus" className={emptyBox}>
+                    {EMPTY_LINES.focus}
+                  </p>
+                ) : (
+                  focusNodes.map((node, index) =>
+                    node.kind === 'task' ? (
+                      <TaskCard
+                        key={node.task.id}
+                        task={node.task}
+                        view="focus"
+                        preview={previewForTask(node.task)}
+                        gate={gate}
+                        actions={actions}
+                        onBooked={onCelebrate}
+                        onCompleteFloat={handleCompleteFloat}
+                        onEdit={(t) => setOverlay({ mode: 'edit', task: t })}
+                        leadingSlot={breakdownSlotFor(node.task)}
+                        onToggleFocus={handleToggleFocus}
+                        spotlit={spotlightLive && node.task.id === focusSession.taskId}
+                        dimmed={spotlightLive && node.task.id !== focusSession.taskId}
+                        isFirst={index === 0}
+                        isLast={index === focusNodes.length - 1}
+                      />
+                    ) : (
+                      <ChainAnchorCard
+                        key={node.group.chainId}
+                        anchor={node.anchor}
+                        fallbackTitle={node.fallbackTitle}
+                        group={{
+                          chainId: node.group.chainId,
+                          total: node.group.total,
+                          done: node.group.done,
+                          restingCount: node.group.restingCount,
+                        }}
+                        steps={node.steps}
+                        gate={gate}
+                        onCompleteStep={(stepId) => {
+                          actions.completeTask(stepId); // @req REQ-GJ-92 — Nachruecken regelt die Engine
+                          onCelebrate('complete');
+                        }}
+                        onEdit={(t) => setOverlay({ mode: 'edit', task: t })}
+                      />
+                    ),
+                  )
+                )}
+              </>
+            )}
+            {tab === 'woche' && (
+              <WeekGrid
+                state={state}
+                actions={actions}
+                gate={gate}
+                onBreakdownTask={(taskId) => {
+                  const victim = state.tasks.find((t) => t.id === taskId);
+                  if (victim !== undefined) setOverlay({ mode: 'breakdown', source: { kind: 'task', task: victim } });
+                }}
+                breakdownSlotFor={breakdownSlotFor}
+                onEditTask={(t) => setOverlay({ mode: 'edit', task: t })}
+                onCompleteFloat={handleCompleteFloat}
+                onCelebrate={onCelebrate}
+              />
+            )}
+            {tab === 'rueckblick' && (
+              <>
+                <RueckblickTab
+                  state={state}
+                  gate={gate}
+                  onOpenWeeklyReview={() => setOverlay({ mode: 'weekly-review' })} // @req REQ-GJ-86
+                />
+                {/* Erledigt-Log haelt seinen Mount unter dem Rueckblick bereit;
+                    Staffel B fuellt ihn weiter. */}
+                <div data-testid="erledigt-log-mount">
+                  <ErledigtLog tasks={doneTasks} previewFor={previewForTask} gate={gate} />
+                </div>
+              </>
+            )}
             {tab === 'leitstern' && (
               <LeitsternTab
                 state={state}
@@ -522,7 +738,6 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate }: PlannerDrawe
                 }}
               />
             )}
-            {tab === 'rueckblick' && <RueckblickTab state={state} gate={gate} />}
           </div>
         )}
       </DrawerShell>
@@ -604,6 +819,77 @@ function SparkQuickCapture(props: {
       )}
       <p className="text-[11px] text-[#94A3B8]">Enter parket den Funken — Esc kehrt ruhig zurück.</p>
       <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className={cn(
+            'rounded-md border border-[rgba(148,163,184,0.12)] px-3 py-1.5 text-xs text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+            instant ? 'transition-none' : 'transition-colors duration-200',
+          )}
+        >
+          Fertig
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Wochen-Rueckblick-Karte (Staffel B): KW-Fortschritt 0..Schwelle als
+ * ruhige Punkt-Reihe (calm voellig statisch), kurzer wertschaetzender Ton,
+ * Esc schliesst ueber die Drawer-Kaskade. // @req REQ-GJ-86 */
+function WeeklyReviewCard(props: {
+  state: ReturnType<typeof useVentureSnapshot>['state'];
+  gate: SenseGate;
+  onClose: () => void;
+}) {
+  const { state, gate, onClose } = props;
+  const instant = gate.transitionMs === 0;
+  const threshold = cadenceParams.weeklyCapsule.thresholdBalancedDays; // @req REQ-GJ-86
+  const reached = Math.trunc(selectWeeksReviewState(state, Date.now())); // @req REQ-GJ-86 — ganzzahlig 0..Schwelle
+  return (
+    <section
+      role="dialog"
+      aria-label="Wochenrückblick"
+      data-testid="weekly-review-modal"
+      className="flex flex-col gap-3 rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#1A2234]/95 p-4 backdrop-blur-sm"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-[#F1F5F9]">Wochenrückblick</h3>
+        <button
+          type="button"
+          data-testid="weekly-review-close"
+          aria-label="Schliessen"
+          autoFocus
+          onClick={onClose}
+          className={cn(
+            'flex h-7 w-7 items-center justify-center rounded-md border border-[rgba(148,163,184,0.12)] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+            instant ? 'transition-none' : 'transition-colors duration-200',
+          )}
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
+      </div>
+      <p className="text-[11px] text-[#94A3B8]">
+        <span data-testid="weekly-review-count" className="font-medium tabular-nums text-[#F1F5F9]">
+          {reached} von {threshold}
+        </span>{' '}
+        ausgewogenen Tagen diese Woche.
+      </p>
+      <div className="flex items-center gap-1.5" aria-hidden="true">
+        {Array.from({ length: threshold }, (_, i) => (
+          <span
+            key={i}
+            className={cn(
+              'h-2 w-2 rounded-full',
+              i < reached ? 'bg-[#38BDF8]' : 'border border-[rgba(148,163,184,0.3)]',
+            )}
+          />
+        ))}
+      </div>
+      <p className="text-[11px] leading-snug text-[#94A3B8]">
+        Ausgewogene Tage füllen die Kapsel der Woche — jeder zählt, keiner verfällt.
+      </p>
+      <div className="flex items-center justify-end">
         <button
           type="button"
           onClick={onClose}

@@ -186,7 +186,10 @@ describe('startExpedition: Launch-Tick (REQ-GJ-65)', () => {
     const flying = startExpedition(freshState(T_TODAY), 's1', T_TODAY).state;
     const storage = memoryStorage({ [VENTURE_SAVE_KEY]: serializeVentureState(flying) });
     const reloaded = loadVentureState(storage, T_TODAY + 5_000);
-    expect(reloaded).toEqual(flying); // vollstaendiger RoundTrip
+    // Fokus-Felder sind bewusst EPHEMER (nicht Teil des v4-Saves) — der
+    // RoundTrip vergleicht die persistierbare Projektion.
+    const { focusActive, focusTaskId, ...persistableFlying } = flying;
+    expect(reloaded).toEqual(persistableFlying); // vollstaendiger RoundTrip
     expect(reloaded.expedition.status).toBe('away');
     expect(reloaded.expedition.launchedAtMs).toBe(T_TODAY);
     expect(reloaded.expedition.etaMs).toBe(T_TODAY + 20_000);
