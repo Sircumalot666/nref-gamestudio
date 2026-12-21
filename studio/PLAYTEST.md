@@ -33,3 +33,8 @@ Datenschutz: nur Kürzel notieren, keine Gesundheitsangaben. Das ist ein informe
 - **Bruch 2 (Kalender falsch platziert):** Der Kalender versteckt sich im Drawer, statt der Einstieg zu sein, der den Spieler in die heutige Spielrunde schiebt.
 - **Bruch 3 (Tag-1-Durchrush):** Man kann an einem einzigen Tag praktisch alles ausbauen — dadurch geht jeder Langzeit-Sog verloren.
 - **Zielbild (Dual-Focus):** Selbstorganisation und Spiel sind gleichberechtigte Hauptfokusse. Zeitblock-Kalender mit Quest-Brett fuer wiederkehrende Routinen, Pflicht-Zeitschaetzung, Quest-Split mit proportionalem Loot, aktiver Mission-Run in der Werkstatt und echtes Tages-Pacing (Reifung ueber Nacht).
+
+## 2026-12-21 — Playtest Runde 2 — Cockpit-Architektur (Stand Phase 5A+5B)
+- **Layout-Befund:** Der schmale rechte Planer-Drawer erwuerkt den Zeitstrahl und das Quest-Brett; die Wochenansicht zerfaellt in 7 gestapelte Dropdown-Zeilen.
+- **Navigation:** Der Nutzer soll zuerst in Ruhe eintakten, bevor er ins Spiel wechselt. Der Kalender gehoert auf eine eigene vollflaechige Cockpit-Seite als Kommandozentrale, von der aus man ueberall hin gelangt (Werkstatt, Stationen, Expeditionen, Schmiede, Forschung, Leitstern, Ideen, Rueckblick).
+- **UI-Hygiene:** Doppelte Schichten (`Start/Kern/Ausklang`) neben dem Zeitstrahl entfernen; Okafor-Wegpunkt korrigieren (stand auf dem Amboss); geschuetzte Spielstand-Reset-Funktion fuer frische Durchlaeufe ergaenzen.

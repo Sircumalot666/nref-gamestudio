@@ -124,3 +124,19 @@ Selbstorganisation und Spiel sind gleichberechtigte Hauptfokusse: Der echte Tag 
 - **Kalender schiebt ins Spiel (Mission-Run):** Ein Klick auf `Starten` an einem Kalenderblock minimiert den Planer zur kompakten Missions-Leiste, schaltet die Werkstatt sichtbar in den aktiven Arbeitsbetrieb (Okafor aktiv, Generator/Drohne arbeitet) und laesst die Quest-Zeit laufen. Beim Abschliessen oder ehrlichen Frueh-Cut (`Jetzt beenden & Rest verschieben`) feuert ein sichtbares Buehnen-Feedback samt proportionalem Loot-Abwurf.
 - **Zeit- statt Klick-Oekonomie:** Ertraege berechnen sich aus echter geplanter/bearbeiteter Quest-Zeit (je 15-Min.-Einheit) statt aus beliebigem Aufgaben-Klick-Spam. Ein sanfter Tages-Deckel fuer volle Ausbeute (z. B. 240 Min. produktive Quest-Zeit pro Tag) verhindert Tag-1-Grind; weitere Arbeit bleibt streng NREF (kein Verbot, keine Strafe) und fuellt stattdessen Puffer-Zellen und ruhige Bonus-XP.
 - **Echtzeit-Tages-Pacing (Ueber-Nacht-Reifung):** Der allererste Einstiegs-Ausbau (Generator Stufe 1) bleibt an Tag 1 sofort moeglich, damit der Startmoment zuendet. Alle weiteren groesseren Ausbauten (Stationen ab Stufe 2, Forschung ab Rang 2) gehen in eine echte Bau-/Reifungsphase bis zum naechsten Kalendertag (`readyAtDate = morgen`, max. 1 laufender Gross-Ausbau gleichzeitig). Am naechsten Morgen wartet auf der Buehne ein klickbarer `Fertiggestellt — Abnehmen`-Moment.
+
+## 9. Ausbau Phase 6: Cockpit-Architektur (Vollbild-Kalender als Startseite & saubere Trennung von der Werkstatt)
+Planen und Spielen werden raeumlich sauber getrennt, bleiben aber mit 1 Klick vollstaendig verzahnt.
+
+### Zwei klare Hauptansichten (zwischen TopBar 52 px und Dock 56 px)
+- **Ansicht 1 — Das Cockpit (Standard-Startseite):** Vollflaechige, ruhige Kommandozentrale ohne durchscheinende Werkstatt. Der Nutzer taktet hier zuerst seinen Tag ein und gelangt von hier aus ueberall hin.
+  - **Cockpit-Kopfzeile:** Kompakte Tages-Kennzahlen (Last, Minuten / 240, Puffer-Zellen), Leitstern-Status, klickbare Live-Hinweise aus der Spielwelt (z. B. wartende Kiste, fertiger Ueber-Nacht-Ausbau, aktive Forschung) und der prominente Primaer-Button `Zur Werkstatt`.
+  - **2-Spalten-Arbeitsbereich (Desktop, mobil sauber gestapelt):**
+    - **Links (~70 %):** Luftige Hauptflaeche mit 5 klaren Reitern: `Tag` (Zeitstrahl 06:00–22:00 mit breiten, klar lesbaren Bloecken), `Woche` (echte 7-Spalten-Kalenderansicht Mo–So nebeneinander statt gestapelter Dropdown-Listen), `Leitstern`, `Ideen` und `Rueckblick`. Die ueberfluessigen weichen Schichten (`Start`/`Kern`/`Ausklang`) entfallen aus der Tages-UI; der Takt-Bonus greift sauber bei mindestens 1 erledigter geplanter Quest innerhalb des Tageslimits.
+    - **Rechts (~30 %):** Ruhiges `Quest-Brett` fuer wiederkehrende Routinen (Drag-and-Drop in den Zeitstrahl + 1-Klick `Einplanen`), `+ Neue Quest` und 1-Zeilen-Feld `Funke parken`.
+  - **Ueberall-hin-Navigation:** Das 5-Button-Dock bleibt unten durchgaengig erreichbar (`Cockpit` | `Stationen` | `Expeditionen` | `Schmiede` | `Forschung & Regal`). Ein Klick auf eine Spiel-Kategorie oder auf `Starten` an einem Kalenderblock wechselt direkt in die Werkstatt-Ansicht (und oeffnet dort den gewaehlten Bereich bzw. startet den Mission-Run).
+- **Ansicht 2 — Die Werkstatt (100 % freie Spielbuehne):** Sobald der Nutzer ins Spiel wechselt, verschwindet das Cockpit vollstaendig. Die Buehne bleibt zu >= 75 % frei (kein angeklebter Planer-Streifen), bei laufender Quest erscheint nur die kompakte Missions-Leiste am unteren Buehnenrand.
+
+### UI-Hygiene & Playtest-Fixes
+- **Okafor-Wegpunkte:** Lauf- und Stehkoordinaten auf den freien Werkstattboden korrigieren (kein Stehen mehr auf dem Amboss).
+- **Sauberer Neustart:** Geschuetzter Button `Spielstand zuruecksetzen` mit explizitem Bestaetigungs-Dialog (erreichbar im Cockpit-Kopf / Profil), der `gamejam.venture.v4` sauber auf einen frischen Tag-1-Start zuruecksetzt.
