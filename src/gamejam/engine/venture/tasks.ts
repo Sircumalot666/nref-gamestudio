@@ -9,9 +9,11 @@
 
 import {
   checklistYield,
+  pacing,
   rank as rankParams,
   research as researchParams,
   taskWeights,
+  timeblocks,
   xpForNextRank,
 } from '../../config/jamParameters.ts';
 import type {
@@ -23,6 +25,14 @@ import type {
   VentureState,
 } from '../ventureTypes.ts';
 import { deriveBonuses } from './derived.ts';
+import { effectiveEstimateMin } from './schedule.ts';
+import {
+  applyDailyYieldCeiling,
+  buildRestTask,
+  computeEarnedReward,
+  defaultYieldCeilingCfg,
+  workedMinutesForDate,
+} from './tempo.ts'; // @req REQ-GJ-101, REQ-GJ-102, REQ-GJ-103
 
 /** Eingabe fuer createTask; `status` defaultet auf 'focus' (Heute im Fokus). // @req REQ-GJ-61 */
 export interface TaskInput {
@@ -62,6 +72,40 @@ export interface TaskBooking {
    * // @req REQ-GJ-74
    */
   cycleBonusCell: number;
+  /**
+   * Split-Finish-Bonus (Phase 5A, additiv): Sternenstaub-Anteil des
+   * Gruppen-Abschluss-Bonus — nur am ERSTEN Ausloesmoment gesetzt (dem
+   * Abschluss des letzten offenen Mitglieds), sonst 0.
+   * // @req REQ-GJ-99
+   */
+  finishBonusStardust?: number; // @req REQ-GJ-99
+  /** XP-Anteil desselben Finish-Bonus (denselber Uebertrag-Vertrag). // @req REQ-GJ-99 */
+  finishBonusXp?: number; // @req REQ-GJ-99
+  /**
+   * Ledger-Key der Finish-Buchung im Kadenz-Idiom (`split:<splitGroupId>`);
+   * null ohne Split-Gruppe. Als Buchungsnachweis fuer UI/Logs — die dau-
+   * erhafte Exactly-once-Garantie selbst bewachen die unverrueckerlichen
+   * done-Statusse der Gruppe (siehe completeTask-Kommentar).
+   * // @req REQ-GJ-99
+   */
+  splitLedgerKey?: string | null; // @req REQ-GJ-99
+  /**
+   * Zeit-Oekonomie-Nachweis (Phase 5B, additiv): nur gesetzt, wenn dieser
+   * Abschluss einen AKTIVEN Mission-Run abgerechnet hat — gearbeitete/ge-
+   * plannte Minuten, Deckel-Zerlegung (volldragende Minuten, Ueberschuss-
+   * Einheiten, geladene Puffer-Ladungen, Bonus-XP). Klassische Abhaken
+   * (mit oder ohne Schaetzung) setzen das Feld bewusst NICHT.
+   * // @req REQ-GJ-101, REQ-GJ-102
+   */
+  runSummary?: {
+    wasRun: boolean; // @req REQ-GJ-103
+    workedMinutes: number; // @req REQ-GJ-103
+    plannedMinutes: number; // @req REQ-GJ-103
+    fullPaidMin: number; // @req REQ-GJ-102
+    overflowUnits: number; // @req REQ-GJ-102
+    bufferChargesGranted: number; // @req REQ-GJ-102
+    bonusXp: number; // @req REQ-GJ-102
+  }; // @req REQ-GJ-101, REQ-GJ-102
 }
 
 let idSeq = 0;
@@ -226,11 +270,70 @@ export function previewTaskRewards(state: VentureState, task: TaskItem): TaskRew
 }
 
 /**
+ * Split-Loot-Zuteilung (Phase 5A, additiv): Traegt ein Task die Split-
+ * Markierungen (splitGroupId != null && splitTotalParts > 1 && splitTotal-
+ * Minutes > 0), wird NICHT der volle Ertrag gebucht, sondern der floor-
+ * proportionale Anteil an splitTotalMinutes — angewandt auf ALLE drei
+ * Ertragskanaele (Bauteile, Zellen, XP) des VOLL-Ertrags desselben Tasks
+ * (Gewicht + bestehende Modifier-Kette UNVERAENDERT als Basis). Checklis-
+ * t-Unterpunkt-Ertraege fallen bewusst NICHT unter den Split (checkSubItem
+ * bleibt voellig unangetastet).
+ *
+ * WARUM das Hoechst-Index-Mitglied den REST nimmt: Jedes Mitglied berechnet
+ * seinen Anteil LOKAL aus ausschliesslich STATISCHEN Feldern (eigene Schaet-
+ * zung, splitTotalMinutes, eigener splitIndex, Hoechst-Index der Gruppe) —
+ * ohne Global-State, ohne Buchungsjournal, ohne Reihenfolgengedaechtnis.
+ * Damit ist die Zuteilung ORDUNGSUNABHAENGIG: welcher Teil auch immer zuerst
+ * abgeschlossen wird, jeder Teil sieht dieselbe Formel und dasselbe Ergebnis.
+ * Das Hoechst-Index-Mitglied ergaenzt schliesslich die Rundungsreste als
+ * `Basis - Summe der Floor-Anteile der UEBRIGEN Mitglieder` — wodurch die
+ * Summe aller Teil-Ertraege die Basis EXAKT trifft (summenscharf, kein
+ * Drift-Reservekonto, kein Exploit-Handel mit Rundungscenten). // @req REQ-GJ-99
+ */
+function splitAdjustedShares(
+  state: VentureState,
+  task: TaskItem,
+  full: TaskRewardPreview,
+): TaskRewardPreview {
+  const groupId = task.splitGroupId; // @req REQ-GJ-99
+  if (groupId === null || groupId === undefined) return full; // @req REQ-GJ-99 — Normaufgabe
+  const totalParts = task.splitTotalParts; // @req REQ-GJ-99
+  const totalMinutes = task.splitTotalMinutes; // @req REQ-GJ-99
+  if (typeof totalParts !== 'number' || totalParts <= 1) return full; // @req REQ-GJ-99 — degeneriert
+  if (typeof totalMinutes !== 'number' || totalMinutes <= 0) return full; // @req REQ-GJ-99 — degeneriert
+  const members = state.tasks.filter((candidate) => candidate.splitGroupId === groupId); // @req REQ-GJ-99
+  const estimateOf = (member: TaskItem): number => member.estimatedMinutes ?? effectiveEstimateMin(member); // @req REQ-GJ-94, REQ-GJ-99
+  const indexOf = (member: TaskItem): number => member.splitIndex ?? 1; // @req REQ-GJ-99
+  const maxIndex = members.reduce((accumulator, member) => Math.max(accumulator, indexOf(member)), 1); // @req REQ-GJ-99
+  const selfIndex = indexOf(task); // @req REQ-GJ-99
+  const shareOf = (amount: number): number => {
+    if (selfIndex !== maxIndex) {
+      return Math.floor((amount * estimateOf(task)) / totalMinutes); // @req REQ-GJ-99 — floor-Anteil
+    }
+    let consumed = 0; // @req REQ-GJ-99
+    for (const member of members) {
+      if (indexOf(member) === maxIndex) continue; // @req REQ-GJ-99 — Rest-traeger zaehlt nicht gegen sich
+      consumed += Math.floor((amount * estimateOf(member)) / totalMinutes); // @req REQ-GJ-99
+    }
+    return amount - consumed; // @req REQ-GJ-99 — Restscharf, summenscharf
+  };
+  return {
+    parts: shareOf(full.parts), // @req REQ-GJ-99
+    cells: shareOf(full.cells), // @req REQ-GJ-99
+    xp: shareOf(full.xp), // @req REQ-GJ-99
+  };
+}
+
+/**
  * Abschluss: Bauteile floor(Basis x taskPartsFactor), Energiezellen GANZ
  * (keine Multiplikation — NREF), XP floor(Basis x xpFactor); Aufgabe wandert
  * mit Zeitstempel an den ANFANG des Arrays (Erledigt-Log, neueste zuerst).
  * Die Buchung liest ihre Werte aus previewWeightRewards — Vorschau und
- * Buchung koennen darum nie auseinanderlaufen. // @req REQ-GJ-62
+ * Buchung koennen darum nie auseinanderlaufen. PHASE 5A (additiv): Split-
+ * Gruppenmitglieder buchen ihren floor-proportionalen TEIL-Ertrag (siehe
+ * splitAdjustedShares); die Kartenvorschau zeigt weiterhin den vollen
+ * Satz, der Finish-Bonus des letzten Teils ist separat ausgewiesen.
+ * // @req REQ-GJ-62, REQ-GJ-99
  */
 export function completeTask(state: VentureState, taskId: string, nowMs: number): TaskBooking {
   const idx = state.tasks.findIndex((t) => t.id === taskId);
@@ -257,8 +360,87 @@ export function completeTask(state: VentureState, taskId: string, nowMs: number)
     }
   }
   const preview = previewWeightRewards(state, task.weight);
+  // Split-Loot (Phase 5A, additiv): Split-Gruppenmitglieder buchen ihren
+  // floor-proportionalen Anteil statt des vollen Ertrags; Normaufgaben
+  // erhalten referenzidentisch die volle Vorschau. // @req REQ-GJ-99
+  const shares = splitAdjustedShares(state, task, preview); // @req REQ-GJ-99
   const done: TaskItem = { ...task, status: 'done', doneAtMs: nowMs };
-  const booked = bookResources(state, { parts: preview.parts, cells: preview.cells, xp: preview.xp });
+  // Zeit-Oekonomie-Router (Phase 5B, additiv): DREI Bezahlpfade — (1) akti-
+  // ver Run auf DIESEM Task zahlt quantisierten Proportionalloot plus Tages-
+  // deckel-Redirect (Puffer-Ladungen + Bonus-XP), (2) klassisches Abhaken
+  // EINES geschätzten Norm-Tasks zahlt den ehrlich kleinen Sofort-Ertrag
+  // (hoechstens instantCheckoffUnitsCap Einheiten — WHY: das nackte Durch-
+  // haken soll das Spiel nicht erspielen können, ohne dass je eine Strafe
+  // oder Nullstellung droht; Schaetzen bleibt Angebot, der Deckel ist die
+  // ehrliche Preisliste), (3) ALT-BESTAND ohne Schaetzung und Split-Mitgli-
+  // eder zahlen unverändert den historischen Satz — die Split-Oekonomie IST
+  // bereits die Zeit-Oekonomie der Gruppe (Anteile nach Minuten), ein dop-
+  // pelter Deckel würde sie verbiegen; Kompatibilitaet der Bestandsrouten
+  // hat Vorrang. // @req REQ-GJ-101, REQ-GJ-102, REQ-GJ-104
+  const unitMin = pacing.quarterHourUnitMin; // @req REQ-GJ-101
+  const estimateRaw = task.estimatedMinutes; // @req REQ-GJ-101
+  const hasEstimate =
+    typeof estimateRaw === 'number' && Number.isFinite(estimateRaw) && estimateRaw > 0; // @req REQ-GJ-101
+  const todayKey = dayIsoOf(nowMs); // @req REQ-GJ-104
+  const run = state.activeRun ?? null; // @req REQ-GJ-103
+  const isRun = run !== null && run.taskId === taskId; // @req REQ-GJ-103
+  let paidParts = shares.parts; // @req REQ-GJ-101
+  let paidCells = shares.cells; // @req REQ-GJ-101
+  let paidXp = shares.xp; // @req REQ-GJ-101
+  let workedBooked = 0; // @req REQ-GJ-104 — Tracker-Beitrag dieses Abschlusses
+  let runSummary: TaskBooking['runSummary']; // @req REQ-GJ-103
+  if (isRun && run !== null) {
+    const plannedStored = Math.floor(run.plannedMinutes); // @req REQ-GJ-103
+    const planned = plannedStored > 0 ? plannedStored : effectiveEstimateMin(task); // @req REQ-GJ-103 — Stale-Garde
+    const worked = Math.min(planned, Math.max(0, Math.floor((nowMs - run.startedAtMs) / 60000))); // @req REQ-GJ-103 — geclippt
+    const ceiling = applyDailyYieldCeiling(
+      {
+        alreadyWorkedMin: workedMinutesForDate(state, todayKey), // @req REQ-GJ-102, REQ-GJ-104
+        wantedFullMin: worked, // @req REQ-GJ-102
+        bufferChargesUsed: state.bufferCharges, // @req REQ-GJ-102
+      },
+      defaultYieldCeilingCfg(), // @req REQ-GJ-102
+    );
+    const paidMinutes = Math.min(ceiling.fullPaidMin, worked); // @req REQ-GJ-102 — nur Vollraum zahlt Loot
+    const prop = computeEarnedReward(
+      { parts: shares.parts, cells: shares.cells, xp: shares.xp },
+      paidMinutes,
+      planned,
+      unitMin,
+    ); // @req REQ-GJ-101 — dieselbe Kurve wie splitRewardsFor, harmonisch
+    paidParts = prop.parts; // @req REQ-GJ-101
+    paidCells = prop.cells; // @req REQ-GJ-101
+    paidXp = prop.xp + ceiling.bonusXp; // @req REQ-GJ-102 — Bonus-XP in denselben Uebertrag-Vertrag
+    workedBooked = worked; // @req REQ-GJ-104 — echte gearbeitete Minuten
+    runSummary = {
+      wasRun: true, // @req REQ-GJ-103
+      workedMinutes: worked, // @req REQ-GJ-103
+      plannedMinutes: planned, // @req REQ-GJ-103
+      fullPaidMin: ceiling.fullPaidMin, // @req REQ-GJ-102
+      overflowUnits: ceiling.overflowUnits, // @req REQ-GJ-102
+      bufferChargesGranted: ceiling.bufferChargesGranted, // @req REQ-GJ-102
+      bonusXp: ceiling.bonusXp, // @req REQ-GJ-102
+    }; // @req REQ-GJ-101
+  } else if (task.splitGroupId !== null && task.splitGroupId !== undefined) {
+    // Split-Mitglied (klassisch abgehakt): historischer Anteil-Satz bleibt;
+    // dessen anteilige Ertraege zählen als gearbeitete Minuten (Schaetzung
+    // des Teils) — Split-Mathe UNVERÄNDERT. // @req REQ-GJ-104
+    workedBooked = hasEstimate ? Math.floor(estimateRaw) : 0; // @req REQ-GJ-104
+  } else if (hasEstimate) {
+    const planned = Math.floor(estimateRaw); // @req REQ-GJ-101
+    const paidMinutes = Math.min(pacing.instantCheckoffUnitsCap * unitMin, planned); // @req REQ-GJ-101
+    const prop = computeEarnedReward(
+      { parts: shares.parts, cells: shares.cells, xp: shares.xp },
+      paidMinutes,
+      planned,
+      unitMin,
+    ); // @req REQ-GJ-101
+    paidParts = prop.parts; // @req REQ-GJ-101
+    paidCells = prop.cells; // @req REQ-GJ-101
+    paidXp = prop.xp; // @req REQ-GJ-101
+    workedBooked = paidMinutes; // @req REQ-GJ-104 — bezahlte Arbeit ist echte Arbeit im Tracker
+  } // Alt-Bestand ohne Schaetzung: historischer Voll-Satz, kein messbarer Zeitbeitrag
+  const booked = bookResources(state, { parts: paidParts, cells: paidCells, xp: paidXp }); // @req REQ-GJ-99, REQ-GJ-101
   // W4-Sondermechanik (additiv, bestehendes Verhalten unangetastet): der
   // persistente, monotone Aufgaben-Zaehler wächst bei JEDEM echten
   // Abschluss; an jedem durch research.taskCellEvery teilbaren Stand zahlt
@@ -273,13 +455,76 @@ export function completeTask(state: VentureState, taskId: string, nowMs: number)
     taskCellCycleCount, // @req REQ-GJ-74
     resources: { ...booked.resources, cells: booked.resources.cells + cycleBonusCell }, // @req REQ-GJ-74
   };
+  // Split-Finish-Bonus (Phase 5A, additiv): Sind mit DIESEM Abschluss saemtl-
+  // ichen Mitglieder der splitGroupId erledigt, faellt timeblocks.splitFinis-
+  // hBonus GENAU EINMAL an (Sternenstaub direkt, XP ueber DENSELBEN Uebertra-
+  // g-Vertrag wie alle Buchungen). IDEMPOTENZ UEBER RELOAD im etablierten
+  // Ledger-Muster der Kadenz (bonusClaims/dayKeys guardaen dort per Key-
+  // Liste): Hier bewacht der LEDGER-KEY `split:<splitGroupId>` die Buchung —
+  // und zwar strukturell WASSERDICHT, denn der einzige Ausloesmoment ist der
+  // Uebergang offen->done des LETZTEN offenen Mitglieds: completeTask verwei-
+  // gert erledigten Tasks den Wiedereintritt (Fruehausstieg oben), nach dem
+  // Serialize->Parse-Roundtrip sind die done-Statusse dieselben, somit kann
+  // weder ein erneuter Abschluss-Durchlauf noch ein Reload-Replay diesen Zweig
+  // je wieder erreichen — doppelt gezahlt wird nie. // @req REQ-GJ-99
+  const groupId = task.splitGroupId ?? null; // @req REQ-GJ-99
+  let finalState = cycled; // @req REQ-GJ-99
+  let finishBonusStardust = 0; // @req REQ-GJ-99
+  let finishBonusXp = 0; // @req REQ-GJ-99
+  let splitLedgerKey: string | null = null; // @req REQ-GJ-99
+  if (groupId !== null) {
+    const members = state.tasks.filter((candidate) => candidate.splitGroupId === groupId); // @req REQ-GJ-99
+    const completeNow = members.every(
+      (member) => member.id === task.id || member.status === 'done', // @req REQ-GJ-99 — der Abschliessende zaehlt als fertig
+    );
+    if (completeNow) {
+      finishBonusStardust = timeblocks.splitFinishBonus.stardust; // @req REQ-GJ-99
+      finishBonusXp = timeblocks.splitFinishBonus.xp; // @req REQ-GJ-99
+      const advanced = applyXpProgress(cycled, finishBonusXp); // @req REQ-GJ-99 — identischer Uebertrag-Vertrag
+      finalState = {
+        ...cycled, // @req REQ-GJ-99 — Grundstand bleibt; nur Rang/XP/Staub wandern
+        rank: advanced.rank, // @req REQ-GJ-99
+        xp: advanced.xp, // @req REQ-GJ-99
+        resources: {
+          ...cycled.resources, // @req REQ-GJ-99
+          stardust: cycled.resources.stardust + finishBonusStardust, // @req REQ-GJ-99
+        },
+      };
+      splitLedgerKey = `split:${groupId}`; // @req REQ-GJ-99 — Ledger-Key im Kadenz-Idiom
+    }
+  }
+  // Zeit-Oekonomie-Nachbuchungen (Phase 5B, additiv): Puffer-Ladungen des
+  // Deckels, Run-Aufräumung (activeRun leert sich mit der Abrechnung) und
+  // der transparente Tages-Tracker — Letzterer fuehrt nur BEZAHLTE Arbeit
+  // (Alt-Bestand ohne Schaetzung erfindet keine Minuten). // @req REQ-GJ-102, REQ-GJ-103, REQ-GJ-104
+  if (runSummary !== undefined && runSummary.bufferChargesGranted > 0) {
+    finalState = {
+      ...finalState,
+      bufferCharges: finalState.bufferCharges + runSummary.bufferChargesGranted, // @req REQ-GJ-102
+    };
+  }
+  if (isRun) {
+    finalState = { ...finalState, activeRun: null }; // @req REQ-GJ-103 — Run abrechnen heisst Run beenden
+  }
+  if (workedBooked > 0) {
+    const ledger = state.dailyWorkedMinutesByDate ?? {}; // @req REQ-GJ-104
+    const previous = workedMinutesForDate(state, todayKey); // @req REQ-GJ-104
+    finalState = {
+      ...finalState,
+      dailyWorkedMinutesByDate: { ...ledger, [todayKey]: previous + workedBooked }, // @req REQ-GJ-104
+    };
+  }
   return {
-    state: { ...cycled, tasks: [done, ...state.tasks.filter((t) => t.id !== taskId)] },
-    parts: preview.parts,
-    cells: preview.cells,
-    xp: preview.xp,
-    rankedUp: booked.rank > state.rank,
+    state: { ...finalState, tasks: [done, ...state.tasks.filter((t) => t.id !== taskId)] },
+    parts: paidParts, // @req REQ-GJ-101
+    cells: paidCells, // @req REQ-GJ-101
+    xp: paidXp, // @req REQ-GJ-101
+    rankedUp: finalState.rank > state.rank,
     cycleBonusCell, // @req REQ-GJ-74
+    finishBonusStardust, // @req REQ-GJ-99
+    finishBonusXp, // @req REQ-GJ-99
+    splitLedgerKey, // @req REQ-GJ-99
+    ...(runSummary !== undefined ? { runSummary } : {}), // @req REQ-GJ-103
   };
 }
 
@@ -350,4 +595,132 @@ export function rolloverRoutines(state: VentureState, todayIso: string): Rollove
   });
   if (!changed) return { state, changed };
   return { state: { ...state, tasks }, changed };
+}
+
+// --- Frueh-Cut eines Mission-Runs (Phase 5B, Mikro-Ticket ENG-2) ---------------------
+
+/** Gruende, warum ein Frueh-Cut friedlich verweigert wird. // @req REQ-GJ-103 */
+export type MissionCutRefusal = 'noRun' | 'badMinutes' | 'badDate'; // @req REQ-GJ-103
+
+/** Ergebnis eines Frueh-Cuts (null Diff bei Ablehnung, Loot ganzzahlig). // @req REQ-GJ-103 */
+export interface MissionCutOutcome {
+  state: VentureState; // @req REQ-GJ-103
+  accepted: boolean; // @req REQ-GJ-103
+  refusal: MissionCutRefusal | null; // @req REQ-GJ-103
+  parts: number; // @req REQ-GJ-101 — bezahlter Proportionalloot
+  cells: number; // @req REQ-GJ-101
+  xp: number; // @req REQ-GJ-101 — Kern-Xp DES bezahlten Anteils (ohne Deckel-Bonus)
+  bonusXp: number; // @req REQ-GJ-102 — ruhige Bonus-XP des Tagesdeckel-Ueberschusses
+  bufferChargesGranted: number; // @req REQ-GJ-102
+  workedMinutes: number; // @req REQ-GJ-103
+  plannedMinutes: number; // @req REQ-GJ-103
+  restTaskId: string | null; // @req REQ-GJ-103 — null: Rest unter einer Einheit
+  remainderMovedTo: string | null; // @req REQ-GJ-103 — effektiver Ziel-Tag des Rests
+}
+
+/** Strikt-lesender ganzzahliger Nichtnegativ-Helper des Cut-Pfads. // @req REQ-GJ-103 */
+function cutNonNegInt(value: number): number {
+  return Math.max(0, Math.floor(Number.isFinite(value) ? value : 0)); // @req REQ-GJ-103
+}
+
+/**
+ * Frueh-Cut: ein laufender Mission-Run wird bewusst vor der Planned-Minie
+ * beendet — die gearbeiteten Minuten zahlen SOFORT ihren quantisierten
+ * Proportionalloot (dieselbe Kurve wie splitRewardsFor/computeEarnedReward,
+ * harmonisch, keine zweite Skala), der Tagesdeckel redirected etwaigen
+ * Ueberschuss in Puffer-Ladungen und Bonus-XP (KEIN Verbot, KEINE Nullung),
+ * der Rest wandert als automatisch erzeugte Rest-Quest ("<Titel> (Rest)")
+ * auf den Wunsch-Tag (Missformat => still morgen) und der Run raeumt sich auf. Der
+ * ELTERN-Task bleibt dabei OFFEN (ein Cut ist kein Abschluss: kein Zyklus-
+ * zaehler-Schritt, kein Split-Finish). Rest unter einer Viertelstunde ent-
+ * faellt und GILT ALS VOLL GEARBEITET (Tracker bekommt die volle Planung,
+ * fair zum geleisteten Marathon). // @req REQ-GJ-101, REQ-GJ-102, REQ-GJ-103, REQ-GJ-104
+ */
+export function cutMissionRunInState(
+  state: VentureState,
+  taskId: string,
+  workedMinutes: number,
+  moveRemainderToDateKey: string,
+  nowMs: number,
+): MissionCutOutcome {
+  const refused = (reason: MissionCutRefusal): MissionCutOutcome => ({
+    state,
+    accepted: false,
+    refusal: reason,
+    parts: 0,
+    cells: 0,
+    xp: 0,
+    bonusXp: 0,
+    bufferChargesGranted: 0,
+    workedMinutes: 0,
+    plannedMinutes: 0,
+    restTaskId: null,
+    remainderMovedTo: null,
+  }); // @req REQ-GJ-103 — friedliche Null-Diff-Verweigerung
+  const run = state.activeRun ?? null; // @req REQ-GJ-103
+  if (run === null || run.taskId !== taskId) return refused('noRun'); // @req REQ-GJ-103
+  const task = findTask(state, taskId); // @req REQ-GJ-103
+  if (task === null) return refused('noRun'); // @req REQ-GJ-103 — Inkonsistenz still aufgelöst
+  const plannedStored = Math.floor(run.plannedMinutes); // @req REQ-GJ-103
+  const planned = plannedStored > 0 ? plannedStored : effectiveEstimateMin(task); // @req REQ-GJ-103
+  const worked = cutNonNegInt(workedMinutes); // @req REQ-GJ-103
+  if (worked < 1 || worked >= planned) return refused('badMinutes'); // @req REQ-GJ-103 — Spec-Fenster
+  const ISO_DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/; // @req REQ-GJ-103
+  const validTarget = ISO_DAY_SHAPE.test(moveRemainderToDateKey); // @req REQ-GJ-103
+  if (!validTarget) return refused('badDate'); // @req REQ-GJ-103 — Missformat: freundlich
+  const unitMin = pacing.quarterHourUnitMin; // @req REQ-GJ-101
+  const todayKey = dayIsoOf(nowMs); // @req REQ-GJ-104
+  const ceiling = applyDailyYieldCeiling(
+    {
+      alreadyWorkedMin: workedMinutesForDate(state, todayKey), // @req REQ-GJ-104
+      wantedFullMin: worked, // @req REQ-GJ-102
+      bufferChargesUsed: state.bufferCharges, // @req REQ-GJ-102
+    },
+    defaultYieldCeilingCfg(), // @req REQ-GJ-102
+  );
+  const paidMinutes = Math.min(ceiling.fullPaidMin, worked); // @req REQ-GJ-102
+  const preview = previewWeightRewards(state, task.weight); // @req REQ-GJ-101 — Basis inkl. Modifier-Kette
+  const shares = splitAdjustedShares(state, task, preview); // @req REQ-GJ-99 — Split-Basis bleibt Herr der Verhaeltnisse
+  const prop = computeEarnedReward(
+    { parts: shares.parts, cells: shares.cells, xp: shares.xp },
+    paidMinutes,
+    planned,
+    unitMin,
+  ); // @req REQ-GJ-101
+  const booked = bookResources(state, {
+    parts: prop.parts,
+    cells: prop.cells,
+    xp: prop.xp + ceiling.bonusXp, // @req REQ-GJ-102 — Bonus-XP in denselben Uebertrag-Vertrag
+  });
+  const rest = planned - worked; // @req REQ-GJ-103
+  const remainderCountsAsFullyWorked = rest < unitMin; // @req REQ-GJ-103
+  const trackerMinutes = remainderCountsAsFullyWorked ? planned : worked; // @req REQ-GJ-104
+  const ledger = state.dailyWorkedMinutesByDate ?? {}; // @req REQ-GJ-104
+  const previous = workedMinutesForDate(state, todayKey); // @req REQ-GJ-104
+  let next: VentureState = {
+    ...booked,
+    activeRun: null, // @req REQ-GJ-103 — Run beendet
+    bufferCharges: booked.bufferCharges + ceiling.bufferChargesGranted, // @req REQ-GJ-102
+    dailyWorkedMinutesByDate: { ...ledger, [todayKey]: previous + trackerMinutes }, // @req REQ-GJ-104
+  };
+  let restTaskId: string | null = null; // @req REQ-GJ-103
+  if (rest >= unitMin) {
+    const restTask = buildRestTask(task, rest, moveRemainderToDateKey, task.startMinute ?? undefined); // @req REQ-GJ-103
+    restTaskId = restTask.id; // @req REQ-GJ-103
+    next = { ...next, tasks: [...next.tasks, restTask] }; // @req REQ-GJ-103
+  }
+  return {
+    state: next,
+    accepted: true,
+    refusal: null,
+    parts: prop.parts, // @req REQ-GJ-101
+    cells: prop.cells, // @req REQ-GJ-101
+    xp: prop.xp, // @req REQ-GJ-101
+    bonusXp: ceiling.bonusXp, // @req REQ-GJ-102
+    bufferChargesGranted: ceiling.bufferChargesGranted, // @req REQ-GJ-102
+    workedMinutes: worked, // @req REQ-GJ-103
+    plannedMinutes: planned, // @req REQ-GJ-103
+    restTaskId, // @req REQ-GJ-103
+    remainderMovedTo: restTaskId === null ? null : moveRemainderToDateKey, // @req REQ-GJ-103
+  };
 }

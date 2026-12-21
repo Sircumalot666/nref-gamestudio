@@ -24,6 +24,13 @@ export interface WorkshopSceneSnapshot {
   stars: ReadonlyArray<ConstellationStar>;
   constellationOn: boolean;
   ovenAlive: boolean;
+  /**
+   * Werkstatt-Aktivnaht (Phase 5B): WAHR, solange ein Mission-Run laeuft —
+   * Okafor bleibt arbeitend an seiner Station, der Generator-Drehantrieb
+   * dreht sichtbar schneller (nur balanced/vivid; calm bleibt statisch).
+   * // @req REQ-GJ-107
+   */
+  missionActive: boolean; // @req REQ-GJ-107
   /** Gedanken-Kontext Okafors (warm/away/crate). // @req REQ-GJ-63 */
   okaforCtx: OkaforThoughtContext;
 }
@@ -57,6 +64,7 @@ export function WorkshopStage(props: WorkshopStageProps) {
         stars={snapshot.stars}
         constellationOn={snapshot.constellationOn}
         ovenAlive={snapshot.ovenAlive}
+        missionActive={snapshot.missionActive}
         cratePulseKey={cratePulseKey}
         okaforCtx={snapshot.okaforCtx}
         onOpenStations={onOpenStations}

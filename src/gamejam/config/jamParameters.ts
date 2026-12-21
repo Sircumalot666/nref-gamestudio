@@ -648,6 +648,87 @@ export const cadence = {
   } as const, // @req REQ-GJ-86
 } as const; // @req REQ-GJ-82, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
 
+/**
+ * Tages-Zeitbloecke (Phase 5A): Schaetz-Presets, weicher Fallback, Tages-
+ * rahmen und Split-Oekonomie. Der Fallback dient AUSSCHLIESSLICH als sanfter
+ * Startwert fuer Alt-Aufgaben OHNE gespeicherte Dauer — er erzwingt nichts
+ * und straft nie (Schaetzen bleibt Angebot). Tagesrahmen und Slot-Raster
+ * ordnen nur das Brett, es gibt keinerlei Sanktionsmechanismus.
+ * // @req REQ-GJ-94, REQ-GJ-95, REQ-GJ-98, REQ-GJ-99
+ */
+export const timeblocks = {
+  /** Preset-Chips der Schaetz-Werkbank in Minuten (Auswahl, kein Zwang). // @req REQ-GJ-94 */
+  estimatePresetsMin: [15, 30, 60, 90, 120, 180, 300] as const, // @req REQ-GJ-94
+  /** Untere Grenze des freien Schaetzfeldes in Minuten. // @req REQ-GJ-94 */
+  estimateFreeMinMin: 15, // @req REQ-GJ-94
+  /** Obere Grenze des freien Schaetzfeldes in Minuten. // @req REQ-GJ-94 */
+  estimateFreeMinMax: 480, // @req REQ-GJ-94
+  /**
+   * Weicher Fallback NUR fuer Alt-Aufgaben ohne Dauer: sanfter Startwert beim
+   * ersten Oeffnen, KEINE Strafe und kein stiller Zwang. // @req REQ-GJ-94
+   */
+  estimateFallbackMin: 30, // @req REQ-GJ-94
+  /** Fruehester Brett-Slot: 06:00 Uhr. // @req REQ-GJ-95 */
+  dayStartMinute: 360, // @req REQ-GJ-95 (06:00)
+  /** Spaetestes Brett-Slot-Ende: 22:00 Uhr. // @req REQ-GJ-95 */
+  dayEndMinute: 1320, // @req REQ-GJ-95 (22:00)
+  /** Raster-Feinheit der Brett-Slots in Minuten. // @req REQ-GJ-95 */
+  slotGranularityMin: 30, // @req REQ-GJ-95
+  /** Voreinstellung neuer Slots: 09:00 Uhr. // @req REQ-GJ-95 */
+  defaultStartMinute: 540, // @req REQ-GJ-95 (09:00)
+  /** Kleinste sinnvolle Teilstueck-Dauer beim Splitten in Minuten. // @req REQ-GJ-98 */
+  splitMinPartMin: 15, // @req REQ-GJ-98
+  /** Abschluss-Bonus des letzten Split-Teilstuecks (idempotent je Gruppe). // @req REQ-GJ-99 */
+  splitFinishBonus: { stardust: 4, xp: 25 } as const, // @req REQ-GJ-99
+} as const; // @req REQ-GJ-94, REQ-GJ-95, REQ-GJ-98, REQ-GJ-99
+
+/**
+ * Quest-Brett (Phase 5A): reines ANGEBOT ohne Serienzwang; das Abholen einer
+ * Vorlage erzeugt eine Aufgabe-INSTANZ, die Vorlage selbst bleibt im Brett
+ * bestehen (beliebig oft abholbar, kein Auto-Reappear).
+ * // @req REQ-GJ-96
+ */
+export const questBoard = {
+  /** Starter-Vorlagen des Bretts (Kategorie entspricht TaskCategory). // @req REQ-GJ-96 */
+  starterTemplates: [
+    { id: 'tpl-kueche', title: 'Kueche aufräumen', category: 'Alltag', durationMin: 15, repeatHint: 'Taeglich sinnvoll' }, // @req REQ-GJ-96
+    { id: 'tpl-vokabeln', title: 'Englisch-Vokabeln', category: 'Studium', durationMin: 30, repeatHint: 'Mo-Fr' }, // @req REQ-GJ-96
+    { id: 'tpl-spaziergang', title: 'Spaziergang', category: 'Alltag', durationMin: 20, repeatHint: 'Nachmittag' }, // @req REQ-GJ-96
+  ], // @req REQ-GJ-96
+} as const; // @req REQ-GJ-96
+
+/**
+ * Tages-Pacing (Phase 5B): Zeit-Oekonomie der Mission-Runs — Viertelstunde
+ * als Referenzeinheit, ehrlich kleiner Sofort-Ertrag beim nackten Abhaken,
+ * Tages-Ausbeute-Deckel mit Puffer-Umleitung (Anreiz-Umlenkung, nie Verbot,
+ * nie Nullstellung), Ueber-Nacht-Regeln fuer grosse Ausbauten sowie die
+ * deterministische Uhr-Bruecke: simulierte Zeit ist Teil des Spielstands
+ * und allein spielwirksam (kein Netzeffekt).
+ * // @req REQ-GJ-101, REQ-GJ-102, REQ-GJ-105, REQ-GJ-106
+ */
+export const pacing = {
+  /** Referenz-Einheit der Zeit-Oekonomie in Minuten. // @req REQ-GJ-101 */
+  quarterHourUnitMin: 15, // @req REQ-GJ-101
+  /** Reines Abhaken ohne Zeitlauf zahlt hoechstens diese Einheiten (ehrlich klein). // @req REQ-GJ-101 */
+  instantCheckoffUnitsCap: 1, // @req REQ-GJ-101
+  /** Bis dahin gearbeitete Minuten zahlen vollen Ertrag. // @req REQ-GJ-102 */
+  dailyFullYieldMinutes: 240, // @req REQ-GJ-102
+  /**
+   * Ueberschuss laedt Puffer-Zellen (im Rahmen des bestehenden Caps 2 aus
+   * cadence.bufferCell) und zahlt ruhige Bonus-XP — NIEMALS Nullung,
+   * NIEMALS Strafe. // @req REQ-GJ-102
+   */
+  overflowRedirect: { bufferChargePerOverflowUnit: 1, bonusXpPerOverflowUnit: 5 } as const, // @req REQ-GJ-102
+  /**
+   * Ausbau-Reifung: Generator Stufe 1 und Forschung bis Werkstatt-Rang 1
+   * erfolgen sofort; ALLES darueber reift ueber Nacht; genau EIN laufender
+   * Gross-Ausbau gleichzeitig. // @req REQ-GJ-105
+   */
+  construction: { instantUntilStationLevel: 1, instantUntilRank: 1, maxConcurrentProjects: 1 } as const, // @req REQ-GJ-105
+  /** Deterministische Uhr-Quelle: simClockIso gewinnt vor Date.now(). // @req REQ-GJ-106 */
+  clockBridge: { enabledInProd: true } as const, // @req REQ-GJ-106
+} as const; // @req REQ-GJ-101, REQ-GJ-102, REQ-GJ-105, REQ-GJ-106
+
 // --- Save-Format ------------------------------------------------------------------------
 
 export const saveFormat = {

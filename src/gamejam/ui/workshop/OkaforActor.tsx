@@ -99,13 +99,17 @@ function frameTransform(frame: OkaforFrame, timing: OkaforTiming): string {
   return `translateX(${shiftPct.toFixed(3)}%) scaleX(${frame.mirrored ? -1 : 1})`;
 }
 
-export function OkaforActor({ gate }: { gate: SenseGate }) {
+export function OkaforActor({ gate, missionActive = false }: { gate: SenseGate; missionActive?: boolean }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [pose, setPose] = useState<OkaforPose>('bench');
   const lastRef = useRef<OkaforFrame>({ pose: 'bench', cx: OKAFOR.workCx, dir: 0, mirrored: false });
 
-  // EINE rAF-Uhr, nur solange Bewegung erlaubt ist; beim Abraum sauber
-  // abgebrochen. calm haelt den Initialzustand (Bank) ohne Loop.
+  // EINE rAF-Uhr, nur solange Bewegung erlaubt UND keine Mission laeuft;
+  // beim Abraum sauber abgebrochen. calm haelt den Initialzustand (Bank)
+  // ohne Loop. Phase 5B: missionActive sperrt Okafor ARBEITEND an die
+  // Station — derselbe Bench-Zustand, derselbe Sprite, derselbe weiche
+  // 350-ms-Crossfade zurueck; calm erlebt denselben Wechsel rein statisch
+  // (Positionswechsel ohne jede Bewegung). // @req REQ-GJ-63, REQ-GJ-107
   useEffect(() => {
     const root = rootRef.current;
     const timing = okaforTiming();
@@ -114,7 +118,8 @@ export function OkaforActor({ gate }: { gate: SenseGate }) {
       if (root !== null) root.style.transform = frameTransform(frame, timing);
       setPose((prev) => (prev === frame.pose ? prev : frame.pose));
     };
-    if (!gate.motion) {
+    const cycling = gate.motion && !missionActive; // @req REQ-GJ-107 — Mission sperrt den Zyklus
+    if (!cycling) {
       applyFrame({ pose: 'bench', cx: timing.workCx, dir: 0, mirrored: false });
       return undefined;
     }
@@ -135,7 +140,7 @@ export function OkaforActor({ gate }: { gate: SenseGate }) {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [gate.motion]);
+  }, [gate.motion, missionActive]);
 
   const crossMs = 350;
   const okaforHeight = `${OKAFOR.heightFrac * 100}%`;

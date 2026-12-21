@@ -11,6 +11,7 @@
 import type { ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowUp, Hammer, RadioTower, Telescope, Zap, type LucideIcon } from 'lucide-react';
+import { BuildingBadge } from '../construction/BuildingBadge.tsx'; // @req REQ-GJ-107
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import type { StationId } from '../../engine/ventureTypes.ts';
@@ -76,6 +77,8 @@ export interface StationCardProps {
   cost: number;
   parts: number;
   lighterDay: boolean;
+  /** Diese Station reift gerade im Ueber-Nacht-Slot (ruhiges Badge, gesperrter Knopf). // @req REQ-GJ-107 */
+  building: boolean;
   gate: SenseGate;
   /** Hotspot-Fokus: 1,2 s Akzentlinie links. */
   accent: boolean;
@@ -86,12 +89,14 @@ export interface StationCardProps {
 }
 
 export function StationCard(props: StationCardProps) {
-  const { station, level, cost, parts, lighterDay, gate, accent, cardRef, onUpgrade, children } = props;
+  const { station, level, cost, parts, lighterDay, building, gate, accent, cardRef, onUpgrade, children } = props;
   const instant = gate.transitionMs === 0;
   const meta = STATION_META[station];
   const Icon = meta.icon;
   const maxed = level >= stationLevel.max;
-  const canUpgrade = !maxed && parts >= cost;
+  // Im-Bau-Sperre (Phase 5B): solange der Bauposten ruht, bleibt der Ausbau-
+  // knopf friedlich außen vor — ohne Drama, ohne Countdown. // @req REQ-GJ-107
+  const canUpgrade = !maxed && parts >= cost && !building; // @req REQ-GJ-107
 
   return (
     <article
@@ -131,6 +136,14 @@ export function StationCard(props: StationCardProps) {
       <p data-testid={`station-next-${station}`} className="mt-1 text-[11px] text-[#94A3B8]">
         {maxed ? 'Hoechststufe erreicht' : `Naechste Stufe: ${stationEffectText(station, level + 1)}`}
       </p>
+      {/* Bau-Badge (UIB-3): ruhige Marke direkt ueber der Fusszeile — Ursache
+          (Posten reift) und Wirkung (friedlich gesperrter Knopf) nebeneinan-
+          der, statisch in allen Reiz-Stufen. // @req REQ-GJ-107, REQ-GJ-105 */}
+      {building && (
+        <div className="mt-2">
+          <BuildingBadge refId={station} />
+        </div>
+      )}
       <div className="mt-2 flex items-center justify-between gap-2 border-t border-[rgba(148,163,184,0.1)] pt-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {!maxed && (
@@ -154,6 +167,7 @@ export function StationCard(props: StationCardProps) {
           type="button"
           data-testid={`station-upgrade-${station}`}
           disabled={!canUpgrade}
+          title={building ? 'Im Bau' : undefined} // @req REQ-GJ-107
           onClick={onUpgrade}
           whileTap={instant || !canUpgrade ? undefined : { scale: 0.97 }}
           transition={{ duration: 0.15 }}

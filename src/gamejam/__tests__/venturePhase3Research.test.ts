@@ -24,7 +24,11 @@ import {
   serializeVentureState,
 } from '../persistence/ventureSave.ts';
 import { createFreshVentureState, type VentureState } from '../engine/ventureTypes.ts';
+import { claimFinishedConstruction } from '../state/useVentureSnapshot.ts'; // @req REQ-GJ-105 — Phase-5B-Umstellung (W8)
 import { T_TODAY } from './ventureTestUtils.ts';
+
+/** Ein Kalendertag in ms (Reifungs-Huepper der Ueber-Nacht-Route). */
+const DAY_MS = 24 * 60 * 60 * 1000; // @req REQ-GJ-105
 
 /** Grundzustand mit Forschungs-Vorbefuellung, Bausteilen und Sternenstaub. */
 function labState(options: {
@@ -68,11 +72,17 @@ describe('Forschungs-Dependencies (REQ-GJ-74)', () => {
     expect(areResearchDependenciesMet(onlyTwo, 4)).toBe(false); // 3 fehlt // @req REQ-GJ-74
     const onlyThree = labState({ completed: [1, 3], parts: 100_000, stardust: 100_000 }); // @req REQ-GJ-74
     expect(areResearchDependenciesMet(onlyThree, 4)).toBe(false); // 2 fehlt // @req REQ-GJ-74
-    const twoThenThree = purchaseResearch(onlyTwo, 3); // @req REQ-GJ-74
-    expect(twoThenThree.purchased).toBe(true); // 2-dann-3 // @req REQ-GJ-74
+    // Phase 5B (W5/W8): Rang-2-Knoten reifen ueber Nacht — Kauf queut, die
+    // Abnahme am Folgetag realisiert die Freischaltung.
+    const twoThenThreeQ = purchaseResearch(onlyTwo, 3); // @req REQ-GJ-74, REQ-GJ-105
+    expect(twoThenThreeQ.purchased).toBe(false); // @req REQ-GJ-105 — queuedOvernight
+    const twoThenThree = claimFinishedConstruction(twoThenThreeQ.state, T_TODAY + 30 * DAY_MS); // @req REQ-GJ-105
+    expect(twoThenThree.claimed).toBe(true); // @req REQ-GJ-105
     expect(areResearchDependenciesMet(twoThenThree.state, 4)).toBe(true); // @req REQ-GJ-74
-    const threeThenTwo = purchaseResearch(onlyThree, 2); // @req REQ-GJ-74
-    expect(threeThenTwo.purchased).toBe(true); // 3-dann-2 // @req REQ-GJ-74
+    const threeThenTwoQ = purchaseResearch(onlyThree, 2); // @req REQ-GJ-74, REQ-GJ-105
+    expect(threeThenTwoQ.purchased).toBe(false); // @req REQ-GJ-105 — queuedOvernight
+    const threeThenTwo = claimFinishedConstruction(threeThenTwoQ.state, T_TODAY + 30 * DAY_MS); // @req REQ-GJ-105
+    expect(threeThenTwo.claimed).toBe(true); // @req REQ-GJ-105
     expect(areResearchDependenciesMet(threeThenTwo.state, 4)).toBe(true); // @req REQ-GJ-74
   });
 
@@ -80,13 +90,19 @@ describe('Forschungs-Dependencies (REQ-GJ-74)', () => {
     const chain = labState({ completed: [1, 2, 3, 4], parts: 100_000, stardust: 100_000 }); // @req REQ-GJ-74
     expect(isResearchAvailable(chain, 5)).toBe(true); // @req REQ-GJ-74
     expect(isResearchAvailable(chain, 6)).toBe(false); // 5 fehlt noch // @req REQ-GJ-74
-    const fifth = purchaseResearch(chain, 5); // @req REQ-GJ-74
-    expect(fifth.purchased).toBe(true); // @req REQ-GJ-74
+    // Phase 5B (W5/W8): Rang-4-Knoten reifen ueber Nacht — Kauf queut, die
+    // Abnahme am Folgetag realisiert die Freischaltung.
+    const fifthQ = purchaseResearch(chain, 5); // @req REQ-GJ-74, REQ-GJ-105
+    expect(fifthQ.purchased).toBe(false); // @req REQ-GJ-105 — queuedOvernight
+    const fifth = claimFinishedConstruction(fifthQ.state, T_TODAY + 30 * DAY_MS); // @req REQ-GJ-105
+    expect(fifth.claimed).toBe(true); // @req REQ-GJ-105
     const retry = purchaseResearch(fifth.state, 5); // @req REQ-GJ-74
     expect(retry.reason).toBe('alreadyCompleted'); // @req REQ-GJ-74
     expect(retry.state).toBe(fifth.state); // null Diff // @req REQ-GJ-74
-    const sixth = purchaseResearch(fifth.state, 6); // @req REQ-GJ-74
-    expect(sixth.purchased).toBe(true); // @req REQ-GJ-74
+    const sixthQ = purchaseResearch(fifth.state, 6); // @req REQ-GJ-74, REQ-GJ-105
+    expect(sixthQ.purchased).toBe(false); // @req REQ-GJ-105 — queuedOvernight
+    const sixth = claimFinishedConstruction(sixthQ.state, T_TODAY + 30 * DAY_MS); // @req REQ-GJ-105
+    expect(sixth.claimed).toBe(true); // @req REQ-GJ-105
     expect(sixth.state.researchCompleted).toEqual([1, 2, 3, 4, 5, 6]); // aufsteigend // @req REQ-GJ-74
   });
 });
@@ -145,8 +161,13 @@ describe('Sofortwirksamkeit im naechsten derived-Aufruf (REQ-GJ-74)', () => {
     const state = labState({ completed: [1, 2, 3, 4], parts: 10_000, stardust: 1000 }); // Voraussetzung fuer 5 // @req REQ-GJ-74
     const before = deriveBonuses(state).moduleSlots; // Werkbank 0 -> Basisschiene 1 // @req REQ-GJ-74
     expect(before).toBeGreaterThanOrEqual(1); // @req REQ-GJ-74
-    const bought = purchaseResearch(state, 5); // @req REQ-GJ-74
-    expect(bought.purchased).toBe(true); // @req REQ-GJ-74
+    // Phase 5B (W5/W8): Rang-4-Knoten reift ueber Nacht; nach der Abnahme
+    // zeigt der NAECHSTE deriveBonuses-Aufruf den Effekt (Versprechen un-
+    // veraendert — nur der Reifungstag liegt dazwischen).
+    const boughtQ = purchaseResearch(state, 5); // @req REQ-GJ-74, REQ-GJ-105
+    expect(boughtQ.purchased).toBe(false); // @req REQ-GJ-105 — queuedOvernight
+    const bought = claimFinishedConstruction(boughtQ.state, T_TODAY + 30 * DAY_MS); // @req REQ-GJ-105
+    expect(bought.claimed).toBe(true); // @req REQ-GJ-105
     expect(deriveBonuses(bought.state).moduleSlots).toBe(Math.min(4, before + 1)); // @req REQ-GJ-74
   });
 });

@@ -75,6 +75,13 @@ interface WorkshopSceneProps {
   constellationOn?: boolean;
   /** Generator fertig: der Heizkoerper atmet bernsteinfarben (calm: aus). @req REQ-GJ-53 */
   ovenAlive?: boolean;
+  /**
+   * Werkstatt-Aktivnaht (Phase 5B): WAHR, solange ein Mission-Run laeuft —
+   * der Ofen-/Generator-Puls atmet sichtbar SCHNELLER (bestehende Perioden-
+   * Parameter skaliert, nur balanced/vivid; calm bleibt vollends statisch).
+   * // @req REQ-GJ-107
+   */
+  missionActive?: boolean; // @req REQ-GJ-107
   /** Expeditions-Zeitstempel-Domain (Drohnen-Flug, Kiste, Saum). // @req REQ-GJ-65 */
   expedition: {
     status: 'idle' | 'away' | 'crateReady';
@@ -100,6 +107,16 @@ const DRONE_TRANSIT_MS = 1000; // @req REQ-GJ-65
 /** Abflug-Steigdistanz in Prozent der Drohnen-Box (Richtung Dachfenster). // @req REQ-GJ-65 */
 const DRONE_DEPART_Y_PCT = -140; // @req REQ-GJ-65
 const DRONE_DEPART_X_PCT = -70; // @req REQ-GJ-65
+
+/** Ofen-Puls-Perioden in Sekunden (Praesentation, kein Balance-Param). */
+const OVEN_PERIOD_BALANCED_S = 4; // Praesentation // @req REQ-GJ-53
+const OVEN_PERIOD_VIVID_S = 2.4; // Praesentation // @req REQ-GJ-53
+/**
+ * Aktiv-Skalierung des Drehantriebs (Phase 5B): laeuft eine Mission, atmet
+ * der Generator sichtbar schneller — dieselben Anim-Parameter, verkuerzte
+ * Perioden; Praesentionsmass, KEIN Oekonomie-Regler. // @req REQ-GJ-107
+ */
+const MISSION_DRIVE_SCALE = 1.6; // Praesentation // @req REQ-GJ-107
 
 /** Drohnen-Flugzustand der Buehne (UI-Ableitung der Expeditions-Domain). */
 export type DroneFlight = 'parked' | 'departing' | 'gone' | 'landing' | 'seated';
@@ -267,6 +284,7 @@ export function WorkshopScene({
   stars = [],
   constellationOn = false,
   ovenAlive = false,
+  missionActive = false,
   expedition,
   cratePulseKey,
   onCrateOpened,
@@ -657,7 +675,10 @@ export function WorkshopScene({
         />
 
         {/* Ofen-Puls: langsamer radialer Glow am Heizkoerper-Motiv — balanced
-            Periode ~4s, vivid kraeftiger+schneller, calm AUS. @req REQ-GJ-53 */}
+            Periode ~4s, vivid kraeftiger+schneller, calm AUS. Phase 5B: laeuft
+            eine Mission, atmet der Drehantrieb SICHTBAR schneller (bestehende
+            Periodenparameter verkuerzt skaliert, nur balanced/vivid; calm
+            bleibt vollends statisch). // @req REQ-GJ-53, REQ-GJ-107 */}
         <div
           className={bloomCommon}
           style={{
@@ -670,8 +691,8 @@ export function WorkshopScene({
             animation:
               ovenAlive && warm && gate.motion
                 ? gate.particles >= 2
-                  ? 'wk-oven-vivid 2.4s ease-in-out infinite'
-                  : 'wk-oven-bal 4s ease-in-out infinite'
+                  ? `wk-oven-vivid ${(OVEN_PERIOD_VIVID_S / (missionActive ? MISSION_DRIVE_SCALE : 1)).toFixed(2)}s ease-in-out infinite`
+                  : `wk-oven-bal ${(OVEN_PERIOD_BALANCED_S / (missionActive ? MISSION_DRIVE_SCALE : 1)).toFixed(2)}s ease-in-out infinite`
                 : undefined,
           }}
         />

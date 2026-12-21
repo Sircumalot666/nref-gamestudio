@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { DrawerShell } from '../shell/DrawerShell.tsx';
 import { FloatDelta, type FloatDeltaEvent } from '../planner/FloatDelta.tsx';
+import { BuildingBadge } from '../construction/BuildingBadge.tsx'; // @req REQ-GJ-107
 import { RegalMotif } from './RegalMotifs.tsx';
 import { plateOriginLine, shelfPlates } from './regalModel.ts';
 import { cn } from '../cn.ts';
@@ -63,6 +64,8 @@ interface NodeViewModel {
   partsCost: number; // via costWithLightDay (Leichter Tag, floor, min 1) // @req REQ-GJ-74
   stardustCost: number; // rabattfrei, exakt reserviert // @req REQ-GJ-74
   purchasable: boolean;
+  /** Dieser Knoten reift gerade im Ueber-Nacht-Slot (ruhiges Badge, gesperrter Knopf). // @req REQ-GJ-107 */
+  building: boolean;
 }
 
 const CARD_CLASS =
@@ -92,6 +95,13 @@ function nodeViewModels(state: VentureState): NodeViewModel[] {
     const partsCost = costWithLightDay(cfg.parts, state.lighterDay); // @req REQ-GJ-74
     const affordable =
       state.resources.parts >= partsCost && state.resources.stardust >= cfg.stardust;
+    // Bau-Naht (UIB-3): refId der Forschung ist String(nodeId) — exakt die
+    // Domäne, die purchaseResearch bucht. // @req REQ-GJ-107, REQ-GJ-105
+    const building =
+      state.pendingConstruction !== null &&
+      state.pendingConstruction !== undefined &&
+      state.pendingConstruction.kind === 'research' &&
+      state.pendingConstruction.refId === String(cfg.id);
     return {
       id: cfg.id,
       name: cfg.name,
@@ -103,6 +113,7 @@ function nodeViewModels(state: VentureState): NodeViewModel[] {
       partsCost,
       stardustCost: cfg.stardust,
       purchasable: available && affordable,
+      building,
     };
   });
 }
@@ -215,6 +226,9 @@ export function ForschungDrawer({
                       Braucht: {model.blockerNames}
                     </p>
                   )}
+                  {/* Bau-Badge (UIB-3): ruhige Marke unter dem Effekt-Text,
+                      statisch in allen Reiz-Stufen. // @req REQ-GJ-107, REQ-GJ-105 */}
+                  {model.building && <BuildingBadge refId={String(model.id)} />}
                 </div>
                 <div className="flex w-[92px] shrink-0 flex-col items-end justify-between gap-2">
                   <div className="flex flex-col items-end gap-0.5">
@@ -250,8 +264,9 @@ export function ForschungDrawer({
                       type="button"
                       data-testid={`research-buy-${model.id}`}
                       onClick={() => buy(model)}
-                      disabled={!model.purchasable}
-                      whileTap={instant || !model.purchasable ? undefined : { scale: 0.97 }}
+                      disabled={!model.purchasable || model.building} // @req REQ-GJ-107
+                      title={model.building ? 'Im Bau' : undefined} // @req REQ-GJ-107
+                      whileTap={instant || !model.purchasable || model.building ? undefined : { scale: 0.97 }}
                       transition={{ duration: 0.15 }}
                       className={cn(
                         'flex h-8 w-full items-center justify-center rounded-md border text-[11px] font-medium',

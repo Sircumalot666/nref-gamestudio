@@ -29,6 +29,16 @@
 // - Konsole/Pageerror: 0/0 ueber alle Szenarien (frischer Kontext je Test,
 //   localStorage zu Beginn jedes Tests leer).
 // - Startwerte (// @req REQ-GJ-55): 0 Bauteile / 3 Energiezellen / 0 XP.
+//
+// MIGRATION PHASE 5B (Vision §8 Z.123-126, Zeit- statt Klick-Oekonomie):
+// Das nackte Abhaken einer Aufgabe mit Schaetzung zahlt nur noch den
+// ehrlichen Sofort-Ertrag (instantCheckoffUnitsCap = 1 Viertelstunde,
+// REQ-GJ-101) — der historische Voll-Satz kommt aus der echten Quest-Zeit:
+// Aufgabe einplanen (Pool-Klick-Fallback 09:00), Mission-Run starten,
+// simClockIso per Uhr-Bruecke ueber die Planned-Minuten stellen (REQ-GJ-106)
+// und auf der Missions-Leiste fertigmelden (REQ-GJ-107). Dieselben End-
+// zustands-Beweise (85/5/45 bzw. 160/7/85, Ganzzahl, Persistenz, Mute) —
+// nur der Weg folgt jetzt der Vision.
 
 import { test, expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
@@ -130,6 +140,48 @@ async function readOscCount(page: Page): Promise<number> {
 async function badgeAudit(page: Page): Promise<number> {
   const matches = await page.evaluate(() => document.body.innerText.match(/\[\d+\]/g) ?? []);
   return matches.length;
+}
+
+/**
+ * Deterministische Uhr-Bruecke der Vision §8 (REQ-GJ-106): simClockIso im
+ * v4-Save auf <Basis + deltaMin> Minuten stellen (Basis = bereits gesetzte
+ * Bridge-Uhr, sonst die echte Jetzt-Zeit) und neu laden. Bewusst NACH dem
+ * Autosave-Debounce (~1,5 s) geschrieben: der Dirty-Guard haelt den
+ * pagehide-Flush still, die injizierte Uhr ueberlebt das Reload unversehrt.
+ */
+async function bridgeAdvanceMinutes(page: Page, deltaMin: number): Promise<void> {
+  await page.waitForTimeout(1800);
+  await page.evaluate((mins) => {
+    const key = 'gamejam.venture.v4';
+    const raw = localStorage.getItem(key);
+    const save = raw === null ? {} : (JSON.parse(raw) as Record<string, unknown>);
+    const currentIso = typeof save.simClockIso === 'string' ? (save.simClockIso as string) : null;
+    const parsed = currentIso !== null ? Date.parse(currentIso) : NaN;
+    const baseMs = Number.isFinite(parsed) ? parsed : Date.now();
+    save.simClockIso = new Date(baseMs + mins * 60000).toISOString();
+    localStorage.setItem(key, JSON.stringify(save));
+  }, deltaMin);
+  await page.reload();
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+}
+
+/**
+ * Mission-Run-Pfad der Vision §8 (REQ-GJ-103/107): die genannte Aufgabe per
+ * Pool-Klick-Fallback um 09:00 einplanen, den Run starten (Drawer minimiert
+ * zur Missions-Leiste), per Uhr-Bruecke die geplante Zeit ablaufen lassen
+ * (+15 Min. Reserve deckt Started-Stempel-Schiefstand ab) und auf der Buehne
+ * fertigmelden — die Abrechnung zahlt dann den vollen Vorschau-Satz.
+ */
+async function runMissionToFullPayoff(page: Page, title: string, plannedMinutes: number): Promise<void> {
+  await page.getByRole('button', { name: `${title} um 09:00 einplanen` }).click();
+  const block = page.locator('[data-testid^="tl-block-"]').filter({ hasText: title });
+  await expect(block).toBeVisible();
+  await block.locator('button[data-testid^="run-start-"]').click();
+  await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId('mission-bar-title')).toHaveText(title);
+  await bridgeAdvanceMinutes(page, plannedMinutes + 15);
+  await page.getByTestId('run-finish').click();
+  await expect(page.getByTestId('mission-bar')).toHaveCount(0, { timeout: 8000 });
 }
 
 async function openTasksDrawer(page: Page): Promise<void> {
@@ -314,8 +366,10 @@ test('Pflicht-Flow: Playtest-Aufgabe mit 2 Unterpunkten bis 85/5/45 mit Ganzzahl
   expect(afterSub).toEqual({ parts: '10', cells: '3', xp: '5 / 100 XP' });
   await expectGanzzahl(afterSub);
 
-  // Aufgabe erledigen: +75 Bauteile, +2 Energiezellen, +40 XP -> 85/5/45.
-  await card.getByTestId('planner-complete').click();
+  // Aufgabe erledigen — Vision §8: volle Quest-Zeit statt Klick-Spam.
+  // Der Run laeuft brueckengestellt ueber die Planned-Minuten; die Abrech-
+  // nung zahlt dann den vollen Vorschau-Satz: +75/+2/+40 -> 85/5/45.
+  await runMissionToFullPayoff(page, TASK_TITLE, 30);
   await waitForTopBar(page, { parts: '85', cells: '5', xp: '45 / 100 XP' });
   const final1 = await readTopBar(page);
   expect(final1).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
@@ -323,6 +377,9 @@ test('Pflicht-Flow: Playtest-Aufgabe mit 2 Unterpunkten bis 85/5/45 mit Ganzzahl
 
   // Erledigt-Log: Karte oben mit derselben Belohnungszeile in Worten
   // (Log wohnt seither unter dem Rueckblick — gleicher Mount, gleiche Tiefe).
+  // Der Mission-Run minimierte den Drawer auf die Leiste; fuer den Log-
+  // Blick erneut oeffnen (nahtgleiches Verhalten wie vor der Migration).
+  await openTasksDrawer(page);
   await page.getByTestId('nav-tab-rueckblick').click();
   const entry = page.getByTestId('planner-done-entry').first();
   await expect(entry).toHaveAttribute('data-title', TASK_TITLE);
@@ -373,33 +430,55 @@ test('Stummheit: Mute blockiert den Abschluss-Cue (0 neue Oszillatoren) bei Zwei
   await expect(firstCard).toBeVisible();
   await firstCard.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_ONE}"]`).click();
   await waitForTopBar(page, { parts: '10', cells: '3', xp: '5 / 100 XP' });
-  await firstCard.getByTestId('planner-complete').click();
+  // Vision §8: Voll-Satz nur aus echter Quest-Zeit — Run + Uhr-Bruecke.
+  // Nach dem Bruecken-Reload startet der Oszillator-Zaehler bei 0; der
+  // ungemutete Erstabschluss muss ihn trotzdem deutlich ueber Null bringen.
+  await runMissionToFullPayoff(page, TASK_TITLE, 30);
   await waitForTopBar(page, { parts: '85', cells: '5', xp: '45 / 100 XP' });
   const afterFirst = await readTopBar(page);
   expect(afterFirst).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
 
   // Kontrollbeweis des Messinstruments: der ungemutete Erstabschluss
   // (Unterpunkt-werk.collect + Aufgaben-forge.triad) hat Oszillatoren erzeugt.
+  // Der Feier-Cue laeuft bewusst auf einem Beat hinter dem Finish-Klick her
+  // (Mission-Payoff-Drain) — kontrolliert gepolt, Erwartung unveraendert.
+  await expect
+    .poll(async () => readOscCount(page), { timeout: 5000 })
+    .toBeGreaterThan(0);
   const control = await readOscCount(page);
-  expect(control).toBeGreaterThan(0);
   console.log(`[STUMMHEIT] Kontrollzaehler nach ungemutetem Erstabschluss: ${control} Oszillatoren`);
 
   // Mute-Toggle der EINEN Audio-Flaeche (toggle-bar: aria-pressed true).
   await page.getByTestId('venture-audio-mute').click();
   await expect(page.getByTestId('venture-audio-mute')).toHaveAttribute('aria-pressed', 'true');
 
-  // Zweitprüfung: Standard, ohne Unterpunkte — +75/+2/+40 -> 160/7/85.
-  const beforeCount = await readOscCount(page);
+  // Zweitpruefung: Standard, ohne Unterpunkte — +75/+2/+40 -> 160/7/85.
+  // Der Erst-Run minimierte den Drawer; vor der Zweitpruefung erneut oeffnen.
+  // Der Zaehler-Baseline wird NACH dem Bruecken-Reload und VOR dem Finishing
+  // genommen (init-script zaehlt dokumentspezifisch ab 0) — das Mute-Delta
+  // bleibt der Beweis: exakt 0 neue Oszillatoren unter Stummschaltung.
+  await openTasksDrawer(page);
   await createTask(page, { title: SECOND_TITLE, weight: 'standard', expectPreview: REWARD_LINE });
   const secondCard = page.locator(`[data-testid="planner-card"][data-title="${SECOND_TITLE}"]`);
   await expect(secondCard).toBeVisible();
-  await secondCard.getByTestId('planner-complete').click();
+  await page.getByRole('button', { name: `${SECOND_TITLE} um 09:00 einplanen` }).click();
+  const secondBlock = page.locator('[data-testid^="tl-block-"]').filter({ hasText: SECOND_TITLE });
+  await expect(secondBlock).toBeVisible();
+  await secondBlock.locator('button[data-testid^="run-start-"]').click();
+  await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 5000 });
+  await bridgeAdvanceMinutes(page, 45);
+  const beforeCount = await readOscCount(page);
+  await page.getByTestId('run-finish').click();
+  await expect(page.getByTestId('mission-bar')).toHaveCount(0, { timeout: 8000 });
   await waitForTopBar(page, { parts: '160', cells: '7', xp: '85 / 100 XP' });
   const final2 = await readTopBar(page);
   expect(final2).toEqual({ parts: '160', cells: '7', xp: '85 / 100 XP' });
   await expectGanzzahl(final2);
 
   // Stummheits-Beweis: exakt 0 neue Oszillatoren unter Mute (toggle-bar hielt).
+  // Settlement-Wartung: der Cue-Beat des Feierns ist vor der Zaehler-Lesung
+  // verstrichen (Profil: Cue <= 1 s nach Finish-Klick).
+  await page.waitForTimeout(1500);
   const afterCount = await readOscCount(page);
   const delta = afterCount - beforeCount;
   expect(delta).toBe(0);

@@ -17,8 +17,12 @@ import {
   stationUpgrade,
 } from '../engine/venture/chapters.ts';
 import { arriveIfDue, openCrate, startExpedition } from '../engine/venture/expeditions.ts';
+import { claimFinishedConstruction } from '../state/useVentureSnapshot.ts'; // @req REQ-GJ-105 — Phase-5B-Umstellung (W8)
 import type { VentureState } from '../engine/ventureTypes.ts';
 import { freshState, withModules, T_TODAY } from './ventureTestUtils.ts';
+
+/** Ein Kalendertag in ms (Reifungs-Huepper der Ueber-Nacht-Route). */
+const DAY_MS = 24 * 60 * 60 * 1000; // @req REQ-GJ-105
 
 function withParts(state: VentureState, parts: number): VentureState {
   return { ...state, resources: { ...state.resources, parts } };
@@ -149,13 +153,19 @@ describe('evaluateChapters: Phase-3-Aktivierung ch3-5 (REQ-GJ-76)', () => {
   it('stationUpgrade laeuft durch dasselbe Gate: ch3 feuert jetzt mit (Runtime-Pfad)', () => {
     const state = withModules(allStationsLevel(withParts(freshState(T_TODAY), 500), 3), 'kupferRegler');
     state.chapterEvidence.modulesForged = 1;
+    // Phase 5B (W5/W8): Stufe 4 reift ueber Nacht — Kauf queut fair, die
+    // Abnahme am Folgetag nimmt die Stufe ab und FEUERT die Gates im selben
+    // Schritt (derselbe Pfad, nur ein Reifungstag dazwischen).
     const out = stationUpgrade(state, 'starProjector', T_TODAY);
-    expect(out.upgraded).toBe(true);
-    expect(out.state.chapters[0].achieved).toBe(true); // ch1 feuert
-    expect(out.state.chapters[2].achieved).toBe(true); // ch3: aktiviert
-    expect(out.state.chapterBonusPaid).toEqual(expect.arrayContaining([1, 3]));
+    expect(out.upgraded).toBe(false); // @req REQ-GJ-105 — queuedOvernight
+    expect(out.timing).toBe('overnight'); // @req REQ-GJ-105
+    const claimed = claimFinishedConstruction(out.state, T_TODAY + 30 * DAY_MS); // @req REQ-GJ-105
+    expect(claimed.claimed).toBe(true); // @req REQ-GJ-105
+    expect(claimed.state.chapters[0].achieved).toBe(true); // ch1 feuert bei der Abnahme
+    expect(claimed.state.chapters[2].achieved).toBe(true); // ch3: aktiviert
+    expect(claimed.state.chapterBonusPaid).toEqual(expect.arrayContaining([1, 3]));
     // Projektor 3->4 kostet floor(60 · 1,55^3) = 223; ch1 (+50) und ch3 (+100) feuern mit.
-    expect(out.state.resources.parts).toBe(500 - 223 + 50 + 100);
+    expect(claimed.state.resources.parts).toBe(500 - 223 + 50 + 100);
   });
 });
 

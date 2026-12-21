@@ -16,7 +16,9 @@
 // gabe liest derived aus dem Grant). stationUpgrade: Kosten
 // floor(60·1,55^lvl) via costWithLightDay (Leichter Tag halbiert
 // AUSSCHLIESSLICH Kosten — Bauteile UND Zellen —, mindestens 1; Ertraege
-// bleiben unberuehrt). // @req REQ-GJ-56, REQ-GJ-58, REQ-GJ-69, REQ-GJ-76
+// bleiben unberuehrt). Phase 5B (W5): Stufe-1-Ausbauten erfolgen sofort,
+// groessere reifen ueber Nacht im pendingConstruction-Slot (Kosten bleiben
+// dabei SOFORT fair gebucht). // @req REQ-GJ-56, REQ-GJ-58, REQ-GJ-69, REQ-GJ-76, REQ-GJ-105
 
 import {
   chapters as chapterConfigs,
@@ -24,6 +26,11 @@ import {
   stationLevel,
   stationUpgradeCost,
 } from '../../config/jamParameters.ts';
+import {
+  buildPendingConstruction,
+  evaluatePurchaseTiming,
+  type PurchaseTiming,
+} from './tempo.ts'; // @req REQ-GJ-105
 import type {
   ChapterGrant,
   ChapterProgress,
@@ -56,13 +63,38 @@ export interface StationUpgradeOutcome {
   state: VentureState;
   paidParts: number;
   upgraded: boolean;
+  /** Zeit-Verdict (Phase 5B): abwesend bedeutet still instant. // @req REQ-GJ-105 */
+  timing?: PurchaseTiming; // @req REQ-GJ-105
+}
+
+/**
+ * Naht (Phase 5B, W5): setzt die ABSOLUTE Zielstufe einer Station und
+ * evaluiert die Kapitel-Gates im selben Schritt — die EINE Freischalt-
+ * logik fuer Sofort-Ausbau UND Morgen-Claim (kein zweiter Wahrheitsbe-
+ * reich). // @req REQ-GJ-105
+ */
+export function applyStationLevel(
+  state: VentureState,
+  stationId: StationId,
+  targetLevel: number,
+  nowMs: number,
+): VentureState {
+  const lifted: VentureState = {
+    ...state,
+    stations: { ...state.stations, [stationId]: { level: targetLevel } }, // @req REQ-GJ-105
+  };
+  return evaluateChapters(lifted, nowMs); // @req REQ-GJ-105 — Gates sofort wach
 }
 
 /**
  * Zahlt die Upgrade-Kosten (nur Bauteile; Zellen-Kosten gehören Phase-2-
  * Expeditionen) und hebt die Stufe um 1 — inklusive ch1-Trigger, sobald
  * der Generator Stufe 1 erreicht. Unbezahlt/Maximalstufe = No-Op.
- * // @req REQ-GJ-56
+ * Phase 5B (W5): die Timing-Entscheidung faellt VOR jeder Freischal-
+ * tung — kleine Stufen sofort, groessere reifen ueber Nacht im pending-
+ * Construction-Slot (Kosten bleiben dabei SOFORT fair gebucht), ein be-
+ * gesetzter Bauplatz blockt freundlich mit null Diff.
+ * // @req REQ-GJ-56, REQ-GJ-105
  */
 export function stationUpgrade(
   state: VentureState,
@@ -77,12 +109,41 @@ export function stationUpgrade(
   if (state.resources.parts < cost) {
     return { state, paidParts: 0, upgraded: false };
   }
+  // Ausbau-Timing (Phase 5B, W5): die Entscheidung faellt VOR jeder Frei-
+  // schaltung; die Kosten bleiben in JEDEM Fall sofort fair gebucht (Gross-
+  // Ausbau zahlt heute, wirkt morgen — nie eine Streckfallen-Frist, nie
+  // eine Strafe). // @req REQ-GJ-105
+  const timing = evaluatePurchaseTiming('station', {
+    targetLevel: station.level + 1, // @req REQ-GJ-105
+    rank: 0, // @req REQ-GJ-105 — die Stations-Domain liest die Stufe, nicht den Rang
+    busy: state.pendingConstruction !== null && state.pendingConstruction !== undefined, // @req REQ-GJ-105
+  });
+  if (timing === 'blocked-busy') {
+    // Besetzter Bauplatz: freundliche Ablehnung, NULL Diff (auch kein
+    // Geld — der Kauf wurde gar nicht angenommen). // @req REQ-GJ-105
+    return { state, paidParts: 0, upgraded: false, timing }; // @req REQ-GJ-105
+  }
+  if (timing === 'overnight') {
+    // Ueber-Nacht-Bau: Kosten JETZT fair, Stufe ERST nach der Reifung
+    // (claimFinishedConstruction); der Bauposten merkt sich Zielstufe
+    // und Folgetag. // @req REQ-GJ-105
+    const debited: VentureState = {
+      ...state,
+      resources: { ...state.resources, parts: state.resources.parts - cost }, // @req REQ-GJ-105
+      pendingConstruction: buildPendingConstruction(state, 'station', stationId, station.level + 1), // @req REQ-GJ-105
+    };
+    return { state: debited, paidParts: cost, upgraded: false, timing }; // @req REQ-GJ-105
+  }
   const paid: VentureState = {
     ...state,
     resources: { ...state.resources, parts: state.resources.parts - cost },
-    stations: { ...state.stations, [stationId]: { level: station.level + 1 } },
   };
-  return { state: evaluateChapters(paid, nowMs), paidParts: cost, upgraded: true };
+  return {
+    state: applyStationLevel(paid, stationId, station.level + 1, nowMs), // @req REQ-GJ-105 — EINE Freischalt-Naht
+    paidParts: cost,
+    upgraded: true,
+    timing, // @req REQ-GJ-105
+  };
 }
 
 /**

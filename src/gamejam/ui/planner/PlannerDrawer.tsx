@@ -12,8 +12,11 @@
 // Vortags-Übernahme, Schichten-Band und die Rampenlicht-Kompaktkarte mit
 // straffreiem Timer.
 // Esc schliesst bei offenem Overlay zuerst das Overlay, dann den Drawer
-// (Kaskade in handleClose). // @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62,
-// REQ-GJ-87, REQ-GJ-89, REQ-GJ-91, REQ-GJ-92
+// (Kaskade in handleClose). Phase 5A (UI-4): Pflicht-Zeitschaetzung im
+// Erstell-Dialog (estimatedMinutes wird additiv durchgereicht) und der
+// Split-Dialog, erreicht ueber die Scheren-Knoepfe an Zeitstrahl-Bloecken
+// und Heute-Zeilen. // @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62,
+// REQ-GJ-87, REQ-GJ-89, REQ-GJ-91, REQ-GJ-92, REQ-GJ-94, REQ-GJ-98, REQ-GJ-99
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
@@ -31,8 +34,9 @@ import {
   useVentureFocus,
   useVentureSnapshot,
 } from '../../state/useVentureSnapshot.ts';
-import { cadence as cadenceParams } from '../../config/jamParameters.ts';
+import { cadence as cadenceParams, pacing } from '../../config/jamParameters.ts';
 import { effectiveDayMode } from '../../engine/venture/cadence.ts';
+import { resolveNowMs, todayKeyOf, workedMinutesForDate } from '../../engine/venture/tempo.ts'; // @req REQ-GJ-107, REQ-GJ-104, REQ-GJ-106
 import {
   dayIsoOf,
   previewTaskRewards,
@@ -46,6 +50,7 @@ import type { ChainGroupView } from '../../engine/venture/breakdown.ts';
 import { TaskCard } from './TaskCard.tsx';
 import { ErledigtLog } from './ErledigtLog.tsx';
 import { TaskFormDialog, type TaskFormDraft } from './TaskFormDialog.tsx';
+import { SplitDialog } from './SplitDialog.tsx'; // @req REQ-GJ-98
 import { FloatDelta, type FloatDeltaEvent } from './FloatDelta.tsx';
 import { rewardText } from './rewardText.ts';
 import { LeitsternTab } from './LeitsternTab.tsx';
@@ -60,9 +65,19 @@ import { CarryoverSection } from './CarryoverSection.tsx';
 import { LayerBand } from './LayerBand.tsx';
 import { FocusCard } from './FocusCard.tsx';
 import { WeekGrid } from './WeekGrid.tsx';
+import { TimelineRail } from './TimelineRail.tsx'; // @req REQ-GJ-95
+import { QuestBoard } from './QuestBoard.tsx'; // @req REQ-GJ-96
 import { addDaysIso } from './plannerDates.ts';
 
 type PlannerTab = 'focus' | 'woche' | 'leitstern' | 'ideen' | 'rueckblick';
+
+/**
+ * Von aussen anstossbare Zieltabs (derzeit nur der Kalender-Einstieg,
+ * REQ-GJ-100): wird GENAU am Offen-Uebergang angewendet, danach gilt wie-
+ * der das sitzungspersistente Tab-Gedaechtnis.
+ * // @req REQ-GJ-100
+ */
+export type PlannerInitialTab = PlannerTab; // @req REQ-GJ-100
 
 const TABS: ReadonlyArray<{ id: PlannerTab; label: string; testid?: string }> = [
   { id: 'focus', label: 'Heute im Fokus' },
@@ -86,7 +101,8 @@ type Overlay =
   | { mode: 'goal-create'; presetTitle: string | null; sparkId: string | null }
   | { mode: 'breakdown'; source: BreakdownSource }
   | { mode: 'spark' }
-  | { mode: 'weekly-review' }; // @req REQ-GJ-86 — ruhige KW-Karte, Esc schliesst
+  | { mode: 'weekly-review' } // @req REQ-GJ-86 — ruhige KW-Karte, Esc schliesst
+  | { mode: 'split'; task: TaskItem }; // @req REQ-GJ-98 — Quest teilen, Esc schliesst
 
 /** Abschluss-Float im Viewport-Anker der gerade erledigten Karte. */
 interface DoneFloat extends FloatDeltaEvent {
@@ -170,9 +186,17 @@ export interface PlannerDrawerProps {
   onCelebrate: (kind: 'sub' | 'complete') => void;
   /** Ablauf-Chime des Fokus-Timers (JamRoot spielt 'spark.chime'; calm bleibt stumm). // @req REQ-GJ-82 */
   onFocusExpire?: () => void;
+  /**
+   * Tages-Einstieg (REQ-GJ-100): Zielansicht fuer DEN EINEN Offen-Ueber-
+   * gang (Kalender-Einstieg landet im Tab Woche/Flugplan). Danach gilt
+   * wieder das sitzungspersistente Tab-Gedaechtnis; ohne Prop verhaelt
+   * sich der Drawer exakt wie bisher (Rueckwaerts-Kompatibilitaet).
+   * // @req REQ-GJ-100
+   */
+  initialTabOnOpen?: PlannerInitialTab; // @req REQ-GJ-100
 }
 
-export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire }: PlannerDrawerProps) {
+export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire, initialTabOnOpen }: PlannerDrawerProps) {
   const { state, actions } = useVentureSnapshot();
   // Erstes Oeffnen der Sitzung ohne Voreinstellung im Heute-Fokus; der
   // gewaehlte Tab ueberlebt Schliessen/Neu-Oeffnen (lokaler Zustand).
@@ -187,6 +211,19 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
   const ideeInputRef = useRef<HTMLInputElement | null>(null);
   const instant = gate.transitionMs === 0;
 
+  // Tages-Einstieg (REQ-GJ-100): eine von aussen gesetzte Zielansicht wird
+  // GENAU am Offen-Uebergang (false -> true) angewendet — danach gilt wie-
+  // der das sitzungspersistente Tab-Gedaechtnis (Dock-Oeffnungen springen
+  // nicht). Ohne Prop bleibt jeder Pfad exakt wie bisher.
+  const prevOpenRef = useRef(open);
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (open && !wasOpen && initialTabOnOpen !== undefined) {
+      setTab(initialTabOnOpen); // @req REQ-GJ-100 — Einstieg landet im Flugplan
+    }
+  }, [open, initialTabOnOpen]);
+
   // --- Kadenz-Kopf des Heute-Fokus (Staffel A-2) -------------------------------
   const focusSession = useVentureFocus(); // ephemerer Sitzungszustand // @req REQ-GJ-82
   const nowStamp = Date.now();
@@ -196,6 +233,19 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
   const dayMode = effectiveDayMode(state, todayIso); // @req REQ-GJ-79
   const carried = selectCarriedFromYesterday(state, nowStamp); // @req REQ-GJ-81
   const bufferCharges = selectBufferCharges(state); // @req REQ-GJ-85
+  // Ausbeute-Desk (UIB-3): die Engine-Domaene entscheidet (simClock-Bridge
+  // VOR Date.now), welcher dayKey heute ist; der transparente Tracker lie-
+  // fert die gearbeiteten Minuten, der Deckel stammt aus den Parametern.
+  // // @req REQ-GJ-107, REQ-GJ-102, REQ-GJ-104, REQ-GJ-106
+  const yieldDayKey = todayKeyOf(resolveNowMs(state));
+  const workedTodayMin = workedMinutesForDate(state, yieldDayKey);
+  const fullYieldCap = pacing.dailyFullYieldMinutes;
+  const yieldPct =
+    fullYieldCap > 0 ? Math.min(100, Math.round((workedTodayMin / fullYieldCap) * 100)) : 0;
+  const yieldReached = workedTodayMin >= fullYieldCap;
+  const yieldMeterText = `${workedTodayMin} / ${fullYieldCap} Min. volle Ausbeute — danach Puffer-Ladung${
+    yieldReached ? ' — Puffer-Ladung aktiv' : ''
+  }`;
   const focusPresets = selectFocusPresets(); // @req REQ-GJ-82
   const spotlightTask =
     focusSession.taskId !== null && focusSession.taskId !== undefined
@@ -276,13 +326,28 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
   const handleFormSave = (draft: TaskFormDraft) => {
     if (overlay.mode === 'create') {
       // status bleibt unbesetzt: createTask legt neue Aufgaben im Heute-Fokus an.
-      actions.createTask({
-        title: draft.title,
-        category: draft.category,
-        weight: draft.weight,
-        checklist: draft.checklist,
-        routine: draft.routine,
-      });
+      // Die Pflicht-Schaetzung wird ADDITIV durchgereicht (Signatur-Erweiterung
+      // der Action, alte Aufrufe unberuehrt). // @req REQ-GJ-94
+      const placed = actions.createTask(
+        {
+          title: draft.title,
+          category: draft.category,
+          weight: draft.weight,
+          checklist: draft.checklist,
+          routine: draft.routine,
+        },
+        draft.estimatedMinutes, // @req REQ-GJ-94
+      );
+      // Heut-Einplanung (Phase 5A-Naht): direkt nach der Anlage bekommt die
+      // frische Quest den heutigen dayKey — ohne Startzeit als Pool-Chip,
+      // mit Startzeit zusaetzlich als Block im Raster. Checkbox aus = altes
+      // Verhalten (ungeplant). // @req REQ-GJ-95
+      if (placed !== undefined && draft.scheduleToday) {
+        actions.assignToDay(placed.id, todayIso); // @req REQ-GJ-79, REQ-GJ-95
+        if (draft.startMinute !== null) {
+          actions.scheduleQuestBlock(placed.id, todayIso, draft.startMinute); // @req REQ-GJ-97, REQ-GJ-95
+        }
+      }
     } else if (overlay.mode === 'edit') {
       const task = overlay.task;
       const patch: TaskEditPatch = {
@@ -505,6 +570,20 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
             {overlay.mode === 'weekly-review' && (
               <WeeklyReviewCard state={state} gate={gate} onClose={() => setOverlay({ mode: 'closed' })} />
             )}
+            {overlay.mode === 'split' && (
+              <SplitDialog
+                open
+                task={overlay.task}
+                gate={gate}
+                baseRewards={previewWeightRewards(state, overlay.task.weight)} // @req REQ-GJ-99 — Modifier-bewusste Basis
+                todayIso={todayIso}
+                onCancel={() => setOverlay({ mode: 'closed' })}
+                onConfirm={(firstMinutes, secondDateKey, secondStartMinute) => {
+                  actions.splitQuestBlock(overlay.task.id, firstMinutes, secondDateKey, secondStartMinute); // @req REQ-GJ-98
+                  setOverlay({ mode: 'closed' });
+                }}
+              />
+            )}
           </div>
         ) : (
           <div
@@ -530,6 +609,26 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
                   }}
                   gate={gate}
                 />
+                {/* Ausbeute-Balken (UIB-3): ruhige Klartext-Zeile mit Mini-
+                    Streifen unter der Tageslast — wann der Tag volles Gehalt
+                    traegt und wann nur noch der Puffer ladet; nie Warnrot,
+                    nie Druck, statisch in calm. // @req REQ-GJ-107, REQ-GJ-102, REQ-GJ-104 */}
+                <p
+                  data-testid="yield-meter"
+                  className="flex items-center gap-2 px-1 text-[11px] text-[#94A3B8]"
+                >
+                  <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(148,163,184,0.15)]">
+                    <span
+                      data-testid="yield-meter-fill"
+                      className={cn(
+                        'block h-full rounded-full bg-[rgba(56,189,248,0.65)]',
+                        instant ? '' : 'transition-all duration-[250ms]',
+                      )}
+                      style={{ width: `${yieldPct}%` }}
+                    />
+                  </span>
+                  {yieldMeterText}
+                </p>
                 {/* Ruhige Überladungs-Zeile: violett, nie rot; «Sanft entlasten»
                     schiebt den jüngsten Brocken oder öffnet die Zerlege-Werkbank. // @req REQ-GJ-80, REQ-GJ-84 */}
                 <SoftenRow
@@ -636,6 +735,23 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
                     gate={gate}
                   />
                 )}
+                {/* Zeitstrahl + Quest-Brett (Phase 5A): gemeinsame respon-
+                    sive Reihe — mobil Column mit Brett (einklappbar) OBEN,
+                    ab lg nebeneinander: Rail links, Brett rechts. Keine
+                    Box-in-Box-Verschachtelung. // @req REQ-GJ-95, REQ-GJ-96 */}
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+                  <QuestBoard state={state} actions={actions} gate={gate} dayKey={todayIso} />
+                  <div className="order-last min-w-0 lg:order-first lg:flex-1">
+                    <TimelineRail
+                      state={state}
+                      actions={actions}
+                      gate={gate}
+                      dayKey={todayIso}
+                      highlightTaskId={spotlightLive && spotlightTask !== null ? spotlightTask.id : null}
+                      onSplitRequest={(t) => setOverlay({ mode: 'split', task: t })} // @req REQ-GJ-98
+                    />
+                  </div>
+                </div>
                 {focusNodes.length === 0 ? (
                   <p data-testid="planner-empty-focus" className={emptyBox}>
                     {EMPTY_LINES.focus}
@@ -654,6 +770,7 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
                         onCompleteFloat={handleCompleteFloat}
                         onEdit={(t) => setOverlay({ mode: 'edit', task: t })}
                         leadingSlot={breakdownSlotFor(node.task)}
+                        onSplit={(t) => setOverlay({ mode: 'split', task: t })} // @req REQ-GJ-98
                         onToggleFocus={handleToggleFocus}
                         spotlit={spotlightLive && node.task.id === focusSession.taskId}
                         dimmed={spotlightLive && node.task.id !== focusSession.taskId}
@@ -695,9 +812,10 @@ export function PlannerDrawer({ open, onClose, gate, onCelebrate, onFocusExpire 
                 }}
                 breakdownSlotFor={breakdownSlotFor}
                 onEditTask={(t) => setOverlay({ mode: 'edit', task: t })}
-                onCompleteFloat={handleCompleteFloat}
-                onCelebrate={onCelebrate}
-              />
+                 onCompleteFloat={handleCompleteFloat}
+                 onCelebrate={onCelebrate}
+                 onSplitTask={(t) => setOverlay({ mode: 'split', task: t })} // @req REQ-GJ-98 — Rail-Paritaet im Woche-Tab
+               />
             )}
             {tab === 'rueckblick' && (
               <>

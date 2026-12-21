@@ -6,8 +6,15 @@
 // Routine-Kennzeichnung dezent (Repeat + "Routine"). Aktionen je Ansicht:
 // Heute: ChevronUp/Down (erste/letzte Karte deaktiviert) + Erledigen;
 // Vorrat: "Nach Heute" in einem Klick; Bearbeiten und Loeschen (mit
-// Zwei-Klick-Bestaetigung) nur auf offenen Karten. Fokus-/Hover-Akzent:
-// sanfte Linie links (calm: sofort, sonst 0,25 s). // @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62
+// Zwei-Klick-Bestaetigung) nur auf offenen Karten. Phase 5A: Heute-Zeilen
+// ab der doppelten Mindestteillaenge tragen den IMMER sichtbaren `Teilen`-
+// Knopf (Schere), der den Split-Dialog oeffnet; Aufgaben ganz ohne ge-
+// speicherte Schaetzung zeigen dezent den Fallback als Legacy-Badge.
+// Phase 5B: HEUTE-geplante Zeilen tragen zusaetzlich den `Starten`-Knopf
+// (Akzentton, Play-Icon) — Klick startet den Mission-Run; bei Annahme
+// stoest die Karte den Minimierungs-Kanal an (Drawer schliesst, die
+// Missions-Leiste uebernimmt). // @req REQ-GJ-60, REQ-GJ-61, REQ-GJ-62,
+// REQ-GJ-94, REQ-GJ-98, REQ-GJ-107
 
 import { useRef, useState, type ReactNode } from 'react';
 import {
@@ -21,7 +28,9 @@ import {
   GraduationCap,
   Home,
   Pencil,
+  Play,
   Repeat,
+  Scissors,
   Trash2,
   X,
   type LucideIcon,
@@ -29,10 +38,14 @@ import {
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import type { TaskBooking, TaskRewardPreview } from '../../engine/venture/tasks.ts';
+import { dayIsoOf } from '../../engine/venture/tasks.ts';
 import type { Layer, TaskCategory, TaskItem } from '../../engine/ventureTypes.ts';
 import type { VentureStoreActions } from '../../state/useVentureSnapshot.ts';
+import { timeblocks } from '../../config/jamParameters.ts';
+import { effectiveEstimateMin } from '../../engine/venture/schedule.ts';
 import { ChecklistRow } from './ChecklistRow.tsx';
 import { rewardText } from './rewardText.ts';
+import { MISSION_RUN_ACCEPTED_EVENT } from '../stage/MissionBar.tsx'; // @req REQ-GJ-107 — Minimierungs-Kanal
 
 const CATEGORY_ICONS: Record<TaskCategory, LucideIcon> = {
   Arbeit: Briefcase,
@@ -105,6 +118,13 @@ export interface TaskCardProps {
   onEdit: (task: TaskItem) => void;
   /** Optionaler Fuehrungs-Slot vor der Aktionsgruppe (z. B. 'Zerlegen' bei grossen Brocken). // @req REQ-GJ-91 */
   leadingSlot?: ReactNode;
+  /**
+   * `Teilen`-Angebot (Phase 5A): nur Heute-Zeilen ab der doppelten Mindest-
+   * teillaenge erhalten den Scheren-Knopf; der Callback oeffnet den Split-
+   * Dialog im Drawer. Ohne Prop bleibt die Karte exakt wie bisher.
+   * // @req REQ-GJ-98
+   */
+  onSplit?: (task: TaskItem) => void; // @req REQ-GJ-98
   /** Rampenlicht-Umschalter (nur Ansicht focus): ein Klick dimmt die Geschwister. // @req REQ-GJ-82 */
   onToggleFocus?: (taskId: string) => void;
   /** Diese Karte steht gerade im Rampenlicht. // @req REQ-GJ-82 */
@@ -117,7 +137,7 @@ export interface TaskCardProps {
 }
 
 export function TaskCard(props: TaskCardProps) {
-  const { task, view, preview, gate, actions, onBooked, onCompleteFloat, onEdit, leadingSlot = null, onToggleFocus, spotlit = false, dimmed = false, isFirst = false, isLast = false } = props;
+  const { task, view, preview, gate, actions, onBooked, onCompleteFloat, onEdit, leadingSlot = null, onSplit, onToggleFocus, spotlit = false, dimmed = false, isFirst = false, isLast = false } = props;
   const [armed, setArmed] = useState(false);
   const cardRef = useRef<HTMLElement | null>(null);
   const instant = gate.transitionMs === 0;
@@ -147,6 +167,28 @@ export function TaskCard(props: TaskCardProps) {
       ? `${scheduledIso.slice(8, 10)}.${scheduledIso.slice(5, 7)}.` // @req REQ-GJ-79
       : null;
   const layerLabel = layerTag !== null ? LAYER_LABELS[layerTag] : null; // @req REQ-GJ-79
+  // Phase 5A: effektive Schaetzung (Alt-Bestand erhaelt den weichen Fall-
+  // back) und die Teilen-Bedingung (>= doppelte Mindestteillaenge).
+  // // @req REQ-GJ-94, REQ-GJ-98
+  const hasOwnEstimate = task.estimatedMinutes !== null && task.estimatedMinutes !== undefined; // @req REQ-GJ-94
+  const estimateMin = Math.floor(effectiveEstimateMin(task)); // ganzzahlig // @req REQ-GJ-94
+  const splitEligible =
+    view === 'focus' && estimateMin >= Math.floor(timeblocks.splitMinPartMin) * 2; // >= 30 via Params // @req REQ-GJ-98
+  // Phase 5B: der Starten-Knopf lebt NUR auf Zeilen, die FUER HEUTE geplant
+  // sind (gleiche dayIsoOf-Domaene wie scheduledDate). // @req REQ-GJ-107
+  const startsToday = task.scheduledDate === dayIsoOf(Date.now()); // @req REQ-GJ-107
+
+  /**
+   * Run-Start aus der Zeile (syn-by-design): bei Annahme (outcome ok) stoesst
+   * die Karte den Minimierungs-Kanal an — JamRoot schliesst den Planer-Drawer
+   * und die Missions-Leiste uebernimmt. // @req REQ-GJ-107
+   */
+  const startRun = (): void => {
+    const outcome = actions.startMissionRun(task.id); // @req REQ-GJ-107 — Await-Aequivalent: synchroner Outcome
+    if (outcome.accepted) {
+      window.dispatchEvent(new CustomEvent(MISSION_RUN_ACCEPTED_EVENT)); // @req REQ-GJ-107 — Drawer minimiert
+    }
+  };
 
   return (
     <article
@@ -186,7 +228,7 @@ export function TaskCard(props: TaskCardProps) {
               </>
             )}
           </div>
-          {(scheduledShort !== null || layerLabel !== null) && (
+          {(scheduledShort !== null || layerLabel !== null || !hasOwnEstimate) && (
             <div className="mt-1 flex flex-wrap items-center gap-1">
               {scheduledShort !== null && (
                 <span
@@ -202,6 +244,15 @@ export function TaskCard(props: TaskCardProps) {
                   className="rounded border border-[rgba(148,163,184,0.12)] px-1.5 py-0.5 text-[10px] text-[#94A3B8]"
                 >
                   {layerLabel} {/* @req REQ-GJ-79 */}
+                </span>
+              )}
+              {!hasOwnEstimate && (
+                <span
+                  data-testid="est-badge-legacy"
+                  title="Weicher Standard, weil keine Schaetzung gespeichert ist"
+                  className="rounded border border-[rgba(148,163,184,0.12)] px-1.5 py-0.5 text-[10px] tabular-nums text-[#94A3B8]"
+                >
+                  ~{estimateMin} Min. (Standard) {/* ganzzahlig // @req REQ-GJ-94 */}
                 </span>
               )}
             </div>
@@ -237,7 +288,34 @@ export function TaskCard(props: TaskCardProps) {
             </>
           ) : (
             <>
+              {startsToday && (
+                <button
+                  type="button"
+                  data-testid={`run-start-${task.id}`}
+                  aria-label="Mission starten"
+                  title="Mission starten"
+                  onClick={startRun}
+                  className={cn(
+                    'flex h-7 shrink-0 items-center gap-1 rounded-md border border-[rgba(56,189,248,0.45)] bg-[rgba(56,189,248,0.14)] px-2 text-[11px] font-medium text-[#38BDF8] hover:bg-[rgba(56,189,248,0.22)]',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+                    instant ? 'transition-none' : 'transition-colors duration-200',
+                  )}
+                >
+                  <Play size={12} aria-hidden="true" />
+                  Starten
+                </button>
+              )}
               {leadingSlot}
+              {splitEligible && onSplit !== undefined && (
+                <CardIconButton
+                  testid={`split-open-${task.id}`}
+                  label="Quest teilen"
+                  instant={instant}
+                  onClick={() => onSplit(task)} // @req REQ-GJ-98
+                >
+                  <Scissors size={13} aria-hidden="true" />
+                </CardIconButton>
+              )}
               {view === 'focus' && (
                 <>
                   {onToggleFocus !== undefined && (

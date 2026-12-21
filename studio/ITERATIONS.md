@@ -2060,3 +2060,142 @@ Persistenzregeln unveraendert: dirty-flag Autosave mit ~1500 ms Debounce, Flush 
 
 — Ende Phase 4A (Retro-Spec) —
 
+# Phase 5A — Interaktiver Zeitblock-Kalender, Quest-Brett & Split-Loot (REQ-GJ-94..100)
+
+## 1. Ziele
+
+Der erste vollstaendige Mensch-Playtest (studio/PLAYTEST.md, 2026-12-21) befand: die Systeme haengen nicht spuerbar zusammen, der Kalender versteckt sich im Drawer, und Tag 1 duldet Durchrush. Phase 5A setzt studio/GAME_VISION.md §8 Z.116-122 um: Der Zeitblock-Kalender wird zur Eingangstuere des Tages, wiederkehrende Routinen leben auf einem Quest-Brett statt als Zwangs-Serientermine, grosse Quests werden mit proportionalem Ganzzahl-Loot geteilt. Phase 5B (Mission-Run, Echtzeit-Pacing) bleibt STRIKT draussen — keine Stub-Buttons, keine toten Felder. Alles baut additiv auf Phase 4A+4B auf (REQ-GJ-79..93 unangetastet).
+
+## 2. Arbeitspakete
+
+### W1 — Parameter (REQ-GJ-94, REQ-GJ-95, REQ-GJ-96, REQ-GJ-98, REQ-GJ-99)
+
+In src/gamejam/config/jamParameters.ts, eingefuegt zwischen `cadence` (endet Z.649) und `saveFormat` (Z.653), zwei neue Bloecke, jeder Key mit // @req:
+
+- `timeblocks`: estimatePresetsMin [15,30,60,90,120,180,300] (REQ-GJ-94) · estimateFreeMinMin 15, estimateFreeMinMax 480 (REQ-GJ-94) · estimateFallbackMin 30 (nur Alt-Aufgaben ohne Dauer, weich, REQ-GJ-94) · dayStartMinute 360 (06:00), dayEndMinute 1320 (22:00), slotGranularityMin 30, defaultStartMinute 540 (09:00) (alles REQ-GJ-95) · splitMinPartMin 15 (REQ-GJ-98) · splitFinishBonus { stardust: 4, xp: 25 } (REQ-GJ-99).
+- `questBoard`: starterTemplates: Alltag "Kueche aufräumen" 15 Min repeatHint "Taeglich sinnvoll"; Lernen "Englisch-Vokabeln" 30 Min repeatHint "Mo-Fr"; Bewegung "Spaziergang" 20 Min repeatHint "Nachmittag" (REQ-GJ-96) · Feldschema title/category/durationMin/repeatHint (REQ-GJ-96).
+
+### W2 — Engine-Felder + schedule.ts (REQ-GJ-94, REQ-GJ-97, REQ-GJ-98, REQ-GJ-96)
+
+src/gamejam/engine/ventureTypes.ts ADDITIV: Task erhaelt estimatedMinutes:number|null, startMinute:number|null (0..1439|null), splitGroupId:string|null, splitIndex:number|null, splitTotalParts:number|null, splitTotalMinutes:number|null, sourceTemplateId:string|null.
+
+NEUES PURE-Modul src/gamejam/engine/venture/schedule.ts: scheduleQuestBlock(state,taskId,dateKey,startMinute) mit Clamp in [dayStartMinute, dayEndMinute-durationMin] und 30-Min-Raster · cascadeShiftDayBlocks(state,dateKey,fromMinute,deltaMinutes) schiebt alle spaeteren Bloecke weich nach, OHNE Ueberfaellig-Strafe, OHNE Datenverlust · splitQuestBlock(state,taskId,firstPartMinutes,secondDateKey,secondStartMinute?) erzeugt 2 verknuepfte Teil-Quests (gemeinsame splitGroupId, splitIndex 1/2, splitTotalParts 2, identische splitTotalMinutes), Mindestteil-Dauer splitMinPartMin, Voreinstellung 50/50 (300 -> 150+150), zweiter Teil frei auf einen anderen Tag legbar · claimQuestFromBoard(state,templateId,dateKey,startMinute) erzeugt eine konkrete Kalender-Instanz mit sourceTemplateId; der Vorlagen-Bestand auf dem Brett BLEIBT idempotent bestehen (Abholen veraendert die Vorlage nie).
+
+### W3 — Split-Loot-Mathematik (REQ-GJ-99)
+
+computeQuestReward (Bestandsmodul, additive Erweiterung) nutzt bei Tasks mit splitGroupId strikt den Math.floor-proportionalen Anteil an splitTotalMinutes. INVARIANTE (Anti-Drift-Exploit): Summe der Teil-Ertraege == Original-Ertrag der ungeteilten Quest; Restminuten werden deterministisch dem FRUEHEREN Teil zugeschlagen (bei 300 -> 150+150 exakt symmetrisch). splitFinishBonus faellt EXAKT EINMAL an, sobald alle Teile der splitGroupId erledigt sind — idempotent auch ueber Reload (Ledger-Key je splitGroupId).
+
+### W4 — Persistence (alle)
+
+src/gamejam/persistence/ventureSave.ts ADDITIVE v4-Validatoren fuer alle neuen Felder; saveFormat.version bleibt 4 (KEIN Bump); alte 4A/4B-Saves laden verlustfrei (fehlende Felder = neutrale Defaults). Autosave-Debounce 1500 ms + pagehide-Flush + Multi-Tab-Waechter bleiben intakt.
+
+### W5 — UI (REQ-GJ-95, REQ-GJ-96, REQ-GJ-100)
+
+- Kalender-Einstieg (REQ-GJ-100): Beim ersten Oeffnen am Kalendertag ohne bestaetigtes Tages-Briefing und ohne geplante Bloecke oeffnet ein RUHIGER, Esc-schliessbarer Tages-Einstieg direkt im Kalender (Planer -> Kalender). Compatibility-Klausel: Fuer bestehende E2E-Specs muss ein frisch geladener Testzustand den Einstieg sauber schliessen koennen; die Buehnen-Freiheits-Messung darf nicht blockiert werden (Overlay zaehlt nicht zur Buehne, solange schliessbar).
+- Zeitstrahl (REQ-GJ-95): In Tabs `Heute` und `Woche` ein visueller Zeitstrahl 06:00-22:00 mit 30-Min-Raster; Quest-Bloecke proportional hoch (5 Std. nimmt sichtbar den halben Tag ein). Verschieben per Drag-and-Drop UND per Klick-Steuerung (Startzeit/Tag waehlen) — voll tastatur- und 390px-tauglich. 1-Klick-Button `Rest nachschieben` (+delta ab aktuellem Block, Vorschlag 30 Min).
+- Quest-Brett (REQ-GJ-96): Desktop kompakte Seitenspalte neben dem Zeitstrahl, mobil einklappbare Leiste DARUEBER. Vorlagen mit Dauer-Chip; Abholung per DnD in den Zeitstrahl ODER 1-Klick `Einplanen`; eigener `+ Routine`-Dialog zum Erstellen/Loeschen eigener Vorlagen.
+- Schaetzung + Split-Dialoge (REQ-GJ-94, REQ-GJ-98, REQ-GJ-99): Im Erstell-Dialog ist die Zeitschaetzung Pflicht (Presets + Freifeld 15..480) mit LIVE ganzzahliger Belohnungsvorschau. Jede geplante Quest >= 30 Min. erhaelt Button `Teilen` (bei 300 Min. Voreinstellung 150 heute / 150 morgen, beide Seiten frei schiebbar) mit klarer Vorschau des proportionalen Teil-Loots plus Abschluss-Bonus am letzten Teil.
+
+### W6 — Tests + E2E (alle)
+
+Unit-Matrix (Minimum): Pflicht-Dauer-Validierung (Presets/Freifeld-Clamps/Fallback) · Split-Mathe 300 -> 150+150 exakt + Drift-Sicherheit bei ungleichen Werten (Summen-Invariante) · Finish-Bonus genau 1x inkl. Reload · Brett-Abholung idempotent (Vorlage bleibt) · cascadeShiftDayBlocks ohne Strafe und ohne Verlust · v4-Save-Roundtrip alt/neu.
+
+E2E tests/e2e/venture-phase5a.spec.ts, 3 Szenarien mit Live-Shots tests/e2e/screenshots/ph5a-*.png: (1) 300-Min-Quest mit Schaetzung anlegen -> blockt Zeitstrahl sichtbar -> `Teilen` 150/150 -> Teil-Ertraege proportional pruefen -> Teil 1 erledigen (Teil-Loot) -> Teil 2 erledigen (Teil-Loot + Bonus 1x) -> Reload-Persistenz. (2) Routine PER KLICK UND PER DRAG-AND-DROP abholen -> erscheint als Zeitblock, Vorlage bleibt auf dem Brett. (3) Zeitblock verschieben + `Rest nachschieben` -> Zeiten sauber aktualisiert, 0 Konsolenfehler.
+
+## 3. Integrations-Anker (unangetastet)
+
+5 Planer-Tabs (Heute/Woche/Leitstern/Ideen/Rueckblick) · dayLoad/cadence-Bloecke · 4B-Systeme (Leitstern, Funken-Speicher, Zerlege-Werkbank) · TopBar <= 52 px · Dock <= 56 px WEITERHIN 5 Buttons · Buehne >= 75 % bei geschlossenem Drawer · exakt 1 Audio-Button · Esc + Fokus-Falle + Fokus-Restore · thesis-Recipe (VITE_APP_MODE=thesis -> dist-thesis -> eigener Port), .env.local SHA-256 6DBC1DBD941D3A6EB7C5294FD6FEB004A0F659F4A628D5CFD8A72CF999F8CB23, src/config/designParameters.ts, playwright.full.config.ts, vite.config.ts unangetastet · gesamter neuer Code in src/gamejam/.
+
+## 4. Out of Scope (hart)
+
+ALLE Phase-5B-Elemente: Mission-Run-Bruecke, Starten-Button an Bloecken, Echtzeit-Laufenlassen, Zeit-Deckel-Oekonomie, Ueber-Nacht-Reifung/readyAtDate. Keine Vorwegnahmen, keine disabled Plaetze.
+
+## 5. NREF-Konformitaet
+
+- REQ-GJ-94 [Kat. B] [KA]: Pflicht-Schaetzung kostet Dialog-Aufwand, straft nicht; weicher Fallback haelt Alt-Bestand beweglich; keine Nullstellung.
+- REQ-GJ-95 [Kat. B] [K]: Raster ist Angebot, kein Zwangsraster; Nachschieben straffrei.
+- REQ-GJ-96 [Kat. C] [K]: Brett = Angebot ohne Serienzwang; Loeschen eigener Vorlagen ohne Folgekosten.
+- REQ-GJ-97 [Kat. B] [K]: Verschieben/Nachschieben ohne Ueberfaelig-Druck (Konstitution: keine Bestrafung verstrichener Fristen).
+- REQ-GJ-98/99 [Kat. B] [K]: Proportionale Ganzzahl-Teilung ohne Drift-Exploit; Bonus idempotent; transparente Vorschau (Konstitution: transparente Wahrscheinlichkeiten/Werte).
+- REQ-GJ-100 [Kat. C] [KA]: Einstieg fuehrt SANFT (Esc-schliessbar), kein erzwungener Trichter.
+
+## 6. Entscheidungs-Log (BA-verwertbar)
+
+1. Fallback 30 Min fuer Alt-Aufgaben: niedrigste Hemmschwelle, die noch einen sinnvollen Block ergibt. Designentscheidung, nicht belegt.
+2. defaultStartMinute 540 (09:00): Mitte des haeufigsten Arbeitsfensters; jeder Block individuell verschiebbar. Designentscheidung, nicht belegt.
+3. splitFinishBonus 4/25 (Staub/XP): spuerbar, aber klein gegen Teil-Loot; verhindert Split-Farming (Bonus einmalig je Gruppe). Designentscheidung, nicht belegt.
+4. Summen-Invariante als Anti-Exploit-Prinzip: Teilen darf niemals mehr werfen als das Ganze; Restminute deterministisch beim frueheren Teil. Designentscheidung, nicht belegt.
+5. Kalender-Einstieg als Overlay statt Modal-Sperre: E2E- und Freiheits-Kompatibilitaet schlagen Dramaturgie; Esc-Schluss ist Pflicht. Designentscheidung, nicht belegt.
+6. Starter-Vorlagen bewusst banal (15/30/20 Min): Brett soll TAEGLICH nutzbar sein, nicht beeindrucken. Designentscheidung, nicht belegt.
+
+— Ende Phase 5A (Spec) —
+
+# Phase 5B — Mission-Run-Bruecke & Echtzeit-Tages-Pacing (REQ-GJ-101..107)
+
+## 1. Ziele
+Der Mensch-Playtest (studio/PLAYTEST.md) benannte Bruch 3: Tag-1-Durchrush ohne Langzeit-Sog. Phase 5B setzt studio/GAME_VISION.md §8 Z.123-126 um: Der Kalender schiebt ins Spiel (Mission-Run), Ertraege kommen aus echter Quest-Zeit statt Klick-Spam, und groessere Ausbauten reifen ueber Nacht. Phase 5A (REQ-GJ-94..100) bleibt voll erhalten; alles additiv auf Phase 4A+4B.
+
+## 2. Arbeitspakete
+
+### W1 — Parameter (REQ-GJ-101, REQ-GJ-102, REQ-GJ-105, REQ-GJ-106)
+In src/gamejam/config/jamParameters.ts, eingefuegt zwischen `questBoard` (endet Z.698) und "--- Save-Format ---" (Z.700), neuer Block `pacing`, jeder Key mit // @req:
+- quarterHourUnitMin: 15 (Referenz-Einheit der Zeit-Oekonomie) // @req REQ-GJ-101
+- instantCheckoffUnitsCap: 1 (reines Abhaken ohne Zeitlauf zahlt hoechstens 1 Einheit — gedeckelter Kleinertrag, ehrlich klein) // @req REQ-GJ-101
+- dailyFullYieldMinutes: 240 (bis dahin voller Ertrag) // @req REQ-GJ-102
+- overflowRedirect: { bufferChargePerOverflowUnit: 1, bonusXpPerOverflowUnit: 5 } (Ueberschuss laedt Puffer-Zellen im Rahmen des bestehenden Caps 2 aus cadence.bufferCell und zahlt ruhige Bonus-XP; NIEMALS Nullung, NIEMALS Strafe) // @req REQ-GJ-102
+- construction: { instantUntilStationLevel: 1, instantUntilRank: 1, maxConcurrentProjects: 1 } (Generator Stufe 1 + Forschung bis Werkstatt-Rang 1 sofort; ALLES darueber reift ueber Nacht; genau 1 laufender Gross-Ausbau gleichzeitig) // @req REQ-GJ-105
+- clockBridge: { enabledInProd: true } (Deterministische Uhr-Quelle; simulierte Zeit ist Teil des Spielstands und allein spielwirksam — kein Netzeffekt) // @req REQ-GJ-106
+
+### W2 — Engine-Felder + Uhren-Quelle (REQ-GJ-106)
+src/gamejam/engine/ventureTypes.ts ADDITIV: State erhaelt activeRun?: { taskId: string; startedAtMs: number; plannedMinutes: number } | null · dailyWorkedMinutesByDate?: Record<string, number> · pendingConstruction?: { kind: 'station'|'research'; refId: string; targetLevel: number; bookedAtDayKey: string; readyAtDate: string } | null · simClockIso?: string | null (Test-Bridge: wenn gesetzt, liest die Engine "jetzt" daraus, sonst Date.now()). NEUES PURE-Modul src/gamejam/engine/venture/tempo.ts: resolveNowMs(state) (simClockIso VOR Date.now) · todayKeyOf(ms)/tomorrowKeyOf(ms) (Wiederverwendung bestehender dayKey-Helfer wo moeglich) · quarterUnitsOf(minutes) (floor, Minimum 0).
+
+### W3 — Mission-Run (REQ-GJ-103, REQ-GJ-101)
+PURE Functions in tempo.ts (Signaturen wie vom Auftraggeber genannt):
+- startMissionRun(state, taskId, now): setzt activeRun {taskId, startedAtMs, plannedMinutes = effectiveEstimateMin}; nur EIN Run gleichzeitig (bestehender Run blockiert freundlich); Task muss geplant/erreichbar sein.
+- cutMissionRunEarly(state, taskId, workedMinutes, moveRemainderToDateKey, now): workedMinutes >= 1 und < plannedMinutes erzwungen; zahlt SOFORT proportionalen Loot (Basis = gewichtsbasierter Voll-Ertrag des Tasks, Anteil = floor ueber kumulative Methode analog splitRewardsFor-Prinzip; Quantisierung auf quarterHourUnitMin), bucht dailyWorkedMinutesByDate[todayKey] += workedMinutes, erzeugt AUTOMATISCH eine Rest-Quest (Rest = plannedMinutes - workedMinutes, >= quarterHourUnitMin sonst Rest entfaellt und gilt als voll gearbeitet) auf moveRemainderToDateKey (Snapping/Bounds wie schedule.ts), beendet activeRun, loest Buehnen-Event `missionCutShort` aus.
+- completeMissionRun(state, taskId, now): zahlt vollen/proportionalen Loot (siehe Deckel-Regel W4), bucht gearbeitete Minuten, beendet activeRun, feuert sichtbares Buehnen-Event `missionCompleted` (Payload mit Ganzzahl-Loot).
+- Sofort-Abhaken OHNE Run (Bestandsroute): zahlt nur instantCheckoffUnitsCap-Einheiten anteilig (floor), dokumentiert ehrlich im Code-Kommentar WHY (Klick-Spam-Ende ohne Bestrafung).
+
+### W4 — Tages-Ausbeute-Deckel (REQ-GJ-102, REQ-GJ-104)
+Helper applyDailyYieldCeiling(state, dayKey, wantedFullMinutes): Minuten bis dailyFullYieldMinutes zahlen VOLL; Ueberschuss-Minuten (in quarterHourUnitMin-Einheiten) redirecten in overflowRedirect (Puffer-Ladung respektiert cadence.bufferCell.cap 2 — volle Ladungen bleiben voll, kein Verlust; Bonus-XP kumuliert). dailyWorkedMinutesByDate wird bei JEDER bezahlten Arbeit gefuehrt (Runs, Frueh-Cuts, Split-Teile, normale Abschluesse mit Schaetzung) und ist TRANSPARENT (UI liest spaeter). Tracker ist additiv im Save, unbekannte Tage = 0.
+
+### W5 — Ueber-Nacht-Ausbau (REQ-GJ-105)
+PURE Logic in tempo.ts: evaluatePurchaseTiming(state, kind, refId, targetLevel, rank, now): liefert 'instant' | 'overnight' nach construction-Regeln (Generator Stufe 1 IMMER instant; Stationen ab Stufe 2 overnight; Forschung overnight ab Werkstatt-Rang 2, darunter instant) UND maxConcurrentProjects (besetzte pendingConstruction blockt neue Gross-Ausbauten freundlich). purchaseStation/purchaseResearch-Buchungswege (Bestandsmodule, additiv erweitert): Kosten werden SOFORT FAIR gebucht (wie bisher), bei overnight wird pendingConstruction gesetzt (bookedAtDayKey = todayKey, readyAtDate = tomorrowKeyOf). claimFinishedConstruction(state, now): nur wenn todayKeyOf(now) >= readyAtDate; schaltet Stufe/Forschung frei (Bestandsupgrade-Logik WIEDERVERWENDEN), leert Queue-Slot, feuert Event `constructionFinished` (Buehnen-Impuls + Okafor-Meldung), 100 % idempotent (doppelte Claims inert). Reload-fest (Zustaende im Save).
+
+### W6 — Persistence (alle)
+src/gamejam/persistence/ventureSave.ts ADDITIVE Validatoren: activeRun (Shape-Check), dailyWorkedMinutesByDate (Record<string,posInt>), pendingConstruction (kind/refId/targetLevel/bookedAtDayKey/readyAtDate), simClockIso (ISO-String|null). saveFormat bleibt 4; alte Saves laden neutral.
+
+### W7 — UI (REQ-GJ-107)
+- STARTEN-Button an jedem geplanten Block (TimelineRail-Block + TaskCard-Zeile, testid run-start-<taskId>): Klick => startMissionRun, Planer-Drawer MINIMIERT zu kompakter Missions-Leiste am unteren Buehnenrand (HOEHE <= 64px, Buehne bleibt >= 75 % frei; testid mission-bar), Werkstatt geht sichtbar in Aktiv-Zustand (Okafor arbeitet an der Station, Generator dreht sichtbar schneller in balanced/vivid, calm NUR statischer Zustandswechsel ohne Bewegung; leiser Audio-Impuls NUR balanced/vivid, bestehenden AudioService nutzen), Buttons `Fertig` (run-finish) und `Frueher stoppen & Rest verschieben` (run-cut, oeffnet Mini-Dialog: gearbeitete Minuten ganzzahlig 15..planned-15 + Folgetag-Select).
+- PAYOFF: Bei missionCompleted Buehnen-Impuls Richtung Werkbank/Generator (ParticlePool in vivid, dezenter Puls balanced, calm statisch), schwebende Ganzzahl-Belohnung (Floating-Numbers bestehendes System), kurze Okafor-Reaktion (bestehendes Spruch-System).
+- BAUANZEIGEN: Stationen/Forschung mit pendingConstruction zeigen ruhig "Im Bau — bereit morgen" (Badge, kein Countdown-Stress); am Folgetag erscheint auf der Buehne klickbarer Anker `Ausbau fertig — Abnehmen` (testid construction-claim) => claimFinishedConstruction mit Impuls + Okafor.
+- AUSBEUTE-BALKEN: dezente Zeile im Planer-Kopf (Heute-Tab): "120 / 240 Min. volle Ausbeute — danach Puffer-Ladung" (aus dailyWorkedMinutesByDate + Params, ganzzahlig; testid yield-meter).
+- KEINE neuen Emojis, KEIN 6. Dock-Button, TopBar/Dock-Groessen unangetastet.
+
+### W8 — Tests + E2E
+Unit-Matrix: Zeit-Oekonomie (Quantisierung, Proportionalitaet) · 240-Min-Deckel + Puffer-Ueberlauf (Cap 2 respektiert, kein Verlust, Bonus-XP kumuliert) · Frueh-Cut mit Rest-Split (Rest auf morgen, Rest < 15 Min entfaellt als voll gearbeitet) · Gen-1-sofort vs Stufe-2-overnight · Forschung Rang-1-instant vs Rang-2-overnight · maxConcurrentProjects blockt · claimFinishedConstruction idempotent + Reload · simClockIso-Bridge (Tageswechsel simulieren) · v4-Roundtrip aller neuen Felder. E2E tests/e2e/venture-phase5b.spec.ts (tmp_ph5b.config.ts, Port 4205, dynamische dist-Aufloesung wie tmp_ph5a): SZENARIO 1 Kalender-Quest starten → Planer minimiert, Werkstatt aktiv → Frueh-Cut nach Teilzeit → proportionaler Loot + Rest-Block automatisch morgen. SZENARIO 2 Tages-Deckel > 240 Min via simClock-Bracketing/Seeding → kein Verbot, Ueberschuss laedt Puffer-Zelle (Zaehler sichtbar). SZENARIO 3 Generator Stufe 1 sofort → Stufe 2 startet Ueber-Nacht-Bau (Badge) → Test-Tageswechsel (simClockIso) → `Ausbau fertig — Abnehmen` → Stufe 2 aktiv + Reload-Persistenz. Shots tests/e2e/screenshots/ph5b-*.png (min. 5). Bestehende Specs: dort, wo Tag-1-Sofortausbau angenommen wird (Stufe-2+-Kaefe), auf die Test-Bridge umstellen, OHNE Abdeckung zu schwaechen.
+
+## 3. Integrations-Anker (unangetastet)
+5 Planer-Tabs · dayLoad/cadence/timeblocks/questBoard · 4B-Systeme · 5A-Kalender (Rails, Brett, Split, Einstieg) · TopBar <= 52 px · Dock <= 56 px WEITERHIN 5 Buttons · Buehne >= 75 % · 1 Audio-Button · Esc + Fokus-Falle + Restore · Autosave 1500 ms + pagehide + Multi-Tab-Waechter · thesis-Rezept, .env.local SHA 6DBC1DBD941D3A6EB7C5294FD6FEB004A0F659F4A628D5CFD8A72CF999F8CB23, designParameters.ts, playwright.full.config.ts, vite.config.ts unangetastet · Code in src/gamejam/.
+
+## 4. Out of Scope (hart)
+Keine Multiplayer-/Sync-Features, keine neuen Waehrungen, keine Push-Benachrichtigungen, kein echter Hintergrund-Timer ueber Browser-Tab-Grenzen (Reifung ist DATUMSBASIERT, kein Tick-Server).
+
+## 5. NREF-Konformitaet
+- REQ-GJ-101 [Kat. B] [KA]: Zeit statt Spam belohnt Echtheit; Sofort-Abhaken zahlt ehrlich klein (gedeckelt), keine Bestrafung, keine Nullung.
+- REQ-GJ-102 [Kat. B] [K]: Deckel ist ANREIZ-UMLENKUNG (Puffer + XP), nie Verbot; Puffer-Cap aus 4A bleibt, kein Verlust.
+- REQ-GJ-103 [Kat. C] [K]: Frueh-Cut ist EHRLICHKEITS-Belohnung (Rest wandert straffrei), kein Abbruch-Malus.
+- REQ-GJ-104 [Kat. B] [K]: Tracker transparent sichtbar, keine versteckte Bewertung.
+- REQ-GJ-105 [Kat. B] [KA]: Ueber-Nacht-Reifung vertagt BELOHNUNG, nicht Zugang; Kosten fair sofort gebucht; Gen-1-Einstiegsprivileg bewahrt den Startmoment; 1-Projekt-Limit schuetzt vor Tunnelblick ohne Strafe.
+- REQ-GJ-106 [Kat. B] [K]: Deterministische Uhr macht Tageswechsel pruefbar; Simulation ist lokal, kein Manipulationswettkampf (Single-Player-Toy).
+- REQ-GJ-107 [Kat. C] [K]: Spuerbarkeit dient Verstaendnis, nicht Druck; calm bleibt still.
+
+## 6. Entscheidungs-Log (BA-verwertbar)
+1. Basis-Ertrag bleibt gewichtsbasiert, Zeit SKALIERT ihn (Harmonie mit 5A-Split-Mathe; keine zweite Waehrungskurve). Designentscheidung, nicht belegt.
+2. instantCheckoffUnitsCap = 1: ehrlicher Kleinertrag statt Verhoer-Dialog (weniger Reibung als "Dauer erfragen"). Designentscheidung, nicht belegt.
+3. Overflow zahlt Puffer + XP statt Hauptwaehrung: Energie-Redirect spuerbar, aber nie Vernichtung (Konstitution: degressiv, nicht null). Designentscheidung, nicht belegt.
+4. Reifung datumsbasiert statt tickbasiert: robust gegen Tab-Sleep/Battery, testbar per Bridge. Designentscheidung, nicht belegt.
+5. simClockIso im Save statt im RAM: E2E und Tests teilen EINE Quelle; manipulierbarkeit akzeptiert (Single-Player). Designentscheidung, nicht belegt.
+6. Gen-1-Privileg: Vision nennt den Einstiegs-Moment explizit; alle hoeheren Stufen reifen. Designentscheidung, nicht belegt.
+
+— Ende Phase 5B (Spec) —

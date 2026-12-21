@@ -7,12 +7,17 @@
 // Fokus-Falle waehrend offen; Esc schliesst zuerst den Dialog, dann den
 // Drawer (Verschachtelung: die Falle des Dialogs sitzt im DOM innerhalb der
 // Drawer-Flaeche und gewinnt die Tab-Ordnung; die Esc-Kaskade verdrahtet
-// PlannerDrawer). // @req REQ-GJ-61
+// PlannerDrawer). Phase 5A: Pflicht-Zeitschaetzung im ERSTELL-Modus — sieben
+// Preset-Chips plus Freifeld (ganzzahlig, 15..480), Vorauswahl ist der
+// weiche Fallback aus der Konfiguration; Speichern blockiert bis gueltig.
+// Neben der Gewicht-Vorschau sitzt still die Dauer-Chip-Zeile.
+// // @req REQ-GJ-61, REQ-GJ-94
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Briefcase, Check, FolderKanban, GraduationCap, Home, Plus, Repeat, X } from 'lucide-react';
+import { Briefcase, Check, Clock, FolderKanban, GraduationCap, Home, Plus, Repeat, X } from 'lucide-react';
 import { cn } from '../cn.ts';
+import { timeblocks } from '../../config/jamParameters.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import type { TaskCategory, TaskItem, TaskWeight } from '../../engine/ventureTypes.ts';
 import type { TaskRewardPreview } from '../../engine/venture/tasks.ts';
@@ -42,6 +47,49 @@ export interface TaskFormDraft {
   weight: TaskWeight;
   checklist: string[];
   routine: boolean;
+  /** Pflicht-Schaetzung in ganzen Minuten (nur Erstell-Modus signifikant). // @req REQ-GJ-94 */
+  estimatedMinutes: number;
+  /**
+   * Heut-Einplanung (Phase 5A-Naht): true = die frische Quest bekommt den
+   * heutigen dayKey (Pool-Chip) bzw. mit Startminute direkt einen Block.
+   * false = altes Verhalten (ungeplanter Fokus-Eintrag). // @req REQ-GJ-95
+   */
+  scheduleToday: boolean;
+  /** Explizit gewaehlte Startminute (null = ohne feste Zeit -> Pool-Chip). // @req REQ-GJ-95 */
+  startMinute: number | null;
+}
+
+/** Schaetz-Bounds und Presets rein aus der Konfiguration (ganzzahlig). // @req REQ-GJ-94 */
+const EST_PRESETS: readonly number[] = timeblocks.estimatePresetsMin.map((value) => Math.floor(value)); // @req REQ-GJ-94
+const EST_FREE_MIN = Math.floor(timeblocks.estimateFreeMinMin); // @req REQ-GJ-94
+const EST_FREE_MAX = Math.floor(timeblocks.estimateFreeMinMax); // @req REQ-GJ-94
+const EST_FALLBACK = Math.floor(timeblocks.estimateFallbackMin); // @req REQ-GJ-94
+
+/** Freifeld-Parser: nur Ziffernfolgen sind gueltig (ganzzahlig, kein Komma). // @req REQ-GJ-94 */
+function parseEstimateMinutes(raw: string): number {
+  const trimmed = raw.trim(); // @req REQ-GJ-94
+  return /^\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) : Number.NaN; // @req REQ-GJ-94
+}
+
+/**
+ * Startzeit-Raster des Erstell-Dialogs (Phase 5A-Naht): 06:00..21:30 im
+ * 30er-Raster — identische Quelle wie der Zeitstrahl (jamParameters). // @req REQ-GJ-95
+ */
+const START_OPTIONS: readonly number[] = (() => {
+  const gran = Math.max(1, Math.floor(timeblocks.slotGranularityMin)); // @req REQ-GJ-95
+  const start = Math.floor(timeblocks.dayStartMinute); // 06:00 // @req REQ-GJ-95
+  const end = Math.floor(timeblocks.dayEndMinute); // 22:00 // @req REQ-GJ-95
+  const options: number[] = [];
+  for (let minute = start; minute <= end - gran; minute += gran) options.push(minute); // @req REQ-GJ-95
+  return options;
+})();
+
+/** HH:MM-Label einer Tagesminute (ganzzahlig, null-gepolstert). // @req REQ-GJ-95 */
+function hhmmLabel(totalMinute: number): string {
+  const safe = Math.max(0, Math.floor(totalMinute)); // ganzzahlig // @req REQ-GJ-95
+  const hour = Math.floor(safe / 60);
+  const minute = safe % 60;
+  return `${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}`;
 }
 
 export interface TaskFormDialogProps {
@@ -66,6 +114,17 @@ function TaskFormPanel(props: Omit<TaskFormDialogProps, 'open'>) {
   const [category, setCategory] = useState<TaskCategory>(task?.category ?? 'Arbeit');
   const [weight, setWeight] = useState<TaskWeight>(task?.weight ?? 'standard');
   const [routine, setRoutine] = useState(task?.routine ?? false);
+  // Pflicht-Schaetzung: Vorauswahl ist der weiche Fallback (30 Min.) bzw. die
+  // vorhandene Schaetzung im Bearbeiten-Modus; es gibt IMMER einen Wert.
+  // // @req REQ-GJ-94
+  const [estimateRaw, setEstimateRaw] = useState<string>(() =>
+    String(Math.floor(task?.estimatedMinutes ?? EST_FALLBACK)), // @req REQ-GJ-94
+  );
+  // Heut-Einplanung (Phase 5A-Naht): Checkbox DEFAULT AN, Startzeit bewusst
+  // ungesetzt — der Save ohne weitere Beruehrung landet als Pool-Chip; erst
+  // eine explizite Wahl der Startzeit erzeugt einen Block. // @req REQ-GJ-95
+  const [scheduleToday, setScheduleToday] = useState<boolean>(task === null); // @req REQ-GJ-95
+  const [startMinute, setStartMinute] = useState<number | null>(null); // @req REQ-GJ-95
   // Erledigte (bereits gebuchte) Zeilen sind gesperrt: kein X, kein Umbenennen.
   const [rows, setRows] = useState<EditorRow[]>(
     () => (task?.checklist ?? []).map((c) => ({ label: c.label, locked: c.done })),
@@ -109,20 +168,39 @@ function TaskFormPanel(props: Omit<TaskFormDialogProps, 'open'>) {
   }, []);
 
   const trimmedTitle = title.trim();
-  const canSave = trimmedTitle.length > 0 && trimmedTitle.length <= 80;
+  // Pflicht-Charakter: Speichern blockiert, bis die Schaetzung eine ganze
+  // Zahl im Konfigurationsfenster ist (im Bearbeiten-Modus gilt nur Titel).
+  // // @req REQ-GJ-94
+  const parsedEstimate = parseEstimateMinutes(estimateRaw); // @req REQ-GJ-94
+  const estimateValid =
+    Number.isInteger(parsedEstimate) && parsedEstimate >= EST_FREE_MIN && parsedEstimate <= EST_FREE_MAX; // @req REQ-GJ-94
+  const estimateFinal = estimateValid ? parsedEstimate : EST_FALLBACK; // @req REQ-GJ-94
+  const canSave = trimmedTitle.length > 0 && trimmedTitle.length <= 80 && (task !== null || estimateValid); // @req REQ-GJ-94
   const preview = previewFor(weight);
   const warm = gate.floatStyle !== 'static';
 
   const handleSave = () => {
     if (!canSave) return;
+    const placeToday = task === null && scheduleToday; // Bearbeiten-Modus: Placement unberuehrt // @req REQ-GJ-95
     onSave({
       title: trimmedTitle,
       category,
       weight,
       checklist: rows.map((r) => r.label.trim()).filter((label) => label.length > 0),
       routine,
+      estimatedMinutes: estimateFinal, // @req REQ-GJ-94
+      scheduleToday: placeToday, // @req REQ-GJ-95
+      startMinute: placeToday ? startMinute : null, // @req REQ-GJ-95
     });
   };
+
+  const chipActive = 'border-[rgba(56,189,248,0.45)] bg-[rgba(56,189,248,0.12)] text-[#38BDF8]';
+  const chipIdle =
+    'border-[rgba(148,163,184,0.12)] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]';
+  const chipClass = cn(
+    'flex items-baseline gap-0.5 rounded-md border px-1.5 py-1 text-[10px] tabular-nums',
+    instant ? 'transition-none' : 'transition-colors duration-200',
+  );
 
   const segmentActive = 'border-[rgba(56,189,248,0.45)] bg-[rgba(56,189,248,0.12)] text-[#38BDF8]';
   const segmentIdle =
@@ -225,13 +303,119 @@ function TaskFormPanel(props: Omit<TaskFormDialogProps, 'open'>) {
                 );
               })}
             </div>
-            <p
-              data-testid="planner-form-preview"
-              className={cn('mt-2 text-xs tabular-nums', warm ? 'text-[#F59E0B]' : 'text-[#94A3B8]')}
-            >
-              {rewardText(preview.parts, preview.cells, preview.xp)}
-            </p>
+            <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p
+                data-testid="planner-form-preview"
+                className={cn('text-xs tabular-nums', warm ? 'text-[#F59E0B]' : 'text-[#94A3B8]')}
+              >
+                {rewardText(preview.parts, preview.cells, preview.xp)}
+              </p>
+              {(task === null && estimateValid) && (
+                <p
+                  data-testid="est-duration-chip"
+                  title="Geplante Blockdauer"
+                  className="text-[11px] tabular-nums text-[#94A3B8]"
+                >
+                  Block: {parsedEstimate} Min. {/* ganzzahlig // @req REQ-GJ-94 */}
+                </p>
+              )}
+            </div>
           </fieldset>
+
+          {task === null && (
+            <fieldset data-testid="est-section" className="border-0 p-0">
+              <legend className="mb-1 block text-[11px] font-medium text-[#94A3B8]">Zeitschätzung</legend>
+              <div className="flex flex-wrap gap-1">
+                {EST_PRESETS.map((preset) => {
+                  const active = estimateValid && parsedEstimate === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      data-testid={`est-preset-${preset}`}
+                      aria-pressed={active}
+                      onClick={() => setEstimateRaw(String(preset))}
+                      className={cn(chipClass, active ? chipActive : chipIdle)}
+                    >
+                      <span>{preset}</span>
+                      <span className="text-[9px] opacity-70">Min</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  data-testid="est-free-input"
+                  type="number"
+                  inputMode="numeric"
+                  min={EST_FREE_MIN}
+                  max={EST_FREE_MAX}
+                  step={1}
+                  value={estimateRaw}
+                  aria-invalid={!estimateValid}
+                  aria-label="Dauer in Minuten (Freifeld)"
+                  onChange={(e) => setEstimateRaw(e.target.value)}
+                  className={cn(
+                    inputClass,
+                    'max-w-[120px]',
+                    !estimateValid && 'border-[rgba(167,139,250,0.55)]',
+                  )}
+                />
+                <span className="text-[10px] tabular-nums text-[#94A3B8]">
+                  Minuten · {EST_FREE_MIN}–{EST_FREE_MAX}
+                </span>
+              </div>
+              {!estimateValid && (
+                <p aria-live="polite" className="mt-1 text-[11px] text-[#A78BFA]">
+                  Ganze Zahl von {EST_FREE_MIN} bis {EST_FREE_MAX} Minuten nötig.
+                </p>
+              )}
+            </fieldset>
+          )}
+
+          {task === null && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="est-schedule-today"
+                aria-pressed={scheduleToday}
+                onClick={() => setScheduleToday((value) => !value)}
+                className={cn(
+                  'flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs',
+                  instant ? 'transition-none' : 'transition-colors duration-200',
+                  scheduleToday
+                    ? 'border-[rgba(56,189,248,0.45)] bg-[rgba(56,189,248,0.12)] text-[#38BDF8]'
+                    : 'border-[rgba(148,163,184,0.12)] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+                )}
+              >
+                <Clock size={13} aria-hidden="true" />
+                Heute einplanen
+              </button>
+              {scheduleToday && (
+                <select
+                  data-testid="est-start-select"
+                  aria-label="Startzeit wählen (optional)"
+                  title="Ohne Wahl landet die Quest im Tagespool"
+                  value={startMinute === null ? '' : String(startMinute)}
+                  onChange={(event) => {
+                    const raw = event.target.value; // '' = ohne feste Zeit // @req REQ-GJ-95
+                    setStartMinute(raw === '' ? null : Number.parseInt(raw, 10)); // ganzzahlig // @req REQ-GJ-95
+                  }}
+                  className={cn(
+                    'h-8 rounded-md border border-[rgba(148,163,184,0.18)] bg-[#0B0F17]/60 px-2 text-xs tabular-nums text-[#F1F5F9] outline-none focus:border-[#38BDF8]',
+                    instant ? 'transition-none' : 'transition-colors duration-200',
+                  )}
+                >
+                  <option value="">Ohne feste Zeit</option>
+                  {START_OPTIONS.map((option) => (
+                    <option key={option} value={option} className="bg-[#1A2234]">
+                      {hhmmLabel(option)}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
 
           <fieldset className="border-0 p-0">
             <legend className="mb-1 block text-[11px] font-medium text-[#94A3B8]">Unterpunkte</legend>

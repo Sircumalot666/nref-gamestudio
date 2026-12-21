@@ -23,6 +23,15 @@
 //   Kapitel 2, Floating-Feedback „+50 Bauteile · +2 Energiezellen" im DOM.
 // - (vi) Struktur-Regression: TopBar 52 px, Dock 56 px, Buehnen-Freiheit
 //   >= 75 %, exakt 1 Audio-Button.
+//
+// MIGRATION PHASE 5B (Vision §8 Z.123-126, Zeit- statt Klick-Oekonomie):
+// Der Generator-Flow erreichte den Voll-Satz ehemals per nacktem Abhaken;
+// mit REQ-GJ-101 zahlt das nur noch den Sofort-Ertrag (1 Viertelstunde).
+// MIGRIERT auf den Mission-Run-Pfad: Aufgabe einplanen (Pool-Klick-Fallback
+// 09:00), Run starten, simClockIso per Uhr-Bruecke ueber die Planned-Minuten
+// stellen (REQ-GJ-106), auf der Missions-Leiste fertigmelden (REQ-GJ-107).
+// Saemtliche Endzustands-Beweise (95/5/50, 85/7/50, Warm-Plate, Kapitel 2,
+// Floating-Feedback) bleiben unangetastet.
 
 import { test, expect, type Page } from '@playwright/test';
 import {
@@ -99,6 +108,48 @@ async function createTask(
   }
   await page.getByTestId('planner-form-save').click();
   await expect(form).toHaveCount(0);
+}
+
+/**
+ * Deterministische Uhr-Bruecke der Vision §8 (REQ-GJ-106): simClockIso im
+ * v4-Save auf <Basis + deltaMin> Minuten stellen (Basis = bereits gesetzte
+ * Bridge-Uhr, sonst die echte Jetzt-Zeit) und neu laden. Bewusst NACH dem
+ * Autosave-Debounce (~1,5 s) geschrieben: der Dirty-Guard haelt den
+ * pagehide-Flush still, die injizierte Uhr ueberlebt das Reload unversehrt.
+ */
+async function bridgeAdvanceMinutes(page: Page, deltaMin: number): Promise<void> {
+  await page.waitForTimeout(1800);
+  await page.evaluate((mins) => {
+    const key = 'gamejam.venture.v4';
+    const raw = localStorage.getItem(key);
+    const save = raw === null ? {} : (JSON.parse(raw) as Record<string, unknown>);
+    const currentIso = typeof save.simClockIso === 'string' ? (save.simClockIso as string) : null;
+    const parsed = currentIso !== null ? Date.parse(currentIso) : NaN;
+    const baseMs = Number.isFinite(parsed) ? parsed : Date.now();
+    save.simClockIso = new Date(baseMs + mins * 60000).toISOString();
+    localStorage.setItem(key, JSON.stringify(save));
+  }, deltaMin);
+  await page.reload();
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+}
+
+/**
+ * Mission-Run-Pfad der Vision §8 (REQ-GJ-103/107): die genannte Aufgabe per
+ * Pool-Klick-Fallback um 09:00 einplanen, den Run starten (Drawer minimiert
+ * zur Missions-Leiste), per Uhr-Bruecke die geplante Zeit ablaufen lassen
+ * (+15 Min. Reserve deckt Started-Stempel-Schiefstand ab) und auf der Buehne
+ * fertigmelden — die Abrechnung zahlt dann den vollen Vorschau-Satz.
+ */
+async function runMissionToFullPayoff(page: Page, title: string, plannedMinutes: number): Promise<void> {
+  await page.getByRole('button', { name: `${title} um 09:00 einplanen` }).click();
+  const block = page.locator('[data-testid^="tl-block-"]').filter({ hasText: title });
+  await expect(block).toBeVisible();
+  await block.locator('button[data-testid^="run-start-"]').click();
+  await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId('mission-bar-title')).toHaveText(title);
+  await bridgeAdvanceMinutes(page, plannedMinutes + 15);
+  await page.getByTestId('run-finish').click();
+  await expect(page.getByTestId('mission-bar')).toHaveCount(0, { timeout: 8000 });
 }
 
 /** Okafor-Actor: Pose + computed transform. */
@@ -334,6 +385,15 @@ test('Diegetische Hotspots: Hover-Glow + Label-Chip, Tab + Enter oeffnen Station
   await page.goto('/');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
 
+  // 5A: frischer Seed zeigt den nicht-blockierenden Tages-Einstieg; wie ein
+  // echter Nutzer "spaeter" klicken, damit die Tab-Traversierung die Szene
+  // erreicht (Hotspot-Assertions bleiben unangetastet).
+  const deferBtn = page.getByRole('button', { name: 'Später' });
+  if (await deferBtn.isVisible()) {
+    await deferBtn.click();
+    await expect(deferBtn).toHaveCount(0, { timeout: 5000 });
+  }
+
   // Hover: warmer Lichtsaum + Label-Chip, beides im Buehnenraum sichtbar.
   await page.getByTestId('hotspot-generator').hover();
   await expect(page.getByTestId('hotspot-glow-generator')).toHaveCSS('opacity', '1');
@@ -421,7 +481,9 @@ test('Generator-Flow: Aufgabe bis 95/5/50, Kosten-Halbierung, Upgrade auf Stufe 
   await expect(card).toBeVisible();
   await card.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_ONE}"]`).click();
   await card.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_TWO}"]`).click();
-  await card.getByTestId('planner-complete').click();
+  // Vision §8: Voll-Satz nur aus echter Quest-Zeit — Run + Uhr-Bruecke
+  // statt nacktem Abhaken; +2 x (10/5) + 75/2/40 -> 95/5/50.
+  await runMissionToFullPayoff(page, TASK_TITLE, 30);
   await waitForTopBar(page, { parts: '95', cells: '5', xp: '50 / 100 XP' });
 
   // Stationen-Drawer: Generator-Stufe 0, Kosten 60, Effekt-Klartexte.

@@ -97,6 +97,12 @@ export function StationenDrawer({
             cost={selectStationCost(state, station)}
             parts={resources.parts}
             lighterDay={lighterDay}
+            building={
+              state.pendingConstruction !== null &&
+              state.pendingConstruction !== undefined &&
+              state.pendingConstruction.kind === 'station' &&
+              state.pendingConstruction.refId === station
+            } // @req REQ-GJ-107, REQ-GJ-105 — Karten-Naht des Bau-Postens
             gate={gate}
             accent={accent === station}
             cardRef={(el) => {

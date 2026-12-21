@@ -10,8 +10,20 @@
 // ein kleines Tagewahl-Menue mit je einem Knopf je Tag. Grosse Brocken ohne
 // Kette behalten ihren Zerlege-Einstieg. Vorrats-Karten foerdern beim
 // Loslassen auf einen Tag (erst Vorrat -> Heute, dann Vormerkung). Alles
-// ganzzahlig, straffrei, ohne Prosatexte. // @req REQ-GJ-79, REQ-GJ-80,
-// REQ-GJ-81, REQ-GJ-61, REQ-GJ-84, REQ-GJ-87, REQ-GJ-91
+// ganzzahlig, straffrei, ohne Prosatexte. //
+// @req REQ-GJ-79, REQ-GJ-80,
+// REQ-GJ-81, REQ-GJ-61, REQ-GJ-84, REQ-GJ-87, REQ-GJ-91, REQ-GJ-95
+//
+// Phase 5A (UI-5) — Zeitstrahl-Anwesenheit im Woche-Tab (oekonomische
+// Wiederverwendung, KEIN 7fach-Vollausbau): JEDE Tageszeile erhaelt im
+// Kopf einen kompakten MINISTRIP (06:00-22:00-Achse, ca. 28 px), auf dem
+// zeitgeordnete Bloecke als kleine Segmente an ihrer relativen Position
+// sitzen (Breite anteilig zur Dauer). Klick auf den Streifen waehlt den
+// Tag; unter dem Raster haengt die GETEILTE TimelineRail (exakt dieselbe
+// Komponente wie im Heute-Tab) an diesem ausgewaehlten Tag — mit Step-
+// pern, Selects und `Rest nachschieben`, das auf den GEWAEHLTAG wirkt.
+// Default-Auswahl: heute. Der Teilen-Hook wird an die Rail durchgereicht
+// (Paritaet zum Heute-Tab). Calm bleibt voellig statisch. // @req REQ-GJ-95
 
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from 'react';
 import {
@@ -30,6 +42,8 @@ import { taskLoadPoints } from '../../engine/venture/cadence.ts';
 import { dayIsoOf, previewWeightRewards, type TaskBooking } from '../../engine/venture/tasks.ts';
 import type { DayMode, TaskItem, VentureState } from '../../engine/ventureTypes.ts';
 import { TaskCard } from './TaskCard.tsx';
+import { TimelineRail } from './TimelineRail.tsx'; // @req REQ-GJ-95 — geteilte Rail-Instanz
+import { WeekMiniStrip } from './WeekMiniStrip.tsx'; // @req REQ-GJ-95 — Kompakt-Streifen je Tag
 import { addDaysIso } from './plannerDates.ts';
 
 const DAY_COUNT = 7; // heute + 6 Folgetage // @req REQ-GJ-79
@@ -83,6 +97,13 @@ export interface WeekGridProps {
   onEditTask: (task: TaskItem) => void;
   onCompleteFloat: (booking: TaskBooking, anchor: { x: number; y: number }) => void;
   onCelebrate: (kind: 'sub' | 'complete') => void;
+  /**
+   * Optionaler Teilen-Hook (Phase 5A, UI-5 Paritaet): durchgereicht an die
+   * geteilte Rail; ohne Prop verbirgt die Rail ihre Scheren-Knoepfe exakt
+   * wie im Heute-Tab dokumentiert (Rueckwaerts-Kompatibilitaet).
+   * // @req REQ-GJ-98
+   */
+  onSplitTask?: (task: TaskItem) => void; // @req REQ-GJ-98
 }
 
 /** Kompakter Last-Balken je Tag (analog Heute-Kopf, ganzzahlig). // @req REQ-GJ-80 */
@@ -221,7 +242,7 @@ function DayMoveMenu(props: {
 }
 
 export function WeekGrid(props: WeekGridProps) {
-  const { state, actions, gate, onBreakdownTask, breakdownSlotFor, onEditTask, onCompleteFloat, onCelebrate } = props;
+  const { state, actions, gate, onBreakdownTask, breakdownSlotFor, onEditTask, onCompleteFloat, onCelebrate, onSplitTask } = props;
   const instant = gate.transitionMs === 0;
   const warm = gate.floatStyle !== 'static';
 
@@ -236,6 +257,11 @@ export function WeekGrid(props: WeekGridProps) {
   const [dragTaskId, setDragTaskId] = useState<string | null>(null);
   const [dragOverIso, setDragOverIso] = useState<string | null>(null);
   const menuZoneRef = useRef<HTMLDivElement | null>(null);
+  // Gebundener Tag der geteilten Rail (UI-5): Default heute, gewechselt nur
+  // per Streifen-Klick; sitzungsbezogen, bewusst NICHT persistiert. Kreuzt
+  // eine Sitzung Mitternacht, bindet die Rail still an den alten Tag, bis
+  // der naechste Streifen-Klick neu richtet — kein Fehlerfall. // @req REQ-GJ-95
+  const [railDay, setRailDay] = useState<string>(() => todayIso); // @req REQ-GJ-95
 
   // Klick ausserhalb schliesst das Menue ruhig (Esc bleibt Drawer-Sache).
   useEffect(() => {
@@ -418,6 +444,16 @@ export function WeekGrid(props: WeekGridProps) {
                 )}
                 <DayLoadBar iso={iso} load={loadView.load} limit={loadView.limit} instant={instant} />
               </div>
+              {/* Kompaktes Zeitband (UI-5): relative Lage der zeitgeordneten
+                  Bloecke; Klick waehlt den Tag fuer die geteilte Rail.
+                  // @req REQ-GJ-95 */}
+              <WeekMiniStrip
+                iso={iso}
+                tasks={dayTasks}
+                gate={gate}
+                selected={railDay === iso}
+                onSelect={() => setRailDay(iso)} // @req REQ-GJ-95
+              />
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <select
                   data-testid={`day-mode-select-${iso}`}
@@ -533,6 +569,37 @@ export function WeekGrid(props: WeekGridProps) {
             </div>
           );
         })}
+      </div>
+
+      {/* Bindungs-Zeile (UI-5): knappe Tagesmarke + Haarlinie — zeigt VISUELL,
+          woran die Rail unten haengt (Anti-Dashboard: Zustand statt Prosa).
+          // @req REQ-GJ-95 */}
+      <div className="mt-2 flex items-center gap-2">
+        <span
+          data-testid="wk-selected-day-label"
+          className="shrink-0 text-[11px] font-medium tabular-nums text-[#F1F5F9]"
+        >
+          {weekdayShort(railDay)} {shortDate(railDay)}
+        </span>
+        <span aria-hidden="true" className="h-px min-w-0 flex-1 bg-[rgba(148,163,184,0.12)]" />
+      </div>
+      {/* GETEILTE Rail (UI-5): EINE Instanz unter dem Raster, gebunden an
+          railDay — dieselben Stepper, Selects und `Rest nachschieben`, alle
+          wirksam auf den GEWAEHLTEN Tag. Bewusste Testid-Wahl: nur der
+          aeussere Rahmen wird `timeline-woche`; die INNEREN `tl-*`-Praefixe
+          bleiben komponentidentisch mit dem Heute-Tab (nur ein Tab-Panel ist
+          je Zeitpunkt gemountet, Selektoren unverwechselt — Dokumentation in
+          TimelineRail.tsx). Kein 7fach-Stapel. // @req REQ-GJ-95 */}
+      <div className="mt-2">
+        <TimelineRail
+          state={state}
+          actions={actions}
+          gate={gate}
+          dayKey={railDay} // @req REQ-GJ-95 — wirkt auf den gewaehlten Tag
+          highlightTaskId={null} // Rampenlicht ist eine Heute-Inszenierung
+          onSplitRequest={onSplitTask} // @req REQ-GJ-98 — Paritaet zum Heute-Tab
+          outerTestId="timeline-woche" // @req REQ-GJ-95 — aeusserer Rahmen unterschieden
+        />
       </div>
     </div>
   );

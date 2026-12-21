@@ -16,10 +16,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
+import { PackageCheck } from 'lucide-react'; // @req REQ-GJ-107 — Abhol-Anker
 import { senseGate, type SenseGate } from './engine/render/senseGate.ts';
 import { JamAudio } from './engine/audio/JamAudio.ts';
+import { cn } from './ui/cn.ts';
 import type { ChapterProgressData } from './engine/venture/chapters.ts';
 import type { CrateLoot } from './engine/venture/expeditions.ts';
+import { dayIsoOf } from './engine/venture/tasks.ts';
 import type { Sense, StationId } from './engine/ventureTypes.ts';
 import {
   selectChapterActive,
@@ -31,6 +34,7 @@ import {
   selectRankProgress,
   selectResourceBundle,
   selectStations,
+  hasClaimableConstruction, // @req REQ-GJ-107 — Morgen-Abhol-Anker
   useForeignWriteConflict,
   useVentureSnapshot,
 } from './state/useVentureSnapshot.ts';
@@ -39,7 +43,7 @@ import type { WorkshopFx } from './ui/workshop/WorkshopScene.tsx';
 import { TopBar } from './ui/shell/TopBar.tsx';
 import { BottomDock } from './ui/shell/BottomDock.tsx';
 import { ForeignTabNote } from './ui/shell/ForeignTabNote.tsx';
-import { PlannerDrawer } from './ui/planner/PlannerDrawer.tsx';
+import { PlannerDrawer, type PlannerInitialTab } from './ui/planner/PlannerDrawer.tsx';
 import { StationenDrawer } from './ui/stations/StationenDrawer.tsx';
 import { ExpeditionenDrawer } from './ui/expedition/ExpeditionenDrawer.tsx';
 import { SchmiedeDrawer } from './ui/forge/SchmiedeDrawer.tsx';
@@ -50,6 +54,9 @@ import { KapitelBanner } from './ui/research/KapitelBanner.tsx';
 import { HOTSPOT_FORGE_EVENT } from './ui/workshop/DiegeticHotspots.tsx';
 import { CrateCeremony } from './ui/expedition/CrateCeremony.tsx';
 import { OfflineModal } from './ui/offline/OfflineModal.tsx';
+import { DayEntrance } from './ui/planner/DayEntrance.tsx';
+import { MissionBar, MISSION_RUN_ACCEPTED_EVENT } from './ui/stage/MissionBar.tsx'; // @req REQ-GJ-107
+import { MissionPayoffFx } from './ui/stage/MissionPayoffFx.tsx'; // @req REQ-GJ-107
 
 /**
  * Reiz-Audio-Profil des zentralen Gain-Knotens (an senseGate gebundene
@@ -68,6 +75,10 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const [drawer, setDrawer] = useState<
     'tasks' | 'stations' | 'expeditions' | 'forge' | 'research' | null
   >(null);
+  // Tages-Einstieg (REQ-GJ-100): Zielansicht fuer GENAU EINEN Offen-Ueber-
+  // gang des Planers (Kalender-Einstieg -> Tab Woche); nach dem Schliessen
+  // verbraucht, damit Dock-Oeffnungen nicht springen.
+  const [plannerJumpTab, setPlannerJumpTab] = useState<PlannerInitialTab | null>(null); // @req REQ-GJ-100
   const [stationsFocus, setStationsFocus] = useState<StationId | null>(null);
   // UI-B W3/W4: „Zur Kiste"-Puls-Sequenz + geöffnete Zeremonie (Loot ist
   // reines Transaktions-Ergebnis, nicht im Store). // @req REQ-GJ-65, REQ-GJ-66
@@ -86,6 +97,22 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const stations = selectStations(state);
   const chapterActive = selectChapterActive(state);
   const chapterData: ChapterProgressData | null = chapterActive === null ? null : selectChapterProgress(state);
+  // Missions-Run (Phase 5B): der aktive Lauf steuert die Minimierungs-Leiste
+  // und die Werkstatt-Aktivnaht (Okafor + Drehantrieb). // @req REQ-GJ-107
+  const activeRun = state.activeRun ?? null; // @req REQ-GJ-107
+  const activeRunTitle =
+    activeRun === null
+      ? ''
+      : (state.tasks.find((task) => task.id === activeRun.taskId)?.title ?? 'Mission'); // @req REQ-GJ-107
+  // Tages-Einstieg (REQ-GJ-100): GENAU DANN sichtbar, wenn (a) der Planer
+  // geschlossen ist, (b) HEUTE (aktueller dayKey) KEIN Task mit schedu-
+  // ledDate=heute existiert und (c) das Tages-Briefing heute noch nicht
+  // bestaetigt wurde. Gleiche dayIsoOf-Domaene wie scheduledDate — der
+  // neue Tag resettet natuerlich per Vergleich.
+  const todayIso = dayIsoOf(Date.now()); // @req REQ-GJ-79 — gleiche Domaene wie scheduledDate
+  const todaysBlocksExist = state.tasks.some((t) => t.scheduledDate === todayIso); // @req REQ-GJ-100
+  const briefingConfirmed = (state.dayEntranceDismissedISO ?? null) === todayIso; // @req REQ-GJ-100
+  const showDayEntrance = drawer === null && !todaysBlocksExist && !briefingConfirmed; // @req REQ-GJ-100
   const audio = useMemo(() => new JamAudio(), []);
 
   // Betriebssystem-Reduzierungs-Wunsch erzwingt calm-Darstellung.
@@ -121,13 +148,15 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
       stars: [],
       constellationOn: false,
       ovenAlive: warm,
+      // Aktivnaht (Phase 5B): die Szene erfährt den Lauf direkt. // @req REQ-GJ-107
+      missionActive: activeRun !== null, // @req REQ-GJ-107
       okaforCtx: {
         warm,
         expeditionAway: state.expedition.status === 'away',
         crateReady: state.expedition.status === 'crateReady',
       },
     }),
-    [warm, state.expedition],
+    [warm, state.expedition, activeRun], // @req REQ-GJ-107 — Aktivnaht im Memo-Vertrag
   );
 
   // FX-Zaehler der Sitzung: Kisten-OEffnungen loesen in vivid den EINEN
@@ -161,6 +190,25 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const openResearch = useCallback(() => {
     setDrawer('research');
   }, []);
+
+  // Tages-Einstieg (REQ-GJ-100): BEIDE Wege quittieren das Tages-Briefing
+  // (idempotent je dayKey, straffrei) — der primaere oeffnet den Planer
+  // ZUSAETZLICH direkt im Tab Woche (Flugplan/Zeitstrahl).
+  const openCalendarFromEntrance = useCallback(() => {
+    actions.confirmDayEntrance(dayIsoOf(Date.now())); // @req REQ-GJ-100 — Briefing gehoert
+    setPlannerJumpTab('woche'); // @req REQ-GJ-100 — direkt zum Flugplan
+    setDrawer('tasks');
+  }, [actions]);
+  const deferDayEntrance = useCallback(() => {
+    actions.confirmDayEntrance(dayIsoOf(Date.now())); // @req REQ-GJ-100 — ruhig vertagt
+  }, [actions]);
+
+  // Spring-Anker verbrauchen: nach dem Schliessen des Planers gilt wieder
+  // das sitzungspersistente Tab-Gedaechtnis (Dock-Oeffnungen springen
+  // nicht). // @req REQ-GJ-100
+  useEffect(() => {
+    if (drawer === null) setPlannerJumpTab(null);
+  }, [drawer]);
 
   // Forschungs-Momente (Phase 3, W4): warmer Zweiklang beim Abschluss plus
   // vivid-Glutimpuls Richtung Szene; blockierte Versuche bleiben tonal sanft
@@ -252,6 +300,15 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     audio.cue('spark.chime');
   }, [audio]);
 
+  // Payoff-Cue (Phase 5B): EIN kurzer positiver Glink beim missionCompleted —
+  // ausschliesslich balanced/vivid; calm bleibt strukturell still. Mute
+  // blockt ueber das zentrale Gate. // @req REQ-GJ-107
+  const celebrateMissionPaid = useCallback((): void => {
+    if (effectiveSense !== 'calm') {
+      audio.cue('spark.chime'); // @req REQ-GJ-107 — dezent, kein Fanfarenpomp
+    }
+  }, [audio, effectiveSense]);
+
   // Offline-Abholung (REQ-GJ-68): warmer Doppelklick (calm still).
   const celebrateOffline = useCallback((): void => {
     audio.cue('werk.collect');
@@ -276,6 +333,24 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     window.addEventListener(HOTSPOT_FORGE_EVENT, onRequestForge);
     return () => window.removeEventListener(HOTSPOT_FORGE_EVENT, onRequestForge);
   }, [openForge]);
+
+  // Minimierungs-Naht (Phase 5B): ein ERFOLGREICH angenommener Run-Start
+  // (outcome ok) schliesst den Planer-Drawer — der bestehende Close-Mecha-
+  // nismus IST die Minimierung; die Missions-Leiste uebernimmt unten am
+  // Buehnenrand (sie zaehlt bewusst NICHT als Buehnen-Blocker, die Buehne
+  // bleibt >= 75 %). Der leise Audio-Impuls lebt AUSSCHLIESSLICH in balan-
+  // ced/vivid; calm bleibt still (das zentrale Gate stuft ohnehin auf 0).
+  // // @req REQ-GJ-107
+  useEffect(() => {
+    const onRunAccepted = (): void => {
+      setDrawer((current) => (current === 'tasks' ? null : current)); // @req REQ-GJ-107 — Minimierung
+      if (effectiveSense !== 'calm') {
+        audio.cue('werk.collect'); // @req REQ-GJ-107 — EIN leiser Impuls, kein Fanfarenpomp
+      }
+    };
+    window.addEventListener(MISSION_RUN_ACCEPTED_EVENT, onRunAccepted);
+    return () => window.removeEventListener(MISSION_RUN_ACCEPTED_EVENT, onRunAccepted);
+  }, [effectiveSense, audio]);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -342,6 +417,47 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
             <CrateCeremony key="crate-ceremony" loot={ceremony} gate={gate} onClose={closeCeremony} />
           )}
         </AnimatePresence>
+        {/* Missions-Leiste (Phase 5B): schwimmt am unteren Buehnenrand, wenn
+            ein Run laeuft, und zaehlt bewusst NICHT als Buehnen-Blocker —
+            die Buehne bleibt >= 75 % frei (kein Scrim, keine Panel-Boxen).
+            // @req REQ-GJ-107 */}
+        {activeRun !== null && (
+          <MissionBar
+            run={activeRun}
+            title={activeRunTitle}
+            actions={actions}
+            gate={gate}
+            clockIso={state.simClockIso ?? null}
+          />
+        )}
+        {/* Morgen-Abhol-Anker (UIB-3): sobald ein Ueber-Nacht-Posten gereift
+            ist, wartet ER unten rechts auf der Buehne — ein einziger ruhiger
+            Knopf (36 px, Glasflaeche, Cyanrahmen), kein Scrim, kein Popup, kein
+            Countdown. Bei laufendem Run rueckt er ueber die Missions-Leiste,
+            sonst an den Bodenrand. Doppel-Klick ist harmlos: die Engine ist
+            idempotent. // @req REQ-GJ-107, REQ-GJ-105, REQ-GJ-106 */}
+        {hasClaimableConstruction(state) && (
+          <button
+            type="button"
+            data-testid="construction-claim"
+            onClick={() => {
+              actions.claimFinishedConstruction(); // @req REQ-GJ-107 — Engine feiert den Moment selbst
+            }}
+            className={cn(
+              'absolute right-3 z-20 flex h-9 items-center gap-1.5 rounded-lg border border-[rgba(56,189,248,0.45)] bg-[#121826]/85 px-3 text-xs font-medium text-[#38BDF8] backdrop-blur-sm',
+              instant ? 'transition-none' : 'transition-colors duration-200 hover:bg-[rgba(56,189,248,0.12)]',
+              activeRun !== null ? 'bottom-[72px]' : 'bottom-2', // @req REQ-GJ-107 — ueber der Missions-Leiste
+            )}
+          >
+            <PackageCheck size={14} aria-hidden="true" />
+            Ausbau fertig — Abnehmen
+          </button>
+        )}
+        {/* Payoff-Ebene (Phase 5B): konsumiert die Buehnen-Events GENAU EINMAL
+            (Subscribe + 500-ms-Netz, Splice-Semantik) und spielt Impuls,
+            Ganzzahl-Floats und Okafor-Satz ruhig aus — unabhaengig davon, ob
+            die Missions-Leiste gerade sichtbar ist. // @req REQ-GJ-107 */}
+        <MissionPayoffFx gate={gate} onMissionPaid={celebrateMissionPaid} />
       </main>
       <BottomDock
         tasksActive={drawer === 'tasks'}
@@ -363,6 +479,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         gate={gate}
         onCelebrate={celebrate}
         onFocusExpire={celebrateFocusExpire}
+        initialTabOnOpen={plannerJumpTab ?? undefined} /* @req REQ-GJ-100 — Kalender-Einstieg landet im Tab Woche */
       />
       <StationenDrawer
         open={drawer === 'stations'}
@@ -396,6 +513,18 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
       {/* Offline-Modal (REQ-GJ-68): nur bei echtem Ertrag — blockiert
           bewusst bis zur Abholung (Esc/Backdrop loesen nicht). */}
       <OfflineModal gate={gate} onCollected={celebrateOffline} />
+      {/* Tages-Einstieg (REQ-GJ-100): ruhiger Kalender-Tueroeffner —
+          bewusst NICHT modal-blockierend (Kompatibilitaetsklausel: Point-
+          er-Events nur auf der Karte, kein Scrim), damit die Buehnen-
+          Messung unbehindert bleibt; Esc und "Spaeter" schliessen immer. */}
+      {showDayEntrance && (
+        <DayEntrance
+          gate={gate}
+          dateIso={todayIso}
+          onOpenCalendar={openCalendarFromEntrance}
+          onDismiss={deferDayEntrance}
+        />
+      )}
       {/* P11: Multi-Tab-Notiz unten links — nur bei gesetztem Waechter-Flag. // @req REQ-GJ-56 */}
       {foreignConflict && <ForeignTabNote key="foreign-tab-note" gate={gate} />}
       {/* Rang-/Kapitel-Banner (REQ-GJ-77): dezentes Overlay ueber der Buehne,

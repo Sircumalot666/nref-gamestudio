@@ -32,7 +32,16 @@
 // und die Kapsel-Wochen (capsuleWeeks REQ-GJ-86) sind ebensolche ADDITIVEN
 // v4-Felder — die Version BLEIBT 4, Alt-v4-Staende laden neutral mit
 // Defaults; falsch belegte NEUE Felder verwerfen weiterhin den ganzen Stand.
-// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77, REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90, REQ-GJ-91, REQ-GJ-92, REQ-GJ-79, REQ-GJ-80, REQ-GJ-81, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86
+// Phase-5A-Erweiterung (Zeitblock-Kalender): Die Aufgaben-Anker der
+// Schaetz-/Planungs-/Split-/Brett-Domain (estimatedMinutes REQ-GJ-94,
+// startMinute REQ-GJ-97, Split-Lineage REQ-GJ-98/99, sourceTemplateId
+// REQ-GJ-96) und das eigene Brett questBoardTemplates (REQ-GJ-96) sind
+// ebensolche ADDITIVEN v4-Felder — die Version BLEIBT 4, Alt-v4-Staende
+// laden neutral (die neuen Felder bleiben schlicht ABSENT); falsch belegte
+// verwerfen weiterhin den ganzen Stand. Der Tages-Einstieg dayEntranceDi-
+// smissedISO (REQ-GJ-100) folgt exakt diesem Muster: absent/null = nie
+// bestaetigt, ISO-Tag sonst, Version BLEIBT 4.
+// // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77, REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90, REQ-GJ-91, REQ-GJ-92, REQ-GJ-79, REQ-GJ-80, REQ-GJ-81, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86, REQ-GJ-94, REQ-GJ-96, REQ-GJ-97, REQ-GJ-98, REQ-GJ-99, REQ-GJ-100
 
 import { saveFormat } from '../config/jamParameters.ts';
 import {
@@ -56,6 +65,7 @@ import {
   type ModuleId,
   type ModuleSlot,
   type OfflineReport,
+  type QuestBoardTemplate,
   type RelicId,
   type ResearchNodeState,
   type SectorId,
@@ -160,6 +170,16 @@ export function serializeVentureState(state: VentureState): string {
       // Tagesplanung (Phase 4A, additiv — nur wenn gesetzt). // @req REQ-GJ-79
       ...(t.scheduledDate !== undefined && t.scheduledDate !== null ? { scheduledDate: t.scheduledDate } : {}),
       ...(t.layer !== undefined && t.layer !== null ? { layer: t.layer } : {}),
+      // Zeitblock-/Brett-Anker (Phase 5A, additiv — nur wenn gesetzt, aeltere
+      // Staende kennen die Felder nicht; null bleibt ebenso weg).
+      // // @req REQ-GJ-94, REQ-GJ-96, REQ-GJ-97, REQ-GJ-98
+      ...(t.estimatedMinutes !== undefined && t.estimatedMinutes !== null ? { estimatedMinutes: t.estimatedMinutes } : {}),
+      ...(t.startMinute !== undefined && t.startMinute !== null ? { startMinute: t.startMinute } : {}),
+      ...(t.splitGroupId !== undefined && t.splitGroupId !== null ? { splitGroupId: t.splitGroupId } : {}),
+      ...(t.splitIndex !== undefined && t.splitIndex !== null ? { splitIndex: t.splitIndex } : {}),
+      ...(t.splitTotalParts !== undefined && t.splitTotalParts !== null ? { splitTotalParts: t.splitTotalParts } : {}),
+      ...(t.splitTotalMinutes !== undefined && t.splitTotalMinutes !== null ? { splitTotalMinutes: t.splitTotalMinutes } : {}),
+      ...(t.sourceTemplateId !== undefined && t.sourceTemplateId !== null ? { sourceTemplateId: t.sourceTemplateId } : {}),
     })),
     stations: {
       generator: { level: state.stations.generator.level },
@@ -298,6 +318,56 @@ export function serializeVentureState(state: VentureState): string {
     },
     bufferCharges: state.bufferCharges, // @req REQ-GJ-85
     capsuleWeeks: [...state.capsuleWeeks], // @req REQ-GJ-86
+    // Quest-Brett (Phase 5A, additiv — nur wenn gesetzt; fehlend = leeres
+    // eigenes Brett, Feld bleibt abwesend fuer Roundtrip-Symmetrie).
+    // // @req REQ-GJ-96
+    ...(state.questBoardTemplates !== undefined && state.questBoardTemplates !== null
+      ? {
+          questBoardTemplates: state.questBoardTemplates.map((template) => ({
+            id: template.id, // @req REQ-GJ-96
+            title: template.title, // @req REQ-GJ-96
+            category: template.category, // @req REQ-GJ-96
+            durationMin: template.durationMin, // @req REQ-GJ-96
+            repeatHint: template.repeatHint, // @req REQ-GJ-96
+          })),
+        }
+      : {}),
+    // Tages-Einstieg (Phase 5A, additiv — nur wenn gesetzt; fehlend/null =
+    // nie bestaetigt, Feld bleibt abwesend fuer Roundtrip-Symmetrie).
+    // // @req REQ-GJ-100
+    ...(state.dayEntranceDismissedISO !== undefined && state.dayEntranceDismissedISO !== null
+      ? { dayEntranceDismissedISO: state.dayEntranceDismissedISO }
+      : {}),
+    // Zeit-Oekonomie (Phase 5B, additiv — nur wenn gesetzt; fehlend/null =
+    // kein Run, leerer Tracker, kein Bau, echte Uhr; das Feld bleibt abwe-
+    // send fuer Roundtrip-Symmetrie). Version BLEIBT 4.
+    // // @req REQ-GJ-103, REQ-GJ-104, REQ-GJ-105, REQ-GJ-106
+    ...(state.activeRun !== undefined && state.activeRun !== null
+      ? {
+          activeRun: {
+            taskId: state.activeRun.taskId, // @req REQ-GJ-103
+            startedAtMs: state.activeRun.startedAtMs, // @req REQ-GJ-103
+            plannedMinutes: state.activeRun.plannedMinutes, // @req REQ-GJ-103
+          },
+        }
+      : {}),
+    ...(state.dailyWorkedMinutesByDate !== undefined && state.dailyWorkedMinutesByDate !== null
+      ? { dailyWorkedMinutesByDate: { ...state.dailyWorkedMinutesByDate } } // @req REQ-GJ-104
+      : {}),
+    ...(state.pendingConstruction !== undefined && state.pendingConstruction !== null
+      ? {
+          pendingConstruction: {
+            kind: state.pendingConstruction.kind, // @req REQ-GJ-105
+            refId: state.pendingConstruction.refId, // @req REQ-GJ-105
+            targetLevel: state.pendingConstruction.targetLevel, // @req REQ-GJ-105
+            bookedAtDayKey: state.pendingConstruction.bookedAtDayKey, // @req REQ-GJ-105
+            readyAtDate: state.pendingConstruction.readyAtDate, // @req REQ-GJ-105
+          },
+        }
+      : {}),
+    ...(state.simClockIso !== undefined && state.simClockIso !== null
+      ? { simClockIso: state.simClockIso } // @req REQ-GJ-106
+      : {}),
   });
 }
 
@@ -352,6 +422,35 @@ function validateTask(u: unknown): TaskItem | null {
   // // @req REQ-GJ-79
   if (u.scheduledDate !== undefined && u.scheduledDate !== null && !isIsoDayString(u.scheduledDate)) return null; // @req REQ-GJ-79
   if (u.layer !== undefined && u.layer !== null && !VALID_LAYERS.includes(u.layer as string)) return null; // @req REQ-GJ-79
+  // Zeitblock-/Brett-Anker (Phase 5A, additiv): fehlen/null => neutral
+  // WEGLASSEN (Shape-Symmetrie mit Alt-v4-Objects); falsch belegte Felder
+  // verwerfen den GESAMTEN Stand (keine Legacy-Reste).
+  // // @req REQ-GJ-94, REQ-GJ-96, REQ-GJ-97, REQ-GJ-98
+  if (
+    u.estimatedMinutes !== undefined && u.estimatedMinutes !== null &&
+    !isInt(u.estimatedMinutes, 15, 480)
+  ) return null; // @req REQ-GJ-94 — Schaetz-Feld im Konfigurations-Korridor
+  if (u.startMinute !== undefined && u.startMinute !== null && !isInt(u.startMinute, 0, 1439)) return null; // @req REQ-GJ-97
+  if (
+    u.splitGroupId !== undefined && u.splitGroupId !== null &&
+    (!isStr(u.splitGroupId) || u.splitGroupId.length === 0)
+  ) return null; // @req REQ-GJ-98
+  if (
+    u.splitIndex !== undefined && u.splitIndex !== null &&
+    !isInt(u.splitIndex, 1, Number.MAX_SAFE_INTEGER)
+  ) return null; // @req REQ-GJ-98
+  if (
+    u.splitTotalParts !== undefined && u.splitTotalParts !== null &&
+    !isInt(u.splitTotalParts, 1, Number.MAX_SAFE_INTEGER)
+  ) return null; // @req REQ-GJ-98
+  if (
+    u.splitTotalMinutes !== undefined && u.splitTotalMinutes !== null &&
+    !isInt(u.splitTotalMinutes, 1, Number.MAX_SAFE_INTEGER)
+  ) return null; // @req REQ-GJ-98, REQ-GJ-99 — Summen-Anker der Gruppe
+  if (
+    u.sourceTemplateId !== undefined && u.sourceTemplateId !== null &&
+    (!isStr(u.sourceTemplateId) || u.sourceTemplateId.length === 0)
+  ) return null; // @req REQ-GJ-96
   let chainLink: TaskItem['chainLink'] = null; // @req REQ-GJ-91
   if (u.chainLink !== undefined && u.chainLink !== null) { // @req REQ-GJ-91
     if (!isObj(u.chainLink) || !isStr(u.chainLink.chainId) || !isInt(u.chainLink.position, 0, Number.MAX_SAFE_INTEGER) || !isBool(u.chainLink.resting)) {
@@ -389,6 +488,13 @@ function validateTask(u: unknown): TaskItem | null {
   if (u.stageId !== undefined && u.stageId !== null) restored.stageId = u.stageId as string; // @req REQ-GJ-87
   if (u.scheduledDate !== undefined && u.scheduledDate !== null) restored.scheduledDate = u.scheduledDate as string; // @req REQ-GJ-79
   if (u.layer !== undefined && u.layer !== null) restored.layer = u.layer as Layer; // @req REQ-GJ-79
+  if (u.estimatedMinutes !== undefined && u.estimatedMinutes !== null) restored.estimatedMinutes = u.estimatedMinutes as number; // @req REQ-GJ-94
+  if (u.startMinute !== undefined && u.startMinute !== null) restored.startMinute = u.startMinute as number; // @req REQ-GJ-97
+  if (u.splitGroupId !== undefined && u.splitGroupId !== null) restored.splitGroupId = u.splitGroupId as string; // @req REQ-GJ-98
+  if (u.splitIndex !== undefined && u.splitIndex !== null) restored.splitIndex = u.splitIndex as number; // @req REQ-GJ-98
+  if (u.splitTotalParts !== undefined && u.splitTotalParts !== null) restored.splitTotalParts = u.splitTotalParts as number; // @req REQ-GJ-98
+  if (u.splitTotalMinutes !== undefined && u.splitTotalMinutes !== null) restored.splitTotalMinutes = u.splitTotalMinutes as number; // @req REQ-GJ-98
+  if (u.sourceTemplateId !== undefined && u.sourceTemplateId !== null) restored.sourceTemplateId = u.sourceTemplateId as string; // @req REQ-GJ-96
   if (chainLink !== null) restored.chainLink = chainLink; // @req REQ-GJ-91
   if (chainAnchor !== null) restored.chainAnchor = chainAnchor; // @req REQ-GJ-91
   return restored;
@@ -688,12 +794,84 @@ function validateGoalCrateHold(u: unknown): GoalCrateHold | null {
   return { goalId: u.goalId, stageId: u.stageId, queuedAtMs: u.queuedAtMs }; // @req REQ-GJ-88
 }
 
+/**
+ * Quest-Brett-Vorlage (Phase 5A): strikte Feldpruefung einer Angebotszeile —
+ * Id/Titel/Hinweis als nicht-leere Strings, Kategorie in der Aufgaben-
+ * Domäne, Dauer positiv ganzzahlig. Falsch belegte Zeilen verwerfen den
+ * GESAMTEN Stand (keine Legacy-Reste).
+ * // @req REQ-GJ-96
+ */
+function validateQuestBoardTemplate(u: unknown): QuestBoardTemplate | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-96
+  if (
+    !isStr(u.id) || u.id.length === 0 ||
+    !isStr(u.title) || u.title.length === 0 ||
+    !isStr(u.repeatHint) || u.repeatHint.length === 0
+  ) return null; // @req REQ-GJ-96
+  if (!isStr(u.category) || !(taskCategories as readonly string[]).includes(u.category)) return null; // @req REQ-GJ-96
+  if (!isInt(u.durationMin, 1, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-96
+  return {
+    id: u.id, // @req REQ-GJ-96
+    title: u.title, // @req REQ-GJ-96
+    category: u.category as QuestBoardTemplate['category'], // @req REQ-GJ-96
+    durationMin: u.durationMin, // @req REQ-GJ-96
+    repeatHint: u.repeatHint, // @req REQ-GJ-96
+  };
+}
+
 /** Striktes ISO-Kalendertag-Muster (yyyy-mm-dd). // @req REQ-GJ-79 */
 const ISO_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/; // @req REQ-GJ-79
 
 /** Wohlgeformtes ISO-Datum? // @req REQ-GJ-79 */
 function isIsoDayString(u: unknown): u is string {
   return isStr(u) && ISO_DAY_PATTERN.test(u); // @req REQ-GJ-79
+}
+
+/** Run-Shake (Phase 5B): wohlgeformter aktiver Mission-Run oder null. // @req REQ-GJ-103 */
+function validateActiveRun(
+  u: unknown,
+): { taskId: string; startedAtMs: number; plannedMinutes: number } | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-103
+  if (!isStr(u.taskId) || u.taskId.length === 0) return null; // @req REQ-GJ-103
+  if (!isInt(u.startedAtMs, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-103
+  if (!isInt(u.plannedMinutes, 1, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-103
+  return { taskId: u.taskId, startedAtMs: u.startedAtMs, plannedMinutes: u.plannedMinutes }; // @req REQ-GJ-103
+}
+
+/** Tracker-Shake (Phase 5B): dayKey -> nichtnegative ganzzahlige Minuten. // @req REQ-GJ-104 */
+function validateWorkedLedger(u: unknown): Record<string, number> | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-104
+  const ledger: Record<string, number> = {}; // @req REQ-GJ-104
+  for (const [dayKey, value] of Object.entries(u)) { // @req REQ-GJ-104
+    if (!isInt(value, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-104
+    ledger[dayKey] = value; // @req REQ-GJ-104
+  }
+  return ledger; // @req REQ-GJ-104
+}
+
+/** Ausbau-Slot-Shake (Phase 5B): wohlgeformter Overnight-Bauposten oder null. // @req REQ-GJ-105 */
+function validatePendingConstruction(
+  u: unknown,
+): {
+  kind: 'station' | 'research'; // @req REQ-GJ-105
+  refId: string; // @req REQ-GJ-105
+  targetLevel: number; // @req REQ-GJ-105
+  bookedAtDayKey: string; // @req REQ-GJ-105
+  readyAtDate: string; // @req REQ-GJ-105
+} | null {
+  if (!isObj(u)) return null; // @req REQ-GJ-105
+  if (u.kind !== 'station' && u.kind !== 'research') return null; // @req REQ-GJ-105
+  if (!isStr(u.refId) || u.refId.length === 0) return null; // @req REQ-GJ-105
+  if (!isInt(u.targetLevel, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-GJ-105
+  if (!isStr(u.bookedAtDayKey) || !isIsoDayString(u.bookedAtDayKey)) return null; // @req REQ-GJ-105
+  if (!isStr(u.readyAtDate) || u.readyAtDate.length === 0) return null; // @req REQ-GJ-105
+  return {
+    kind: u.kind, // @req REQ-GJ-105
+    refId: u.refId, // @req REQ-GJ-105
+    targetLevel: u.targetLevel, // @req REQ-GJ-105
+    bookedAtDayKey: u.bookedAtDayKey, // @req REQ-GJ-105
+    readyAtDate: u.readyAtDate, // @req REQ-GJ-105
+  }; // @req REQ-GJ-105
 }
 
 /** Gueltige Tagesebenen (Domäne ventureTypes). // @req REQ-GJ-79 */
@@ -1082,6 +1260,74 @@ export function validateVentureState(u: unknown): VentureState | null {
     capsuleWeeks = validatedWeeks; // @req REQ-GJ-86
   }
 
+  // Quest-Brett (Phase 5A): aeltere v4-Staende laden NEUTRAL — das Feld
+  // bleibt schlicht ABSENT (fehlend = leeres eigenes Brett, identisch zum
+  // Frischzustand; Roundtrip-Symmetrie). FALSCH belegte Felder verwerfen
+  // den ganzen Stand. Version BLEIBT 4. // @req REQ-GJ-96
+  let questBoardTemplates: QuestBoardTemplate[] | undefined;
+  if (u.questBoardTemplates === undefined || u.questBoardTemplates === null) {
+    questBoardTemplates = undefined; // @req REQ-GJ-96 — neutral ABSENT
+  } else {
+    if (!Array.isArray(u.questBoardTemplates)) return null; // @req REQ-GJ-96
+    questBoardTemplates = []; // @req REQ-GJ-96
+    for (const raw of u.questBoardTemplates) { // @req REQ-GJ-96
+      const template = validateQuestBoardTemplate(raw); // @req REQ-GJ-96
+      if (template === null) return null; // @req REQ-GJ-96
+      questBoardTemplates.push(template); // @req REQ-GJ-96
+    }
+  }
+
+  // Tages-Einstieg (Phase 5A): aeltere v4-Staende laden NEUTRAL — das Feld
+  // bleibt schlicht ABSENT (fehlend/null = nie bestaetigt, identisch zum
+  // Frischzustand; Roundtrip-Symmetrie). Falsch belegte Felder (kein wohl-
+  // geformter ISO-Tag) verwerfen den ganzen Stand. Version BLEIBT 4.
+  // // @req REQ-GJ-100
+  let dayEntranceDismissedISO: string | undefined;
+  if (u.dayEntranceDismissedISO === undefined || u.dayEntranceDismissedISO === null) {
+    dayEntranceDismissedISO = undefined; // @req REQ-GJ-100 — neutral ABSENT
+  } else {
+    if (!isIsoDayString(u.dayEntranceDismissedISO)) return null; // @req REQ-GJ-100
+    dayEntranceDismissedISO = u.dayEntranceDismissedISO; // @req REQ-GJ-100
+  }
+
+  // Zeit-Oekonomie (Phase 5B): aeltere v4-Staende laden NEUTRAL — kein Run,
+  // leerer Tracker, kein Bau, echte Uhr (Felder bleiben ABSENT; Roundtrip-
+  // Symmetrie). FALSCH belegte Felder verwerfen den ganzen Stand. Version
+  // BLEIBT 4. // @req REQ-GJ-103, REQ-GJ-104, REQ-GJ-105, REQ-GJ-106
+  let activeRun: VentureState['activeRun'];
+  if (u.activeRun === undefined || u.activeRun === null) {
+    activeRun = undefined; // @req REQ-GJ-103 — neutral ABSENT
+  } else {
+    const validatedRun = validateActiveRun(u.activeRun); // @req REQ-GJ-103
+    if (validatedRun === null) return null; // @req REQ-GJ-103
+    activeRun = validatedRun; // @req REQ-GJ-103
+  }
+  let dailyWorkedMinutesByDate: Record<string, number> | undefined;
+  if (u.dailyWorkedMinutesByDate === undefined || u.dailyWorkedMinutesByDate === null) {
+    dailyWorkedMinutesByDate = undefined; // @req REQ-GJ-104 — neutral ABSENT
+  } else {
+    const validatedLedger = validateWorkedLedger(u.dailyWorkedMinutesByDate); // @req REQ-GJ-104
+    if (validatedLedger === null) return null; // @req REQ-GJ-104
+    dailyWorkedMinutesByDate = validatedLedger; // @req REQ-GJ-104
+  }
+  let pendingConstruction: VentureState['pendingConstruction'];
+  if (u.pendingConstruction === undefined || u.pendingConstruction === null) {
+    pendingConstruction = undefined; // @req REQ-GJ-105 — neutral ABSENT
+  } else {
+    const validatedBuild = validatePendingConstruction(u.pendingConstruction); // @req REQ-GJ-105
+    if (validatedBuild === null) return null; // @req REQ-GJ-105
+    pendingConstruction = validatedBuild; // @req REQ-GJ-105
+  }
+  let simClockIso: string | undefined;
+  if (u.simClockIso === undefined || u.simClockIso === null) {
+    simClockIso = undefined; // @req REQ-GJ-106 — neutral ABSENT (echte Uhr)
+  } else {
+    if (!isStr(u.simClockIso)) return null; // @req REQ-GJ-106
+    const trimmed = u.simClockIso.trim(); // @req REQ-GJ-106
+    if (trimmed === '' || Number.isNaN(Date.parse(trimmed))) return null; // @req REQ-GJ-106
+    simClockIso = trimmed; // @req REQ-GJ-106
+  }
+
   return {
     v: saveFormat.version,
     tasks,
@@ -1122,6 +1368,12 @@ export function validateVentureState(u: unknown): VentureState | null {
     bonusClaims, // @req REQ-GJ-83, REQ-GJ-84, REQ-GJ-86
     bufferCharges, // @req REQ-GJ-85
     capsuleWeeks, // @req REQ-GJ-86
+    ...(questBoardTemplates !== undefined ? { questBoardTemplates } : {}), // @req REQ-GJ-96
+    ...(dayEntranceDismissedISO !== undefined ? { dayEntranceDismissedISO } : {}), // @req REQ-GJ-100
+    ...(activeRun !== undefined ? { activeRun } : {}), // @req REQ-GJ-103
+    ...(dailyWorkedMinutesByDate !== undefined ? { dailyWorkedMinutesByDate } : {}), // @req REQ-GJ-104
+    ...(pendingConstruction !== undefined ? { pendingConstruction } : {}), // @req REQ-GJ-105
+    ...(simClockIso !== undefined ? { simClockIso } : {}), // @req REQ-GJ-106
   };
 }
 

@@ -238,6 +238,39 @@ export interface TaskItem {
   scheduledDate?: string | null; // @req REQ-GJ-79
   /** Tagesebene der geplanten Aufgabe (nur neben scheduledDate sinnvoll). // @req REQ-GJ-79 */
   layer?: Layer; // @req REQ-GJ-79
+  /**
+   * Schaetzungs-Anker (Phase 5A, additiv): weich geschaetzte Dauer in Minu-
+   * ten; null/fehlend = nie geschaetzt, aeltere v4-Staende laden neutral.
+   * // @req REQ-GJ-94
+   */
+  estimatedMinutes?: number | null; // @req REQ-GJ-94
+  /** Startminute im Tagesverlauf (0..1439) oder null = offen/unbestimmt. // @req REQ-GJ-97 */
+  startMinute?: number | null; // @req REQ-GJ-97
+  /**
+   * Zerlege-Werkbank-Anker (Phase 5A, additiv): groupId fasst die Teil-
+   * stuecke eines Split-Vorgangs zusammen; Index, Teilezahl und Gesamt-Dauer
+   * beschreiben die Stelle dieses Teilstuecks. null/fehlend = Normaufgabe.
+   * // @req REQ-GJ-98
+   */
+  splitGroupId?: string | null; // @req REQ-GJ-98
+  splitIndex?: number | null; // @req REQ-GJ-98
+  splitTotalParts?: number | null; // @req REQ-GJ-98
+  splitTotalMinutes?: number | null; // @req REQ-GJ-98
+  /** Herkunfts-Vorlage des Quest-Bretts (null = manuell angelegt). // @req REQ-GJ-96 */
+  sourceTemplateId?: string | null; // @req REQ-GJ-96
+}
+
+/**
+ * Quest-Brett-Vorlage (Phase 5A): reines ANGEBOT ohne Serienzwang; das
+ * Abholen erzeugt eine Task-Instanz, die Vorlage bleibt im Brett bestehen.
+ * // @req REQ-GJ-96
+ */
+export interface QuestBoardTemplate {
+  id: string; // stabile Vorlagen-Id // @req REQ-GJ-96
+  title: string; // Brett-Titel // @req REQ-GJ-96
+  category: TaskCategory; // @req REQ-GJ-96
+  durationMin: number; // Schaetz-Hilfe in Minuten // @req REQ-GJ-96
+  repeatHint: string; // weicher Wiederhol-Hinweis (kein Serienzwang) // @req REQ-GJ-96
 }
 
 /** Ausbaustand einer Station (0 bis 10). // @req REQ-GJ-55 */
@@ -469,6 +502,40 @@ export interface VentureState {
    */
   focusActive?: boolean; // @req REQ-GJ-79
   focusTaskId?: string | null; // @req REQ-GJ-79
+  /**
+   * Quest-Brett (Phase 5A, additiv): EIGENE Vorlagenzeilen des Nutzers neben
+   * den Starter-Vorlagen der Konfiguration. Das Abholen erzeugt stets nur
+   * INSTANZEN — der Vorlagen-Bestand bleibt unangetastet. Optional: aeltere
+   * v4-Staende laden neutral (fehlendes Feld = leeres eigenes Brett).
+   * // @req REQ-GJ-96
+   */
+  questBoardTemplates?: QuestBoardTemplate[]; // @req REQ-GJ-96
+  /**
+   * Tages-Einstieg (Phase 5A, additiv): dayKey (ISO-Tag) des zuletzt be-
+   * staetigten Tages-Briefings; abwesend/null = nie bestaetigt. Der neue
+   * Tag resettet natuerlich per Vergleich (dayKey !== heute). Optional:
+   * aeltere v4-Staende laden neutral (fehlendes Feld = unbeobachtet,
+   * Shape-Symmetrie mit questBoardTemplates).
+   * // @req REQ-GJ-100
+   */
+  dayEntranceDismissedISO?: string | null; // @req REQ-GJ-100
+  /**
+   * Tages-Pacing (Phase 5B, additiv): der laufende Mission-Run, der trans-
+   * parente Tages-Arbeits-Tracker, der Overnight-Ausbau-Slot und die Test-
+   * Uhr-Bruecke (simClockIso gewinnt vor Date.now()). Optional: aeltere
+   * v4-Staende laden neutral (fehlende Felder = kein Run, leerer Tracker,
+   * kein Bau, echte Uhr). // @req REQ-GJ-103, REQ-GJ-104, REQ-GJ-105, REQ-GJ-106
+   */
+  activeRun?: { taskId: string; startedAtMs: number; plannedMinutes: number } | null; // @req REQ-GJ-103
+  dailyWorkedMinutesByDate?: Record<string, number>; // @req REQ-GJ-104
+  pendingConstruction?: {
+    kind: 'station' | 'research';
+    refId: string;
+    targetLevel: number;
+    bookedAtDayKey: string;
+    readyAtDate: string;
+  } | null; // @req REQ-GJ-105
+  simClockIso?: string | null; // @req REQ-GJ-106
 }
 
 /** Frischer Werkbank-Bestand: Start-Slot-Anzahl aus der Konfiguration. // @req REQ-GJ-55 */

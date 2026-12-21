@@ -13,7 +13,7 @@
 // Save-Spam. // @req REQ-GJ-56, REQ-GJ-57, REQ-GJ-65, REQ-GJ-67
 
 import { useSyncExternalStore } from 'react';
-import { cadence as cadenceParams, dayLoad as dlParams, stationLevel, xpForNextRank } from '../config/jamParameters.ts';
+import { cadence as cadenceParams, dayLoad as dlParams, stationLevel, taskCategories, xpForNextRank } from '../config/jamParameters.ts';
 import type {
   ChapterProgress,
   DayConfig,
@@ -22,16 +22,18 @@ import type {
   GrandGoal,
   GoalCrateHold,
   Layer,
-  OfflineReport,
-  RecapPeriod,
+   OfflineReport,
+   QuestBoardTemplate,
+   RecapPeriod,
   ResourceBundle,
   SectorId,
   Sense,
   SparkEntry,
   SparkStatus,
-  StationId,
-  StationState,
-  TaskItem,
+   StationId,
+   StationState,
+   TaskCategory,
+   TaskItem,
   VentureState,
 } from '../engine/ventureTypes.ts';
 import {
@@ -47,6 +49,7 @@ import {
   checkSubItem as checkSubItemInState,
   completeTask as completeTaskInState,
   createTask as createTaskInState,
+  cutMissionRunInState,
   dayIsoOf,
   deleteTask as deleteTaskInState,
   editTask as editTaskInState,
@@ -54,6 +57,7 @@ import {
   moveTaskUp as moveTaskUpInState,
   promoteBacklog as promoteBacklogInState,
   rolloverRoutines,
+  type MissionCutOutcome,
   type TaskBooking,
   type TaskEditPatch,
   type TaskInput,
@@ -83,6 +87,14 @@ import {
   type TaktContext,
 } from '../engine/venture/cadence.ts';
 import {
+  cascadeShiftDayBlocks as cascadeShiftDayBlocksInState,
+  claimQuestFromBoard as claimQuestFromBoardInState,
+  effectiveEstimateMin,
+  scheduleQuestBlock as scheduleQuestBlockInState,
+  splitQuestBlock as splitQuestBlockInState,
+} from '../engine/venture/schedule.ts';
+import {
+  applyStationLevel,
   chapterProgress,
   evaluateChapters,
   stationUpgrade as stationUpgradeInState,
@@ -115,9 +127,12 @@ import {
   type ForgeAttemptResult,
 } from '../engine/venture/forge.ts';
 import {
+  applyResearchUnlock,
   purchaseResearch as purchaseResearchInState,
+  researchNodeConfig,
   type ResearchPurchaseOutcome,
 } from '../engine/venture/research.ts';
+import { resolveNowMs, todayKeyOf } from '../engine/venture/tempo.ts'; // @req REQ-GJ-105, REQ-GJ-106
 import { transitionEventKeys } from '../engine/venture/events.ts';
 import {
   addChainStep as addChainStepInState,
@@ -422,6 +437,11 @@ export function selectCurrentDayKey(nowMs: number): string {
   return cadenceDayKey(nowMs); // @req REQ-GJ-79
 }
 
+/** DayKey des zuletzt bestaetigten Tages-Einstiegs (null = nie). // @req REQ-GJ-100 */
+export function selectDayEntranceDismissedIso(state: VentureState): string | null {
+  return state.dayEntranceDismissedISO ?? null; // @req REQ-GJ-100
+}
+
 // --- Store -----------------------------------------------------------------------
 
 // --- Kadenz-Schicht (Phase 4A, Staffel B): Typen ----------------------------------
@@ -444,6 +464,118 @@ export interface VentureFocusState {
   startedAtMs: number | null; // @req REQ-GJ-82
 }
 
+/**
+ * Buehnen-Stufen-Event (Phase 5B): strukturierter Payload eines Missions-
+ * Moments, QUEUED in derselben Snapshot-Schicht wie die Banner-Keys — die
+ * UI entnimmt sequenziell und rendert ruhige Payoffs (Floating-Numbers,
+ * Impulse) ohne eigene Engine-Kopplung. // @req REQ-GJ-103
+ */
+export type VentureStageEventKey = 'missionCompleted' | 'missionCutShort' | 'constructionFinished'; // @req REQ-GJ-103, REQ-GJ-105
+
+/** Payload-Träger eines Stufen-Events (Ganzzahl-Loot, ehrlich klein erlaubt). // @req REQ-GJ-103 */
+export interface VentureStageEvent {
+  key: VentureStageEventKey; // @req REQ-GJ-103
+  taskId: string; // @req REQ-GJ-103
+  parts: number; // @req REQ-GJ-103
+  cells: number; // @req REQ-GJ-103
+  xp: number; // @req REQ-GJ-103
+  /** Nur constructionFinished: Artefakt-Art des fertigen Ausbaus. // @req REQ-GJ-105 */
+  kind?: 'station' | 'research'; // @req REQ-GJ-105
+  /** Nur constructionFinished: Stations-Schluessel bzw. Knoten-Id-String. // @req REQ-GJ-105 */
+  refId?: string; // @req REQ-GJ-105
+  /** Nur constructionFinished: Zielstufe (Forschung: Knoten-Id). // @req REQ-GJ-105 */
+  targetLevel?: number; // @req REQ-GJ-105
+}
+
+/** Ergebnis eines Run-Starts (freundliche Verweigerung = null Diff). // @req REQ-GJ-103 */
+export interface MissionRunStartOutcome {
+  state: VentureState; // @req REQ-GJ-103
+  accepted: boolean; // @req REQ-GJ-103
+  refusal: 'unknownTask' | 'taskDone' | 'busy' | null; // @req REQ-GJ-103
+  taskId: string; // @req REQ-GJ-103
+  startedAtMs: number | null; // @req REQ-GJ-103
+  plannedMinutes: number; // @req REQ-GJ-103
+}
+
+/**
+ * Ergebnis einer Bau-Abnahme (Phase 5B, diskriminiert): claimed trennt
+ * sauber zwischen inert (null Diff) und aktivierter Freischaltung samt
+ * Event-Payload. // @req REQ-GJ-105
+ */
+export type ConstructionClaimOutcome =
+  | {
+      claimed: false; // @req REQ-GJ-105 — nichts reif (oder Slot leer/korrupt): null Diff
+      state: VentureState; // @req REQ-GJ-105
+      kind: null; // @req REQ-GJ-105
+      refId: null; // @req REQ-GJ-105
+      targetLevel: number; // @req REQ-GJ-105 — immer 0 im inert-Fall
+    }
+  | {
+      claimed: true; // @req REQ-GJ-105 — freigeschaltet und Slot geleert
+      state: VentureState; // @req REQ-GJ-105
+      kind: 'station' | 'research'; // @req REQ-GJ-105
+      refId: string; // @req REQ-GJ-105
+      targetLevel: number; // @req REQ-GJ-105
+    };
+
+/**
+ * Reift der Bauposten gerade? Pur: readyAtDate erreicht oder ueberholt
+ * (heute >= readyAt) — die Uhr-Bridge entscheidet (simClockIso gewinnt
+ * vor der echten Uhr). // @req REQ-GJ-105, REQ-GJ-106
+ */
+export function hasClaimableConstruction(state: VentureState): boolean {
+  const pending = state.pendingConstruction; // @req REQ-GJ-105
+  if (pending === undefined || pending === null) return false; // @req REQ-GJ-105
+  return todayKeyOf(resolveNowMs(state)) >= pending.readyAtDate; // @req REQ-GJ-105, REQ-GJ-106
+}
+
+/**
+ * Abnahme eines fertigen Ausbaus (W5, Snapshot-Naht im Stil von cutMissi-
+ * onRunInState): nur wenn ein Bauposten ruht UND sein Folgetag erreicht
+ * ist; die Freischaltung laeuft ueber die EINEN Bestands-Applier der jewei-
+ * ligen Domain (applyStationLevel inklusive Kapitel-Gates / applyResearch-
+ * Unlock inklusive Spiegelliste), dann leert der Slot. IDEMPOTENT: ohne
+ * Posten oder vor readyAt kehrt DIESELBE Referenz zurueck (null Diff, kein
+ * Wurf). Korrupte refIds bleiben wirkungslos (Defensiv-Naht, kein Brick).
+ * // @req REQ-GJ-105, REQ-GJ-106
+ */
+export function claimFinishedConstruction(state: VentureState, nowMs?: number): ConstructionClaimOutcome {
+  const pending = state.pendingConstruction; // @req REQ-GJ-105
+  if (pending === undefined || pending === null) {
+    return { claimed: false, state, kind: null, refId: null, targetLevel: 0 }; // @req REQ-GJ-105
+  }
+  const moment = nowMs ?? resolveNowMs(state); // @req REQ-GJ-105, REQ-GJ-106 — Bridge gewinnt
+  if (todayKeyOf(moment) < pending.readyAtDate) {
+    return { claimed: false, state, kind: null, refId: null, targetLevel: 0 }; // @req REQ-GJ-105 — noch unreif
+  }
+  if (pending.kind === 'station') {
+    const stationId = pending.refId as StationId; // @req REQ-GJ-105 — Existenz bewacht:
+    if (!(stationId in state.stations)) {
+      return { claimed: false, state, kind: null, refId: null, targetLevel: 0 }; // @req REQ-GJ-105 — korrupt: inert
+    }
+    const applied = applyStationLevel(state, stationId, pending.targetLevel, moment); // @req REQ-GJ-105
+    return {
+      claimed: true, // @req REQ-GJ-105
+      state: { ...applied, pendingConstruction: null }, // @req REQ-GJ-105 — Slot geleert
+      kind: 'station', // @req REQ-GJ-105
+      refId: pending.refId, // @req REQ-GJ-105
+      targetLevel: pending.targetLevel, // @req REQ-GJ-105
+    };
+  }
+  const nodeId = Number.parseInt(pending.refId, 10); // @req REQ-GJ-105
+  if (!Number.isInteger(nodeId) || researchNodeConfig(nodeId) === null) {
+    return { claimed: false, state, kind: null, refId: null, targetLevel: 0 }; // @req REQ-GJ-105 — korrupt: inert
+  }
+  const applied = applyResearchUnlock(state, nodeId); // @req REQ-GJ-105
+  return {
+    claimed: true, // @req REQ-GJ-105
+    state: { ...applied, pendingConstruction: null }, // @req REQ-GJ-105 — Slot geleert
+    kind: 'research', // @req REQ-GJ-105
+    refId: pending.refId, // @req REQ-GJ-105
+    targetLevel: pending.targetLevel, // @req REQ-GJ-105
+  };
+}
+
 /** Test-injizierbare Abhaengigkeiten. // @req REQ-GJ-56 */
 export interface VentureStoreDeps {
   now(): number;
@@ -455,7 +587,14 @@ export interface VentureStoreDeps {
 
 /** Alle Aktionen der Snapshot-Schicht (UI-Ticket verdrahtet sie spaeter). // @req REQ-GJ-56 */
 export interface VentureStoreActions {
-  createTask(input: TaskInput): void;
+  /**
+   * Aufgabe anlegen; OPTIONALER Schaetzungs-Anhang (Phase 5A, additiv):
+   * estimatedMinutes wird ganzzahlig an den frisch angelegten Task genom-
+   * men — alte Aufrufe ohne das Argument verhalten sich exakt wie bisher
+   * (Alt-Bestand ohne Schaetzung bleibt beweglich, weicher Fallback).
+   * // @req REQ-GJ-61, REQ-GJ-94
+   */
+  createTask(input: TaskInput, estimatedMinutes?: number): { id: string }; // @req REQ-GJ-94, REQ-GJ-95
   editTask(taskId: string, patch: TaskEditPatch): void;
   deleteTask(taskId: string): void;
   moveTaskUp(taskId: string): void;
@@ -554,6 +693,52 @@ export interface VentureStoreActions {
   enterFocus(taskId: string): void; // @req REQ-GJ-79
   /** Fokus verlassen: ohne Kosten, ohne Sanktion. // @req REQ-GJ-79 */
   exitFocus(): void; // @req REQ-GJ-79
+  // --- Zeitblock-Kalender (Phase 5A) -------------------------------------------
+  /** Quest in den Zeitstrahl einplanen (Raster-/Grenz-Ordnung in der Engine). // @req REQ-GJ-97 */
+  scheduleQuestBlock(taskId: string, dateKey: string, startMinute: number): void; // @req REQ-GJ-97
+  /** Spaetere Bloecke eines Tags weich nachschieben (straffrei, verlustfrei). // @req REQ-GJ-97 */
+  cascadeShiftDayBlocks(dateKey: string, fromMinute: number, deltaMinutes: number): void; // @req REQ-GJ-97
+  /** Quest in zwei verknuepfte Teile teilen (proportionaler Loot folgt am Abschluss). // @req REQ-GJ-98, REQ-GJ-99 */
+  splitQuestBlock(taskId: string, firstPartMinutes: number, secondDateKey: string, secondStartMinute?: number): void; // @req REQ-GJ-98
+  /** Brett-Vorlage abholen: Kalender-Instanz entsteht, Vorlage bleibt bestehen. // @req REQ-GJ-96 */
+  claimQuestFromBoard(templateId: string, dateKey: string, startMinute: number): void; // @req REQ-GJ-96
+  /** Eigene Brett-Zeile anlegen (Starter-Angebot bleibt unangetastet). // @req REQ-GJ-96 */
+  addQuestBoardTemplate(input: { title: string; category: TaskCategory; durationMin: number; repeatHint: string }): void; // @req REQ-GJ-96
+  /** Eigene Brett-Zeile entfernen — Starter-Ids werden friedlich ignoriert. // @req REQ-GJ-96 */
+  removeQuestBoardTemplate(templateId: string): void; // @req REQ-GJ-96
+  /** Tages-Briefing als gehoert markieren (idempotent je dayKey, straffrei). // @req REQ-GJ-100 */
+  confirmDayEntrance(dateIso: string): void; // @req REQ-GJ-100
+  // --- Zeit-Oekonomie (Phase 5B) -------------------------------------------------
+  /**
+   * Run-Start (Lifecycle, W3): setzt DEN einen moeglichen Mission-Run auf
+   * die Aufgabe (Planned-Minuten = effektive Schaetzung); ein bereits lau-
+   * fender Run blockt freundlich — Outcome-Shape wie beim Frueh-Cut, null
+   * Diff, kein Wurf. // @req REQ-GJ-103
+   */
+  startMissionRun(taskId: string): MissionRunStartOutcome; // @req REQ-GJ-103
+  /**
+   * Frueh-Cut des laufenden Mission-Runs: zahlt sofort den quantisierten
+   * Anteil (inkl. Tagesdeckel-Redirect), erzeugt die Rest-Quest auf dem
+   * Wunsch-Tag, leert den Run — freundliche Verweigerungen kosten 0.
+   * // @req REQ-GJ-103, REQ-GJ-102
+   */
+  cutMissionRun(taskId: string, workedMinutes: number, moveRemainderToDateKey: string): MissionCutOutcome; // @req REQ-GJ-103
+  /**
+   * Test-Bridge der Uhr (REQ-GJ-106): simuliertes Jetzt als ISO-String
+   * setzen oder mit null zurueck auf die echte Uhr — Teil des Spielstands,
+   * allein spielwirksam, kein Netzeffekt. Missformat: friedliches No-Op.
+   * // @req REQ-GJ-106
+   */
+  setSimClock(isoOrNull: string | null): void; // @req REQ-GJ-106
+  /** Run-Abrechnung delegiert auf den bestehenden Complete-Pfad (Run-Erkennung innen). // @req REQ-GJ-103 */
+  completeMissionRun(taskId: string): TaskBooking; // @req REQ-GJ-103
+  /**
+   * Abnahme eines fertigen Ueber-Nacht-Ausbaus (W5): ein reifer Baupo-
+   * sten schaltet Stufe/Forschung frei und leert den Slot (idempotent,
+   * null Diff vor der Reife); die Reife queuet das Buehnen-Event con-
+   * structionFinished mit Artefakt-Payload. // @req REQ-GJ-105
+   */
+  claimFinishedConstruction(): ConstructionClaimOutcome; // @req REQ-GJ-105
 }
 
 /** Store-Vertrag: Snapshot + Subscribe + Aktionen + Testgriffe. // @req REQ-GJ-56 */
@@ -576,6 +761,13 @@ export interface VentureStore {
    * // @req REQ-GJ-77
    */
   drainUiEvents(): string[];
+  /**
+   * Entnimmt ALLE pending Buehnen-Stufen-Events (Phase 5B): strukturierte
+   * Missions-Momente mit ganzzahligem Loot-Payload; die UI konsumiert sie
+   * sequenziell (derselbe Kanal-Vertrag wie drainUiEvents).
+   * // @req REQ-GJ-103
+   */
+  drainStageEvents(): VentureStageEvent[]; // @req REQ-GJ-103
   /**
    * Fokus-Modus-Snapshot (Phase 4A, Staffel B): EPHEMERER Sitzungszustand
    * ausserhalb des v4-Saves; identische Subscribe-Kanal-Nutzung.
@@ -638,6 +830,10 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   // bewusst NICHT im Save (Gui-Gedaechtnis der laufenden Sitzung, ana-
   // log Forge-Hints). // @req REQ-GJ-90
   let lastParkSayingIndex = -1; // @req REQ-GJ-90
+  // Brett-Zeilen-Zaehler (Phase 5A): Disambiguierung gleichzeitiger Anlagen
+  // INNERHALB derselben Millisekunde — Kollisionsarmut per Sitzungszaehler.
+  // // @req REQ-GJ-96
+  let customTemplateCounter = 0; // @req REQ-GJ-96
   let disposed = false;
   let interval: ReturnType<typeof setInterval> | null = null;
   let attached:
@@ -747,6 +943,24 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   // // @req REQ-GJ-77
   const pendingUiEvents: string[] = []; // @req REQ-GJ-77
   const emittedThisSession = new Set<string>(); // @req REQ-GJ-77
+  // Buehnen-Stufen-Queue (Phase 5B): strukturierte Missions-Momente mit
+  // ganzzahligem Loot-Payload; Verbrauch ausschliesslich via drainStageEvents().
+  // // @req REQ-GJ-103
+  const pendingStageEvents: VentureStageEvent[] = []; // @req REQ-GJ-103
+
+  /**
+   * Aktions-Uhr (Phase 5B): die simClockIso-Bridge gewinnt, sobald sie
+   * gueltig gesetzt ist; ohne Bridge regiert die injizierte deps.now-Uhr
+   * unveraendert (Realmodus byteidentisch). // @req REQ-GJ-106
+   */
+  const actionNowMs = (): number => {
+    const iso = state.simClockIso; // @req REQ-GJ-106
+    if (typeof iso === 'string' && iso.trim() !== '') {
+      const parsed = Date.parse(iso); // @req REQ-GJ-106
+      if (!Number.isNaN(parsed)) return parsed; // @req REQ-GJ-106
+    }
+    return now(); // @req REQ-GJ-106
+  };
 
   /** JEDE echte Mutation: neuer State + lazy Kapitel-Gates + dirty + Auto-
    * save + Ui-Events + Notify. Die Gates evaluieren LAZY an der Aktions-
@@ -846,6 +1060,44 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     return claimCalibrationBonus(s, todayIso(nowMs)).state; // @req REQ-GJ-84
   };
 
+  /**
+   * Abrechnungs-Naht (Phase 5B): DER vollstaendige Abschluss-Pfad (Ketten-
+   * Nachfassung, Puffer-Ladung bei Ueberlast, Takt-Kaskade) — completeTask
+   * und completeMissionRun teilen sich exakt diesen Gang, damit Run-Abrech-
+   * nungen denselben Nebenhaushalt buchen wie klassische Abhaken.
+   * // @req REQ-GJ-103
+   */
+  const settleCompleteTask = (taskId: string): TaskBooking => {
+    const nowMs = actionNowMs(); // @req REQ-GJ-106 — die Bridge regiert die Abrechnungs-Minute
+    const actor = state.tasks.find((t) => t.id === taskId) ?? null;
+    // Bewertungs-Anker zum ABSCHLUSS-Zeitpunkt: der Tag der Aufgabe
+    // (geplant) bzw. heute (ungeplant) und seine Last VOR dem Abhaken.
+    // // @req REQ-GJ-85
+    const preDay = actor === null ? null : (actor.scheduledDate ?? todayIso(nowMs)); // @req REQ-GJ-85
+    const preLoad = preDay === null ? 0 : computeDayLoad(state, preDay); // @req REQ-GJ-85
+    const preLimit = preDay === null ? 0 : dayLimit(state.dayConfigs[preDay], state.lighterDay); // @req REQ-GJ-85
+    const result = completeTaskInState(state, taskId, nowMs);
+    if (result.state === state) return result; // No-Op (auch Anker-Sperre) // @req REQ-GJ-91
+    // Zerlege-Ketten-Nachfassung (Phase 4B): war der Abschluss ein Ketten-
+    // glied, prueft dies den automatischen Anker-Abschluss + Ketten-Bonus
+    // in DEMSELBEN Commit (atomares Gesamtbild). // @req REQ-GJ-92
+    const chainFollowup = applyChainProgressAfterStep(result.state, taskId, nowMs); // @req REQ-GJ-92
+    let merged = chainFollowup.state; // @req REQ-GJ-92
+    // Puffer-Zelle (W6/REQ-GJ-85): Abschluss an einem ueberplanten Tag
+    // laedt den Puffer — der Ertrag der Aufgabe bleibt UNVERAENDERT voll
+    // (keine Degression, keine Nullstellung; Cap intern bewacht).
+    // // @req REQ-GJ-85
+    if (preDay !== null && isOverloaded(preLoad, preLimit)) {
+      merged = chargeBufferCell(merged).state; // @req REQ-GJ-85
+    }
+    // Takt-Kaskade (W4+W7): Kern-Abschluss im Plan zahlt den Takt-Bonus,
+    // registriert den ausgewogenen Tag und liefert ggf. die Wochen-Kap-
+    // sel — alles in DIESEM Commit. // @req REQ-GJ-83, REQ-GJ-86
+    merged = attemptTaktCascade(merged, nowMs); // @req REQ-GJ-83, REQ-GJ-86
+    commit(merged); // @req REQ-GJ-92
+    return result; // @req REQ-GJ-92
+  };
+
   const tick = (): void => {
     if (disposed || !isVisible()) return;
     const nowMs = now();
@@ -881,42 +1133,37 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   };
 
   const actions: VentureStoreActions = {
-    createTask: (input) => commit(createTaskInState(state, input, now())),
+    // Anlegen inkl. OPTIONALEM Schaetzungs-Anhang (Phase 5A, additiv): die
+    // Engine haengt den Task ans Array-Ende; hier wird die ganzzahlige
+    // Schaetzung STILL auf genau diesen Anhang gestempelt — Signaturen und
+    // Verhalten alter Aufrufe (ohne Argument) bleiben byteidentisch.
+    // // @req REQ-GJ-61, REQ-GJ-94
+    createTask: (input, estimatedMinutes) => {
+      const baselineCount = state.tasks.length; // @req REQ-GJ-94 — Anhang-Grenze vor der Anlage
+      const created = createTaskInState(state, input, now()); // @req REQ-GJ-61
+      // Phasen-5A-Naht (Heut-Einplanung im Erstell-Dialog): die frische Id
+      // wandert als Rueckgabe zum Aufrufer — alte Aufrufe ignorieren sie
+      // einfach (Additiv, kein Verhaltensunterschied). // @req REQ-GJ-95
+      const freshTaskId = created.tasks[baselineCount]?.id ?? ''; // @req REQ-GJ-95
+      if (estimatedMinutes === undefined) {
+        commit(created); // @req REQ-GJ-94 — alter Pfad: byteidentisch
+        return { id: freshTaskId }; // @req REQ-GJ-95
+      }
+      const stamped: VentureState = {
+        ...created, // @req REQ-GJ-94
+        tasks: created.tasks.map((task, index) =>
+          index >= baselineCount ? { ...task, estimatedMinutes: Math.floor(estimatedMinutes) } : task, // ganzzahlig // @req REQ-GJ-94
+        ),
+      }; // @req REQ-GJ-94
+      commit(stamped); // @req REQ-GJ-94
+      return { id: freshTaskId }; // @req REQ-GJ-95
+    },
     editTask: (taskId, patch) => commit(editTaskInState(state, taskId, patch, now())),
     deleteTask: (taskId) => commit(deleteTaskInState(state, taskId)),
     moveTaskUp: (taskId) => commit(moveTaskUpInState(state, taskId)),
     moveTaskDown: (taskId) => commit(moveTaskDownInState(state, taskId)),
     promoteBacklog: (taskId) => commit(promoteBacklogInState(state, taskId)),
-    completeTask: (taskId) => {
-      const nowMs = now();
-      const actor = state.tasks.find((t) => t.id === taskId) ?? null;
-      // Bewertungs-Anker zum ABSCHLUSS-Zeitpunkt: der Tag der Aufgabe
-      // (geplant) bzw. heute (ungeplant) und seine Last VOR dem Abhaken.
-      // // @req REQ-GJ-85
-      const preDay = actor === null ? null : (actor.scheduledDate ?? todayIso(nowMs)); // @req REQ-GJ-85
-      const preLoad = preDay === null ? 0 : computeDayLoad(state, preDay); // @req REQ-GJ-85
-      const preLimit = preDay === null ? 0 : dayLimit(state.dayConfigs[preDay], state.lighterDay); // @req REQ-GJ-85
-      const result = completeTaskInState(state, taskId, nowMs);
-      if (result.state === state) return result; // No-Op (auch Anker-Sperre) // @req REQ-GJ-91
-      // Zerlege-Ketten-Nachfassung (Phase 4B): war der Abschluss ein Ketten-
-      // glied, prueft dies den automatischen Anker-Abschluss + Ketten-Bonus
-      // in DEMSELBEN Commit (atomares Gesamtbild). // @req REQ-GJ-92
-      const chainFollowup = applyChainProgressAfterStep(result.state, taskId, nowMs); // @req REQ-GJ-92
-      let merged = chainFollowup.state; // @req REQ-GJ-92
-      // Puffer-Zelle (W6/REQ-GJ-85): Abschluss an einem ueberplanten Tag
-      // laedt den Puffer — der Ertrag der Aufgabe bleibt UNVERAENDERT voll
-      // (keine Degression, keine Nullstellung; Cap intern bewacht).
-      // // @req REQ-GJ-85
-      if (preDay !== null && isOverloaded(preLoad, preLimit)) {
-        merged = chargeBufferCell(merged).state; // @req REQ-GJ-85
-      }
-      // Takt-Kaskade (W4+W7): Kern-Abschluss im Plan zahlt den Takt-Bonus,
-      // registriert den ausgewogenen Tag und liefert ggf. die Wochen-Kap-
-      // sel — alles in DIESEM Commit. // @req REQ-GJ-83, REQ-GJ-86
-      merged = attemptTaktCascade(merged, nowMs); // @req REQ-GJ-83, REQ-GJ-86
-      commit(merged); // @req REQ-GJ-92
-      return result; // @req REQ-GJ-92
-    },
+    completeTask: (taskId) => settleCompleteTask(taskId), // @req REQ-GJ-92 — gemeinsame Abrechnungs-Naht
     checkSubItem: (taskId, itemId) => {
       const result = checkSubItemInState(state, taskId, itemId);
       commit(result.state);
@@ -928,7 +1175,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     },
     toggleMute: () => commit({ ...state, muted: !state.muted }),
     stationUpgrade: (stationId) => {
-      const result = stationUpgradeInState(state, stationId, now());
+      const result = stationUpgradeInState(state, stationId, actionNowMs()); // @req REQ-GJ-105, REQ-GJ-106 — die Bridge regiert die Buchungs-Minute
       commit(result.state);
       return result;
     },
@@ -980,7 +1227,9 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       return result; // @req REQ-GJ-72
     },
     // Forschung (Phase 3, W4): atomarer Abschluss; Ablehnungen kosten 0.
-    // // @req REQ-GJ-74
+    // Phase 5B (W5): die Buchungs-Minute kommt aus dem Staat selbst (Bridge
+    // zuerst) — die reine Route liest simClockIso via resolveNowMs.
+    // // @req REQ-GJ-74, REQ-GJ-105, REQ-GJ-106
     buyResearch: (nodeId) => {
       const result = purchaseResearchInState(state, nodeId); // @req REQ-GJ-74
       commit(result.state); // @req REQ-GJ-74
@@ -1254,6 +1503,162 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       commit({ ...state, focusActive: false, focusTaskId: null }); // @req REQ-GJ-79
       setFocus({ active: false, taskId: null, durationMs: null, startedAtMs: null }); // @req REQ-GJ-79 - Bruecke zum ephemeren UI-Kanal
     },
+    // --- Zeitblock-Kalender (Phase 5A): reine Engine-Aufrufe; commit() be-
+    // handelt Dirtiness + Autosave-Touch identisch zu allen Geschwistern,
+    // null-Diffs (unbekannte Id/Vorlage, Clamp ohne Wirkung) committen gar
+    // nicht erst. // @req REQ-GJ-96, REQ-GJ-97, REQ-GJ-98
+    scheduleQuestBlock: (taskId, dateKey, startMinute) => {
+      commit(scheduleQuestBlockInState(state, taskId, dateKey, startMinute)); // @req REQ-GJ-97
+    },
+    cascadeShiftDayBlocks: (dateKey, fromMinute, deltaMinutes) => {
+      commit(cascadeShiftDayBlocksInState(state, dateKey, fromMinute, deltaMinutes)); // @req REQ-GJ-97
+    },
+    splitQuestBlock: (taskId, firstPartMinutes, secondDateKey, secondStartMinute) => {
+      commit(splitQuestBlockInState(state, taskId, firstPartMinutes, secondDateKey, secondStartMinute)); // @req REQ-GJ-98
+    },
+    claimQuestFromBoard: (templateId, dateKey, startMinute) => {
+      commit(claimQuestFromBoardInState(state, templateId, dateKey, startMinute)); // @req REQ-GJ-96
+    },
+    // Eigene Brett-Zeile anlegen: defensiv normierte Felder (Titel nicht
+    // leer, Kategorie in der Domäne, Dauer ganzzahlig positiv, Hinweis
+    // nicht leer — der v4-Validator verwirft sonst die GESAMTE Zeile) und
+    // kollisionsarme Id aus Zeitbasis + Sitzungszaehler. commit() behandelt
+    // Dirty + Autosave-Touch identisch zu allen Geschwistern.
+    // // @req REQ-GJ-96
+    addQuestBoardTemplate: (input) => {
+      const customsBase: readonly QuestBoardTemplate[] = Array.isArray(state.questBoardTemplates)
+        ? state.questBoardTemplates // @req REQ-GJ-96
+        : []; // @req REQ-GJ-96 — fehlendes Feld: leeres eigenes Brett
+      const title = input.title.trim(); // @req REQ-GJ-96
+      if (title.length === 0) return; // @req REQ-GJ-96 — freundlicher Null-Diff (UI gated zuvor)
+      const category: TaskCategory = (taskCategories as readonly string[]).includes(input.category) // @req REQ-GJ-96
+        ? input.category // @req REQ-GJ-96
+        : 'Alltag'; // @req REQ-GJ-96 — Schutz-Klammer, nie save-invalide
+      const durationMin = Math.max(1, Math.floor(Number.isFinite(input.durationMin) ? input.durationMin : 1)); // @req REQ-GJ-96 — ganzzahlig
+      const hint = input.repeatHint.trim(); // @req REQ-GJ-96
+      customTemplateCounter += 1; // @req REQ-GJ-96
+      const template: QuestBoardTemplate = {
+        id: `tpl-custom-${Date.now().toString(36)}-${customTemplateCounter}`, // @req REQ-GJ-96 — deterministisch genug, Kollision arm
+        title, // @req REQ-GJ-96
+        category, // @req REQ-GJ-96
+        durationMin, // @req REQ-GJ-96
+        repeatHint: hint.length > 0 ? hint : 'Flexibel', // @req REQ-GJ-96 — Validator verlangt nicht-leer
+      };
+      commit({ ...state, questBoardTemplates: [...customsBase, template] }); // @req REQ-GJ-96
+    },
+    // Eigene Brett-Zeile entfernen: NUR customs herausfiltern; Starter-Ids
+    // (tpl-kueche/tpl-vokabeln/tpl-spaziergang) und fremde Ids bleiben
+    // wirkungslos — das Starter-Angebot ist unverletzlich, null Diff.
+    // // @req REQ-GJ-96
+    removeQuestBoardTemplate: (templateId) => {
+      const customsBase: readonly QuestBoardTemplate[] = Array.isArray(state.questBoardTemplates)
+        ? state.questBoardTemplates // @req REQ-GJ-96
+        : []; // @req REQ-GJ-96
+      const remaining = customsBase.filter((template) => template.id !== templateId); // @req REQ-GJ-96 — nur eigene Linien
+      if (remaining.length === customsBase.length) return; // @req REQ-GJ-96 — Starter/unbekannt: null Diff
+      commit({ ...state, questBoardTemplates: remaining }); // @req REQ-GJ-96
+    },
+    // Tages-Einstieg (Phase 5A): der dayKey des heutigen Tags wird als
+    // bestaetigt vermerkt — idempotent, straffrei, kein Reset-Zwang; der
+    // neue Tag vergleicht sich natuerlich weg. Missformat: friedliches
+    // No-Op. // @req REQ-GJ-100
+    confirmDayEntrance: (dateIso) => {
+      if (!isIsoDay(dateIso)) return; // @req REQ-GJ-100 — Missformat: friedliches No-Op
+      if (state.dayEntranceDismissedISO === dateIso) return; // @req REQ-GJ-100 — null Diff
+      commit({ ...state, dayEntranceDismissedISO: dateIso }); // @req REQ-GJ-100
+    },
+    // --- Zeit-Oekonomie (Phase 5B): Lifecycle + Frueh-Cut + Uhr-Brücke ------
+    // Run-Start: genau EIN Lauf gleichzeitig; belegt/blockt freundlich mit
+    // null Diff. Die Start-Minute stammt aus der Aktions-Uhr (Bridge zuerst).
+    // // @req REQ-GJ-103, REQ-GJ-106
+    startMissionRun: (taskId) => {
+      const nowMs = actionNowMs(); // @req REQ-GJ-106
+      const task = state.tasks.find((candidate) => candidate.id === taskId) ?? null; // @req REQ-GJ-103
+      if (task === null) {
+        return { state, accepted: false, refusal: 'unknownTask', taskId, startedAtMs: null, plannedMinutes: 0 }; // @req REQ-GJ-103
+      }
+      if (task.status === 'done') {
+        return { state, accepted: false, refusal: 'taskDone', taskId, startedAtMs: null, plannedMinutes: 0 }; // @req REQ-GJ-103
+      }
+      if (state.activeRun !== null && state.activeRun !== undefined) {
+        return { state, accepted: false, refusal: 'busy', taskId, startedAtMs: null, plannedMinutes: 0 }; // @req REQ-GJ-103 — genau EIN Run
+      }
+      const startedAtMs = nowMs; // @req REQ-GJ-103
+      const plannedMinutes = Math.max(1, Math.floor(effectiveEstimateMin(task))); // @req REQ-GJ-103
+      const next: VentureState = {
+        ...state,
+        activeRun: { taskId, startedAtMs, plannedMinutes }, // @req REQ-GJ-103
+      };
+      commit(next); // @req REQ-GJ-103
+      return { state: next, accepted: true, refusal: null, taskId, startedAtMs, plannedMinutes }; // @req REQ-GJ-103
+    },
+    // Frueh-Cut: zahlt sofort den quantisierten Anteil (inkl. Tagesdeckel-
+    // Redirect), erzeugt die Rest-Quest auf dem Wunsch-Tag, leert den Run;
+    // freundliche Verweigerungen kosten 0 und queuen kein Event.
+    // // @req REQ-GJ-103, REQ-GJ-102
+    cutMissionRun: (taskId, workedMinutes, moveRemainderToDateKey) => {
+      const result = cutMissionRunInState(state, taskId, workedMinutes, moveRemainderToDateKey, actionNowMs()); // @req REQ-GJ-103, REQ-GJ-106
+      if (!result.accepted) return result; // @req REQ-GJ-103 — null Diff, kein Event
+      commit(result.state); // @req REQ-GJ-103
+      pendingStageEvents.push({
+        key: 'missionCutShort', // @req REQ-GJ-103
+        taskId, // @req REQ-GJ-103
+        parts: result.parts, // @req REQ-GJ-103 — ganzzahliger Loot als Payload
+        cells: result.cells, // @req REQ-GJ-103
+        xp: result.xp, // @req REQ-GJ-103
+      });
+      return result; // @req REQ-GJ-103
+    },
+    // Test-Bridge der Uhr (REQ-GJ-106): simuliertes Jetzt als ISO-String
+    // setzen oder mit null zurueck auf die echte Uhr — Teil des Spielstands,
+    // allein spielwirksam, kein Netzeffekt. Missformat: friedliches No-Op.
+    // // @req REQ-GJ-106
+    setSimClock: (isoOrNull) => {
+      if (isoOrNull === null) {
+        if (state.simClockIso === null || state.simClockIso === undefined) return; // @req REQ-GJ-106 — null Diff
+        commit({ ...state, simClockIso: null }); // @req REQ-GJ-106
+        return;
+      }
+      if (typeof isoOrNull !== 'string') return; // @req REQ-GJ-106 — Missformat: still
+      const trimmed = isoOrNull.trim(); // @req REQ-GJ-106
+      if (trimmed === '' || Number.isNaN(Date.parse(trimmed))) return; // @req REQ-GJ-106 — Missformat: still
+      commit({ ...state, simClockIso: trimmed }); // @req REQ-GJ-106
+    },
+    // Run-Abrechnung delegiert auf den bestehenden Complete-Pfad (Run-Erkennung
+    // innen); echte Run-Settlements queuen ihr Buehnen-Event missionCompleted.
+    // // @req REQ-GJ-103
+    completeMissionRun: (taskId) => {
+      const booking = settleCompleteTask(taskId); // @req REQ-GJ-103 — derselbe Zeremoniell-Pfad
+      if (booking.runSummary !== undefined && booking.runSummary.wasRun) {
+        pendingStageEvents.push({
+          key: 'missionCompleted', // @req REQ-GJ-103
+          taskId, // @req REQ-GJ-103
+          parts: booking.parts, // @req REQ-GJ-103 — ganzzahliger Loot als Payload
+          cells: booking.cells, // @req REQ-GJ-103
+          xp: booking.xp, // @req REQ-GJ-103
+        });
+      }
+      return booking; // @req REQ-GJ-103
+    },
+    // Bau-Abnahme (Phase 5B, W5): ein reifer Posten schaltet frei und leert
+    // den Slot; das Buehnen-Event traegt die Artefakt-Payload. Unreif oder
+    // geleert: null Diff, kein Event. // @req REQ-GJ-105, REQ-GJ-106
+    claimFinishedConstruction: () => {
+      const result = claimFinishedConstruction(state, actionNowMs()); // @req REQ-GJ-105, REQ-GJ-106
+      if (!result.claimed) return result; // @req REQ-GJ-105 — null Diff, kein Event
+      commit(result.state); // @req REQ-GJ-105 — Autosave-Touch via commit
+      pendingStageEvents.push({
+        key: 'constructionFinished', // @req REQ-GJ-105
+        taskId: '', // @req REQ-GJ-105 — kein Missionskontext (Legacy-Felder neutral)
+        parts: 0, // @req REQ-GJ-105
+        cells: 0, // @req REQ-GJ-105
+        xp: 0, // @req REQ-GJ-105
+        kind: result.kind, // @req REQ-GJ-105
+        refId: result.refId, // @req REQ-GJ-105
+        targetLevel: result.targetLevel, // @req REQ-GJ-105
+      });
+      return result; // @req REQ-GJ-105
+    },
   };
 
   const api: VentureStore = {
@@ -1271,6 +1676,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     writeCount: () => save.writeCount(),
     foreignWriteConflict: () => foreignConflict, // @req REQ-GJ-56
     drainUiEvents: () => pendingUiEvents.splice(0, pendingUiEvents.length), // @req REQ-GJ-77
+    drainStageEvents: () => pendingStageEvents.splice(0, pendingStageEvents.length), // @req REQ-GJ-103
     focusSnapshot: () => focusSnap, // @req REQ-GJ-82
     dispose: () => {
       disposed = true;
