@@ -17,7 +17,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import { okafor } from '../../config/jamParameters.ts';
-import { OKAFOR, OKAFOR_WALK, PLATE_RATIO, WORKSHOP_ASSETS } from './layoutConstants.ts';
+import {
+  clampToCorridor,
+  OKAFOR,
+  OKAFOR_WALK,
+  PLATE_RATIO,
+  WORKSHOP_ASSETS,
+} from './layoutConstants.ts';
 
 /** Pose des Zustandsautomaten. */
 export type OkaforPose = 'bench' | 'walking';
@@ -114,9 +120,13 @@ export function OkaforActor({ gate, missionActive = false }: { gate: SenseGate; 
     const root = rootRef.current;
     const timing = okaforTiming();
     const applyFrame = (frame: OkaforFrame): void => {
-      lastRef.current = frame;
-      if (root !== null) root.style.transform = frameTransform(frame, timing);
-      setPose((prev) => (prev === frame.pose ? prev : frame.pose));
+      // W4 (REQ-GJ-114): JEDER Frame — Bench-Lock wie Gang — wird strikt in
+      // den freien Boden-Korridor geklemmt; niemals Bank-/Sockelgrafik.
+      const grounded = clampToCorridor(frame.cx);
+      const clamped: OkaforFrame = { ...frame, cx: grounded.cx };
+      lastRef.current = clamped;
+      if (root !== null) root.style.transform = frameTransform(clamped, timing);
+      setPose((prev) => (prev === clamped.pose ? prev : clamped.pose));
     };
     const cycling = gate.motion && !missionActive; // @req REQ-GJ-107 — Mission sperrt den Zyklus
     if (!cycling) {

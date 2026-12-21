@@ -5,10 +5,10 @@
 // und der EINE zentrale Audio-Mute-Toggle leben in der Top-Bar (genau EINE
 // Flaeche je Funktion). `sense` kommt als Prop vom Host (SensoryContext-
 // Bridge in App.tsx) und wird in den State gespiegelt; Mute und Leichter Tag
-// haengen an echter Persistenz (state.muted/lighterDay). Der Aufgaben-Drawer
-// (Planer, REQ-GJ-60..62), der Stationen-Drawer (REQ-GJ-64) und der
-// Expeditionen-Drawer (REQ-GJ-65) haengen am selben Snapshot — Buchungen
-// spiegeln sofort in der Top-Bar; die Buehnen-Hotspots (REQ-GJ-63) routen in
+// haengen an echter Persistenz (state.muted/lighterDay). Die Planer-Flae-
+// chen leben seit UI-5 als Cockpit-Reiter (REQ-GJ-110c); der Stationen-
+// Drawer (REQ-GJ-64) und der Expeditionen-Drawer (REQ-GJ-65) haengen am
+// selben Snapshot — Buchungen spiegeln sofort in der Top-Bar; die Buehnen-Hotspots (REQ-GJ-63) routen in
 // die Drawer, die Kisten-Zeremonie (REQ-GJ-66) und das Offline-Modal
 // (REQ-GJ-68) sitzen am Fundort bzw. ueber allem, das Kapitel-Fenster in der
 // Top-Bar lebt live (REQ-GJ-69). // @req REQ-GJ-56, REQ-GJ-57, REQ-GJ-59,
@@ -41,9 +41,12 @@ import {
 import { WorkshopStage, type WorkshopSceneSnapshot } from './ui/workshop/WorkshopStage.tsx';
 import type { WorkshopFx } from './ui/workshop/WorkshopScene.tsx';
 import { TopBar } from './ui/shell/TopBar.tsx';
-import { BottomDock } from './ui/shell/BottomDock.tsx';
+import { BottomDock, type DockId } from './ui/shell/BottomDock.tsx';
+import CockpitView, {
+  type CockpitInitialTab,
+  type CockpitViewName,
+} from './ui/cockpit/CockpitView.tsx';
 import { ForeignTabNote } from './ui/shell/ForeignTabNote.tsx';
-import { PlannerDrawer, type PlannerInitialTab } from './ui/planner/PlannerDrawer.tsx';
 import { StationenDrawer } from './ui/stations/StationenDrawer.tsx';
 import { ExpeditionenDrawer } from './ui/expedition/ExpeditionenDrawer.tsx';
 import { SchmiedeDrawer } from './ui/forge/SchmiedeDrawer.tsx';
@@ -73,12 +76,14 @@ export interface JamRootProps {
 export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const [reducedMotion, setReducedMotion] = useState(false);
   const [drawer, setDrawer] = useState<
-    'tasks' | 'stations' | 'expeditions' | 'forge' | 'research' | null
+    'stations' | 'expeditions' | 'forge' | 'research' | null
   >(null);
-  // Tages-Einstieg (REQ-GJ-100): Zielansicht fuer GENAU EINEN Offen-Ueber-
-  // gang des Planers (Kalender-Einstieg -> Tab Woche); nach dem Schliessen
-  // verbraucht, damit Dock-Oeffnungen nicht springen.
-  const [plannerJumpTab, setPlannerJumpTab] = useState<PlannerInitialTab | null>(null); // @req REQ-GJ-100
+  // Tages-Einstieg (REQ-GJ-100): Zielreiter fuer den EINMALIGEN Konsum im
+  // Cockpit (Kalender-Einstieg -> Reiter Woche); nach der Quittung ver-
+  // braucht, damit Spaeter-Oeffnungen nicht springen. // @req REQ-GJ-100
+  const [plannerJumpTab, setPlannerJumpTab] = useState<CockpitInitialTab | null>(null); // @req REQ-GJ-100
+  // Phase 6 UI-1: Hauptansicht des Shells — Cockpit-Overview oder Werkstatt. // @req REQ-GJ-108
+  const [activeView, setActiveView] = useState<CockpitViewName>('cockpit'); // @req REQ-GJ-108
   const [stationsFocus, setStationsFocus] = useState<StationId | null>(null);
   // UI-B W3/W4: „Zur Kiste"-Puls-Sequenz + geöffnete Zeremonie (Loot ist
   // reines Transaktions-Ergebnis, nicht im Store). // @req REQ-GJ-65, REQ-GJ-66
@@ -171,9 +176,13 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   // den Stationen-Drawer MIT Fokus-Karte; Landeplattform und Dock-Tab
   // oeffnen den Expeditionen-Drawer (echte OEffnung — die Interims-Bruecke
   // aus W1 ist ersetzt). // @req REQ-GJ-63, REQ-GJ-65
+  // Cockpit-Heimkehr (Phase 6 UI-5): der frühere Aufgaben-Drawer-Weg ist
+  // seitdem die Übersicht selbst — Drawer ruhig stellen, Overview zeigen.
+  // // @req REQ-GJ-108, REQ-GJ-110c
   const openTasks = useCallback(() => {
-    setDrawer('tasks');
-  }, []);
+    setDrawer(null);
+    if (activeView !== 'cockpit') setActiveView('cockpit');
+  }, [activeView]);
   const openStations = useCallback((station: StationId | null) => {
     setStationsFocus(station);
     setDrawer('stations');
@@ -191,24 +200,40 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     setDrawer('research');
   }, []);
 
+  // Dock-Orchestrierung (Phase 6 UI-1): der Cockpit-Eintrag heimt in die
+  // Overview (Drawer ruhig gestellt; noop-home, wenn schon dort). Alle Fach-
+  // Wege erzwingen die Werkstatt-Buehne und legen den gewohnten Drawer auf.
+  // // @req REQ-GJ-108
+  const activateDockEntry = useCallback(
+    (entry: DockId): void => {
+      if (entry === 'tasks') {
+        openTasks(); // @req REQ-GJ-108, REQ-GJ-110c — Heimkehr in die Overview
+        return;
+      }
+      setActiveView('workshop'); // @req REQ-GJ-108 — Fachwege leben auf der Buehne
+      if (entry === 'stations') openStations(null);
+      else if (entry === 'expeditions') openExpeditions();
+      else if (entry === 'forge') openForge();
+      else openResearch();
+    },
+    [activeView, openTasks, openStations, openExpeditions, openForge, openResearch],
+  );
+
   // Tages-Einstieg (REQ-GJ-100): BEIDE Wege quittieren das Tages-Briefing
-  // (idempotent je dayKey, straffrei) — der primaere oeffnet den Planer
-  // ZUSAETZLICH direkt im Tab Woche (Flugplan/Zeitstrahl).
+  // (idempotent je dayKey, straffrei) — der primaere reicht den Zielreiter
+  // AN DAS COCKPIT weiter (Reiter Woche/Flugplan), ein eigener Drawer-Weg
+  // besteht seit UI-5 nicht mehr. // @req REQ-GJ-100, REQ-GJ-110c
   const openCalendarFromEntrance = useCallback(() => {
     actions.confirmDayEntrance(dayIsoOf(Date.now())); // @req REQ-GJ-100 — Briefing gehoert
     setPlannerJumpTab('woche'); // @req REQ-GJ-100 — direkt zum Flugplan
-    setDrawer('tasks');
   }, [actions]);
   const deferDayEntrance = useCallback(() => {
     actions.confirmDayEntrance(dayIsoOf(Date.now())); // @req REQ-GJ-100 — ruhig vertagt
   }, [actions]);
 
-  // Spring-Anker verbrauchen: nach dem Schliessen des Planers gilt wieder
-  // das sitzungspersistente Tab-Gedaechtnis (Dock-Oeffnungen springen
-  // nicht). // @req REQ-GJ-100
-  useEffect(() => {
-    if (drawer === null) setPlannerJumpTab(null);
-  }, [drawer]);
+  // Spring-Anker verbraucht der Cockpit-Einstieg SELBST (Quittungskanal
+  // onInitialTabConsumed) — kein separater Raeum-Effekt mehr.
+  // // @req REQ-GJ-100, REQ-GJ-110c
 
   // Forschungs-Momente (Phase 3, W4): warmer Zweiklang beim Abschluss plus
   // vivid-Glutimpuls Richtung Szene; blockierte Versuche bleiben tonal sanft
@@ -293,13 +318,6 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     audio.cue('spark.chime');
   }, [audio]);
 
-  // Fokus-Ablauf (Staffel A-2): derselbe dezente Glocken-Duo-Cue — das zen-
-  // trale JamAudio-Gate stuft calm ohnehin stumm, Mute blockt sowieso.
-  // // @req REQ-GJ-82
-  const celebrateFocusExpire = useCallback((): void => {
-    audio.cue('spark.chime');
-  }, [audio]);
-
   // Payoff-Cue (Phase 5B): EIN kurzer positiver Glink beim missionCompleted —
   // ausschliesslich balanced/vivid; calm bleibt strukturell still. Mute
   // blockt ueber das zentrale Gate. // @req REQ-GJ-107
@@ -335,15 +353,12 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   }, [openForge]);
 
   // Minimierungs-Naht (Phase 5B): ein ERFOLGREICH angenommener Run-Start
-  // (outcome ok) schliesst den Planer-Drawer — der bestehende Close-Mecha-
-  // nismus IST die Minimierung; die Missions-Leiste uebernimmt unten am
-  // Buehnenrand (sie zaehlt bewusst NICHT als Buehnen-Blocker, die Buehne
-  // bleibt >= 75 %). Der leise Audio-Impuls lebt AUSSCHLIESSLICH in balan-
-  // ced/vivid; calm bleibt still (das zentrale Gate stuft ohnehin auf 0).
-  // // @req REQ-GJ-107
+  // klingt warm nach — der fruehere Planer-Drawer-Close ist seit UI-5 Teil
+  // der Cockpit-Startbruecke; hier bleibt der leise Audio-Impuls (ausschlie-
+  // sslich balanced/vivid; calm bleibt still, das zentrale Gate stuft ohnehin
+  // auf 0). // @req REQ-GJ-107
   useEffect(() => {
     const onRunAccepted = (): void => {
-      setDrawer((current) => (current === 'tasks' ? null : current)); // @req REQ-GJ-107 — Minimierung
       if (effectiveSense !== 'calm') {
         audio.cue('werk.collect'); // @req REQ-GJ-107 — EIN leiser Impuls, kein Fanfarenpomp
       }
@@ -398,8 +413,12 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         muted={muted}
         onToggleMute={actions.toggleMute}
         instant={instant}
+        activeView={activeView}
+        onViewChange={setActiveView}
       />
       <main data-testid="venture-stage" className="relative min-h-0 w-full flex-1">
+        {activeView === 'workshop' ? (
+          <>
         <WorkshopStage
           snapshot={snap}
           gate={gate}
@@ -458,9 +477,20 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
             Ganzzahl-Floats und Okafor-Satz ruhig aus — unabhaengig davon, ob
             die Missions-Leiste gerade sichtbar ist. // @req REQ-GJ-107 */}
         <MissionPayoffFx gate={gate} onMissionPaid={celebrateMissionPaid} />
+          </>
+        ) : (
+          <CockpitView
+            gate={gate}
+            onViewChange={setActiveView}
+            onOpenDrawer={activateDockEntry}
+            initialTab={plannerJumpTab ?? undefined} /* @req REQ-GJ-100, REQ-GJ-110c — Kalender-Einstieg landet im Cockpit-Reiter Woche */
+            onInitialTabConsumed={() => setPlannerJumpTab(null)} /* @req REQ-GJ-110c — Anker verbraucht */
+            onCelebrate={celebrate}
+          />
+        )}
       </main>
       <BottomDock
-        tasksActive={drawer === 'tasks'}
+        tasksActive={activeView === 'cockpit' && drawer === null} // @req REQ-GJ-110c — 'tasks' ist die Cockpit-Heimat
         onOpenTasks={openTasks}
         stationsActive={drawer === 'stations'}
         onOpenStations={() => openStations(null)}
@@ -472,14 +502,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         onOpenResearch={openResearch}
         crateReady={state.expedition.status === 'crateReady'}
         gate={gate}
-      />
-      <PlannerDrawer
-        open={drawer === 'tasks'}
-        onClose={closeDrawer}
-        gate={gate}
-        onCelebrate={celebrate}
-        onFocusExpire={celebrateFocusExpire}
-        initialTabOnOpen={plannerJumpTab ?? undefined} /* @req REQ-GJ-100 — Kalender-Einstieg landet im Tab Woche */
+        onEntryActivate={activateDockEntry}
       />
       <StationenDrawer
         open={drawer === 'stations'}

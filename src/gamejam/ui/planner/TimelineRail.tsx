@@ -34,6 +34,7 @@ import type { VentureStoreActions } from '../../state/useVentureSnapshot.ts';
 import { timeblocks } from '../../config/jamParameters.ts';
 import { effectiveEstimateMin } from '../../engine/venture/schedule.ts';
 import type { TaskItem, VentureState } from '../../engine/ventureTypes.ts';
+import { BlockDetail } from './BlockDetail.tsx'; // @req REQ-GJ-62, REQ-GJ-97 — Klapp-Detail je Block
 import { QUEST_ROUTINE_DRAG_TYPE } from './QuestBoard.tsx'; // @req REQ-GJ-96 — Kennzeichen-Payload
 import { MISSION_RUN_ACCEPTED_EVENT } from '../stage/MissionBar.tsx'; // @req REQ-GJ-107 — Minimierungs-Kanal
 
@@ -92,6 +93,21 @@ export interface TimelineRailProps {
    * // @req REQ-GJ-98
    */
   onSplitRequest?: (task: TaskItem) => void; // @req REQ-GJ-98
+  /**
+   * Optionaler Start-Hook (Phase 6, UI-3): feuert NACH erfolgter Run-Annahme
+   * (startMissionRun accepted) — die Cockpit-Bruecke wechselt daraus die
+   * Sicht zur Werkstatt-Buehne. Die interne Startlogik bleibt unveraendert;
+   * der Startlauf lebt ausschliesslich hier in `startRun` (eine Stelle).
+   * // @req REQ-GJ-110a
+   */
+  onRequestWorkshopStart?: (taskId: string) => void; // @req REQ-GJ-110a
+  /**
+   * Optionale Praesentations-Dichte (Phase 6, UI-3): Pixel je Minute des
+   * Strahls — grosszugige Tages-Ansicht im Cockpit-Tab; ohne Prop gilt die
+   * bewaehrte Drawer-Dichte. Rein lesbar, kein Balance-Param.
+   * // @req REQ-GJ-110a
+   */
+  pxPerMinute?: number; // @req REQ-GJ-110a
 }
 
 /**
@@ -113,13 +129,14 @@ function clampStart(requestedMinute: number, durationMin: number): number {
   return Math.min(Math.max(snapped, earliest), upper); // @req REQ-GJ-95
 }
 
-export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, onSplitRequest, outerTestId }: TimelineRailProps) {
+export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, onSplitRequest, outerTestId, onRequestWorkshopStart, pxPerMinute }: TimelineRailProps) {
   const instant = gate.transitionMs === 0; // calm: alles statisch // @req REQ-GJ-95
+  const ppm = Math.max(0.1, pxPerMinute ?? PX_PER_MINUTE); // Praesentation, kein Balance-Param // @req REQ-GJ-110a
   const gran = Math.max(1, Math.floor(timeblocks.slotGranularityMin)); // @req REQ-GJ-95
   const dayStart = Math.floor(timeblocks.dayStartMinute); // 06:00 // @req REQ-GJ-95
   const dayEnd = Math.floor(timeblocks.dayEndMinute); // 22:00 // @req REQ-GJ-95
   const spanMin = Math.max(gran, dayEnd - dayStart); // ganzzahlige Spanne // @req REQ-GJ-95
-  const spanPx = Math.round(spanMin * PX_PER_MINUTE); // Praesentation, kein Balance-Param
+  const spanPx = Math.round(spanMin * ppm); // Praesentation, kein Balance-Param // @req REQ-GJ-110a
   const scaleY = spanPx / spanMin; // px je Minute (praesentativ)
 
   // Raster-Zellen und Stundenmarken rein aus den Parametern abgeleitet.
@@ -210,6 +227,7 @@ export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, on
     const outcome = actions.startMissionRun(task.id); // @req REQ-GJ-107 — Await-Aequivalent: synchroner Outcome
     if (outcome.accepted) {
       window.dispatchEvent(new CustomEvent(MISSION_RUN_ACCEPTED_EVENT)); // @req REQ-GJ-107 — Drawer minimiert
+      onRequestWorkshopStart?.(task.id); // @req REQ-GJ-110a — Bruecke feuert nur nach Annahme
     }
   };
 
@@ -217,6 +235,11 @@ export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, on
   // Knoepfe friedlich deaktiviert (freundliche Verweigerung vermeiden).
   // // @req REQ-GJ-107
   const runBusy = state.activeRun !== null && state.activeRun !== undefined; // @req REQ-GJ-107
+
+  // Detail-Chevrons nur im Tageskontext: Heute-Tab der Drawer (aeusserer
+  // Rahmen unkonfiguriert) und Cockpit-Tag-Tab; die Wochen-Uebersicht bleibt
+  // bewusst kompakt ohne Panels. // @req REQ-GJ-97
+  const detailsEnabled = outerTestId === undefined || outerTestId === 'timeline-cockpit-tag'; // @req REQ-GJ-97
 
   // Rest nachschieben: fruehester offener Block des Tages ist der Anker;
   // alles Gleichzeitige und Spaetere wandert weich um ein Raster nach hinten.
@@ -324,6 +347,7 @@ export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, on
               const glowing = gate.salience && highlightTaskId === task.id; // vivid: dezenter Glow // @req REQ-GJ-95
               const currentValue = clampStart(start, duration); // Raster-Mitgliedschaft garantieren
               const splitOk = duration >= Math.floor(timeblocks.splitMinPartMin) * 2; // >= 30 via Params // @req REQ-GJ-98
+              const hasChecks = task.checklist.length > 0; // Detail nur mit echten Unterpunkten // @req REQ-GJ-62
               return (
                 <div
                   key={task.id}
@@ -434,6 +458,16 @@ export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, on
                         >
                           <Scissors size={10} aria-hidden="true" />
                         </button>
+                      )}
+                      {detailsEnabled && hasChecks && (
+                        <BlockDetail
+                          task={task}
+                          gate={gate}
+                          onToggle={(taskId, idx) => {
+                            const item = task.checklist[idx];
+                            if (item !== undefined) actions.checkSubItem(taskId, item.id); // @req REQ-GJ-62 — Engine buchtet (+10/+5 engine-seitig)
+                          }}
+                        />
                       )}
                     </div>
                   </div>

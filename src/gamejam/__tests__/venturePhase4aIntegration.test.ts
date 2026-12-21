@@ -133,7 +133,7 @@ function withTasks(state: VentureState, tasks: TaskItem[]): VentureState {
 describe('Resonanz: Takt-Tag hebt die Generator-Rate exakt um floor(Basis * 1,15) (REQ-GJ-82, REQ-GJ-83)', () => {
   it('Am Takt-Tag gilt floor(Basis * (1 + resonancePct/100)) je Stufe, am Folgetag wieder die Basis-Rate', () => {
     const neutral = freshState(T_TODAY);
-    const claimed = claimTaktBonus(neutral, ISO_TODAY, { kernDoneToday: 1, plannedLoad: 0, limit: 8 });
+    const claimed = claimTaktBonus(neutral, ISO_TODAY, { anyPlannedDone: 1, plannedLoad: 0, limit: 8 });
     expect(claimed.claimed).toBe(true); // @req REQ-GJ-83 — Takt-Tag etabliert
     expect(claimed.state.bonusClaims.taktDays).toEqual([ISO_TODAY]); // @req REQ-GJ-83
     // Ohne Takt-Tag bleibt die Faktorkette bitidentisch 1 — der Resonanzterm startet sauber.

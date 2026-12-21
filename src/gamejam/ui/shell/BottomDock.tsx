@@ -1,4 +1,4 @@
-// BottomDock — fixe 56-px-Leiste mit fuenf Hauptwegen: „Aufgaben“, „Stationen“,
+// BottomDock — fixe 56-px-Leiste mit fuenf Hauptwegen: „Cockpit“, „Stationen“,
 // „Expeditionen“, „Schmiede“ und „Forschung & Regal“ sind ALLE aktiv (die
 // Schmiede lebt seit Phase 3 W1/W2, Forschung & Regal seit W4/W5 — das
 // ehemalige Reservat ist ersetzt). Waehrend eine Fundkiste auf der Lande-
@@ -13,6 +13,13 @@ import type { SenseGate } from '../../engine/render/senseGate.ts';
 export interface BottomDockProps {
   tasksActive: boolean;
   onOpenTasks: () => void;
+  /**
+   * Zentrale Aktivierungs-Naht (Phase 6 UI-1): JEDER Dock-Klick wird zuerst
+   * an JamRoot gemeldet, das Ansicht (Cockpit/Werkstatt) und Drawer orchestriert.
+   * Ohne Naht greift der klassische Direkt-Oeffner.
+   * // @req REQ-GJ-108
+   */
+  onEntryActivate?: (id: DockId) => void;
   /** @req REQ-GJ-64 — Stationen aktiv ab Phase 2 W2. */
   stationsActive: boolean;
   onOpenStations: () => void;
@@ -30,7 +37,7 @@ export interface BottomDockProps {
   gate: SenseGate;
 }
 
-type DockId = 'tasks' | 'stations' | 'expeditions' | 'forge' | 'research';
+export type DockId = 'tasks' | 'stations' | 'expeditions' | 'forge' | 'research';
 
 interface DockEntry {
   id: DockId;
@@ -40,7 +47,7 @@ interface DockEntry {
 }
 
 const DOCK_ENTRIES: readonly DockEntry[] = [
-  { id: 'tasks', label: 'Aufgaben', icon: ListChecks, testid: 'venture-dock-tasks' },
+  { id: 'tasks', label: 'Cockpit', icon: ListChecks, testid: 'venture-dock-tasks' }, // @req REQ-GJ-108 — Umbenennung, Testid bleibt
   { id: 'stations', label: 'Stationen', icon: Wrench, testid: 'venture-dock-stations' }, // @req REQ-GJ-64
   { id: 'expeditions', label: 'Expeditionen', icon: Rocket, testid: 'venture-dock-expeditions' }, // @req REQ-GJ-65
   { id: 'forge', label: 'Schmiede', icon: Hammer, testid: 'venture-dock-forge' }, // @req REQ-GJ-71
@@ -86,7 +93,10 @@ export function BottomDock(props: BottomDockProps) {
             key={entry.id}
             type="button"
             data-testid={entry.testid}
-            onClick={openHandler(entry.id)}
+            onClick={() => {
+              if (props.onEntryActivate) props.onEntryActivate(entry.id);
+              else openHandler(entry.id)();
+            }}
             aria-expanded={active}
             className={cn(
               'relative flex h-full w-full flex-col items-center justify-center gap-1 px-1 text-[#F1F5F9]',

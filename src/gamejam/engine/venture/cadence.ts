@@ -236,9 +236,9 @@ export function openCarriedFromPrevDays(state: VentureState, todayIso: string): 
 
 // --- Takt-Bonus (REQ-GJ-83) ----------------------------------------------------
 
-/** Kontext des Takt-Claims: Kernabschlusse heute, geplante Last, Grenze. // @req REQ-GJ-83 */
+/** Kontext des Takt-Claims: erledigte FUER-HEUTE-GEPLANTE Abschluesse (jede/fehlende Ebene), geplante Last, Grenze. // @req REQ-GJ-83, REQ-GJ-112 */
 export interface TaktContext {
-  kernDoneToday: number; // @req REQ-GJ-83
+  anyPlannedDone: number; // @req REQ-GJ-83, REQ-GJ-112
   plannedLoad: number; // @req REQ-GJ-83
   limit: number; // @req REQ-GJ-83
 }
@@ -252,12 +252,13 @@ export interface TaktClaimOutcome {
 }
 
 /**
- * Takt-BONUS: mind. ein Kern-Abschluss heute UND die geplante Last blieb
- * innerhalb der Tagesgrenze — genau EINmal je Kalendertag, guarded durch
- * bonusClaims.taktDays (Reload-fest). Wiederholte Calls am selben Tag sind
- * friedliche No-Ops; der Resonanz-Anteil (resonancePct) liest die Derived-
- * Schicht (Staffel B) direkt aus der Konfiguration.
- * // @req REQ-GJ-83
+ * Takt-BONUS: mind. EINE erledigte, FUER-HEUTE-GEPLANTE Quest (jede oder
+ * fehlende Ebene) UND die geplante Last blieb innerhalb der Tagesgrenze —
+ * genau EINmal je Kalendertag, guarded durch bonusClaims.taktDays
+ * (Reload-fest). Wiederholte Calls am selben Tag sind friedliche No-Ops;
+ * der Resonanz-Anteil (resonancePct) liest die Derived-Schicht (Staffel B)
+ * direkt aus der Konfiguration.
+ * // @req REQ-GJ-83, REQ-GJ-112
  */
 export function claimTaktBonus(
   state: VentureState,
@@ -267,11 +268,11 @@ export function claimTaktBonus(
   if (state.bonusClaims.taktDays.includes(todayIso)) {
     return { state, claimed: false, cells: 0, stardust: 0 }; // @req REQ-GJ-83 — bereits gezahlt
   }
-  const kernDone = Math.floor(context.kernDoneToday); // @req REQ-GJ-83
+  const anyPlannedDone = Math.floor(context.anyPlannedDone); // @req REQ-GJ-83, REQ-GJ-112
   const plannedLoad = Math.floor(context.plannedLoad); // @req REQ-GJ-83
   const limit = Math.floor(context.limit); // @req REQ-GJ-83
-  if (kernDone < 1 || plannedLoad > limit) {
-    return { state, claimed: false, cells: 0, stardust: 0 }; // @req REQ-GJ-83 — Bedingungen offen
+  if (anyPlannedDone < 1 || plannedLoad > limit) {
+    return { state, claimed: false, cells: 0, stardust: 0 }; // @req REQ-GJ-83, REQ-GJ-112 — Bedingungen offen
   }
   const cells = cdParams.taktBonus.cells; // @req REQ-GJ-83
   const stardust = cdParams.taktBonus.stardust; // @req REQ-GJ-83

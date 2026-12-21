@@ -24,6 +24,12 @@
 //   der Live-Stat-UEbersicht messbar.
 // - (e) Relikt-Regal-Drawer: genau 6 Plaetze mit Herkunftszeile und
 //   publizierter Chance; Vergleichsshots Ruhig (calm) vs. Lebhaft (vivid).
+//
+// NAV-ADAPTION PHASE 6 (Boot=Cockpit, REQ-GJ-108): alle Drawer-Wegaenge
+// laufen ueber die Dock-Faecher (forge/research) — diese schalten SELBST
+// auf die Werkstatt-Buehne. gotoSeeded raeumt nach jedem Laden den nicht-
+// blockierenden Tages-Einstieg (REQ-GJ-100) per Esc (clearDayEntrance) —
+// rein navigative Haushaelte, fachliche Assertions unangetastet.
 
 import { test, expect, type Page } from '@playwright/test';
 
@@ -108,6 +114,16 @@ function attachCleanliness(page: Page, sink: string[]): void {
   page.on('pageerror', (err) => sink.push(`pageerror: ${err.message}`));
 }
 
+/**
+ * Boot = Cockpit (Phase 6 UI-1): den nicht-blockierenden Tages-Einstieg
+ * (REQ-GJ-100) per Esc raemen, bevor irgendwelche Dock-/Drawer-Ziele
+ * getroffen werden — rein navigativ, ohne fachliche Wirkung.
+ */
+async function clearDayEntrance(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400); // Exit-Fade der Overlay-Schicht einschliessen
+}
+
 /** Kaltladen, Seed injizieren, neu laden — Seed gilt ab dem ersten Render. */
 async function gotoSeeded(
   page: Page,
@@ -123,6 +139,7 @@ async function gotoSeeded(
   );
   await page.reload();
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15_000 });
+  await clearDayEntrance(page);
 }
 
 /** TopBar-Zahlenfeld (verschachtelte Zahlspanne, crate-delivery-Muster). */
@@ -413,6 +430,7 @@ test('Modul in Slot 1: Generator-Bonus springt messbar, ch3-Banner genau einmal 
   // RELOAD: Slot belegt, Stats identisch, Paid-Flag beharrt, KEIN Banner.
   await page.reload();
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15_000 });
+  await clearDayEntrance(page);
   await page.waitForTimeout(2_500);
   await expect(page.getByTestId('banner-card')).toHaveCount(0);
   expect(await readCounter(page, 'venture-parts')).toBe(100);

@@ -2,11 +2,12 @@
 // 460 px Breite, Fokus-Falle waehrend offen, Fokus-Restore beim Schliessen,
 // Esc- und Backdrop-Schliessen. Das Overlay fuellt NUR den Bereich zwischen
 // TopBar (52 px) und BottomDock (56 px) — Inset top 52 / bottom 56, Hoehe
-// calc(100 % - 108 px) — und bleibt mit z-10 unterhalb der z-20-Leisten:
-// Beide Leisten sind jederzeit voll sicht- und bedienbar. GESCHLOSSEN wird
-// nichts ueber der Buehne gerendert — kein Overlay-Rest, 0 px Overhang.
-// Einflug 0,25 s via Framer Motion, in calm sofort ohne Bewegung.
-// // @req REQ-GJ-59
+// calc(100 % - 108 px) — und liegt mit z-30 UEBER dem z-20-BottomDock
+// (FIX-1a: sonst blieben Footer-Buttons im Dialogbereich unerreichbar),
+// während TopBar/HUD-Flächen unangetastet bleiben: Optik und Insets sind
+// identisch. GESCHLOSSEN wird nichts ueber der Buehne gerendert — kein
+// Overlay-Rest, 0 px Overhang. Einflug 0,25 s via Framer Motion, in calm
+// sofort ohne Bewegung. // @req REQ-GJ-59
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -95,7 +96,11 @@ export function DrawerShell({ open, onClose, title, instant = false, children }:
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed bottom-[56px] left-0 right-0 top-[52px] z-10"
+          // FIX-1a (Okklusion): z-30 hebt Dialog/Backdrop UEBER den z-20-
+          // BottomDock — robuster als pb-Reserve, da Okklusion ein Stapel-
+          // problem ist, kein Abstandsproblem; Insets/Optik unveraendert.
+          // // @req REQ-GJ-108
+          className="fixed bottom-[56px] left-0 right-0 top-[52px] z-30"
           initial={false}
         >
           <motion.div

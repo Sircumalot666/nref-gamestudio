@@ -18,6 +18,13 @@
 // - (iii) Remount-Sicherheit: v4-Save mit bereits wartender Kiste ->
 //   Drawer MANUELL geoeffnet bleibt DAUERHAFT offen (kein Zwangs-Close,
 //   kein Loop), Esc schliesst ruehrig.
+//
+// NAV-ADAPTION PHASE 6 (Boot=Cockpit, REQ-GJ-108): der Start landet in der
+// Cockpit-Overview; der Dock-Fachweg expeditions schaltet SELBST auf die
+// Werkstatt-Buehne und legt den Drawer darauf. Vor dem ersten Dock-Kontakt
+// wird der nicht-blockierende Tages-Einstieg (REQ-GJ-100) per Esc geraeumt
+// (clearDayEntrance) — rein navigative Haushaelte, keine fachliche
+// Behauptung ist veraendert oder entschaerft.
 
 import { test, expect, type Page } from '@playwright/test';
 
@@ -52,6 +59,17 @@ async function readPartsSettled(page: Page): Promise<number> {
     throw new Error('TopBar noch unstabil');
   }).toPass({ intervals: [200, 400, 800], timeout: 8000 });
   return last;
+}
+
+/**
+ * Boot landet im Cockpit (Phase 6 UI-1); der nicht-blockierende Tages-
+ * Einstieg (REQ-GJ-100) schliesst auf Esc zuverlaessig. Ein einzelnes Esc
+ * PLUS Exit-Fade-Wartezeit raeumt ihn weg, bevor Dock-/Buehnen-Ziele
+ * erstmals getroffen werden — rein navigativ, ohne fachliche Wirkung.
+ */
+async function clearDayEntrance(page: Page): Promise<void> {
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400); // Exit-Fade der Overlay-Schicht einschliessen
 }
 
 /**
@@ -115,6 +133,9 @@ test('Kisten-Lieferpfad: Drawer-Auto-Close bei crateReady, Scrim-Stelle klickbar
   await page.goto('/');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15_000 });
   expect(await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)).toBeNull();
+
+  // Tages-Einstieg geraeumt, bevor der erste Dock-Fachweg bedient wird.
+  await clearDayEntrance(page);
 
   const partsBefore = await readPartsSettled(page);
   expect(partsBefore).toBe(0);
@@ -187,6 +208,9 @@ test.describe('Portrait-Klammer', () => {
     await page.goto('/');
     await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15_000 });
 
+    // Tages-Einstieg geraeumt, bevor der Dock-Fachweg bedient wird.
+    await clearDayEntrance(page);
+
     await page.getByTestId('venture-dock-expeditions').click();
     await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('sector-start-s1').click();
@@ -235,6 +259,11 @@ test('Remount-Guard: Save mit wartender Kiste, Drawer manuell geoeffnet bleibt o
   );
   await page.reload();
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15_000 });
+
+  // Tages-Einstieg geraeumt (der Seed enthaelt kein dayEntranceDismissedISO),
+  // bevor Dock-Dot und Fachweg bedient werden.
+  await clearDayEntrance(page);
+
   await expect(page.getByTestId('venture-dock-crate-dot')).toBeVisible({ timeout: 5_000 });
 
   // Manuelles Oeffnen BEI bereits wahrer Kiste: der Drawer MUSS dranbleiben.

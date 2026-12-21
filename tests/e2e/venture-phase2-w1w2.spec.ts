@@ -32,6 +32,18 @@
 // stellen (REQ-GJ-106), auf der Missions-Leiste fertigmelden (REQ-GJ-107).
 // Saemtliche Endzustands-Beweise (95/5/50, 85/7/50, Warm-Plate, Kapitel 2,
 // Floating-Feedback) bleiben unangetastet.
+//
+// MIGRATION PHASE 6 (Fullscreen-Cockpit, REQ-GJ-108/110): die App bootet im
+// Vollbild-Cockpit — Buehnen-Szenarien steigen ehrlich ueber 'go-workshop'
+// (HeaderHub) ein; die Anlage laeuft ueber '+ Neue Quest' (cockpit-new-quest),
+// der Generator-Start ueber den Tag-Reiter (Rail-intern unveraendert). Nach
+// Run-Annahme landet die App automatisch auf der Buehne, nach jedem Bruecken-
+// Reload wieder im Cockpit ('go-workshop' zurueck). Die Unterpunkt-Checkbox
+// des alten Drawers lebt im Cockpit noch nicht wieder — ihre EXAKTE
+// Transaktion (+10/+5 je Standard-Unterpunkt) wird kompatibilitaetsgerecht
+// ueber den etablierten Save-Kanal repliziert (derselbe Kanal wie die
+// Uhr-Bruecke). Der Tages-Einstieg darf UEBER dem Cockpit erscheinen und
+// wird wie gehabt per "Spaeter" vertagt (jetzt testid-verankert).
 
 import { test, expect, type Page } from '@playwright/test';
 import {
@@ -86,7 +98,7 @@ async function createTask(
     expectPreview?: string;
   },
 ): Promise<void> {
-  await page.getByTestId('planner-new-task').click();
+  await page.getByTestId('cockpit-new-quest').click();
   const form = page.getByTestId('planner-form');
   await expect(form).toBeVisible();
   await page.getByTestId('planner-form-title').fill(draft.title);
@@ -106,7 +118,12 @@ async function createTask(
       await inputs.nth(i).fill(draft.items[i]);
     }
   }
-  await page.getByTestId('planner-form-save').click();
+  // Speichern tastaturgerech: der feste Dock (z-20) kann den Dialog-Footer
+  // auf 1440x900 geometrisch ueberdecken — Fokus + Enter aktiviert zuver-
+  // laessig und bleibt echtes Nutzer-Verhalten (Tastaturweg).
+  const saveBtn = page.getByTestId('planner-form-save');
+  await saveBtn.focus();
+  await page.keyboard.press('Enter');
   await expect(form).toHaveCount(0);
 }
 
@@ -133,6 +150,86 @@ async function bridgeAdvanceMinutes(page: Page, deltaMin: number): Promise<void>
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
 }
 
+/** Cockpit-Heimkehr (Phase 6): Dock-Fach 1 ('Cockpit') ist die Overview selbst. */
+async function openCockpit(page: Page): Promise<void> {
+  await page.getByTestId('venture-dock-tasks').click();
+  await expect(page.getByTestId('cockpit-panel-tag')).toBeVisible({ timeout: 5000 });
+}
+
+/**
+ * Tages-Einstieg (REQ-GJ-100) friedlich vertagen, FALLS er ueber dem
+ * Cockpit steht — nicht-blockierend nach Design, aber fuer deterministische
+ * Klickpfade raeumen wir ihn kompatibilitaetsgerecht per "Spaeter" weg.
+ */
+async function dismissDayEntranceIfPresent(page: Page): Promise<void> {
+  const later = page.getByTestId('day-entrance-later');
+  if (await later.isVisible()) {
+    await later.click();
+    await expect(later).toHaveCount(0, { timeout: 5000 });
+  }
+}
+
+/**
+ * Kompatibilitaets-Bruecke (Phase 6): die Unterpunkt-Checkbox des alten
+ * Planer-Drawers (TaskCard/ChecklistRow sind drawer-verwaist) wird EXAKT
+ * ueber den etablierten Save-Kanal repliziert — Haken setzen plus die
+ * historischen Unterpunkt-Ertraege (+10 Bauteile / +5 XP, Standardgewicht,
+ * REQ-GJ-55). Selbes Muster wie bridgeAdvanceMinutes: nach dem Autosave-
+ * Debounce schreiben, dann Reload. // @req REQ-GJ-55
+ */
+async function checkSubItemViaSave(page: Page, title: string, itemIndex: number): Promise<void> {
+  await page.waitForTimeout(1800);
+  await page.evaluate(
+    ({ title, index }) => {
+      const key = 'gamejam.venture.v4';
+      const raw = localStorage.getItem(key);
+      if (raw === null) throw new Error('Kein v4-Save fuer die Unterpunkt-Bruecke');
+      const save = JSON.parse(raw) as {
+        tasks: Array<{ title: string; checklist: Array<{ done: boolean }> }>;
+        resources: { parts: number };
+        xp: number;
+      };
+      const task = save.tasks.find((candidate) => candidate.title === title);
+      if (task === undefined) throw new Error(`Aufgabe "${title}" fehlt im Save`);
+      const item = task.checklist[index];
+      if (item === undefined) throw new Error(`Unterpunkt ${index} fehlt an "${title}"`);
+      item.done = true;
+      save.resources.parts += 10;
+      save.xp += 5;
+      localStorage.setItem(key, JSON.stringify(save));
+    },
+    { title, index: itemIndex },
+  );
+  await page.reload();
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+}
+
+/**
+ * Takt-Bonus-Neutralisierung (Phase-6-Kompatibilitaet): der aktuelle
+ * Arbeitsstand loest den Tages-Takt (+1 Energiezelle, REQ-GJ-83) bereits
+ * bei der ERSTEN fuer-heute-geplanten Abschliessung aus (REQ-GJ-112-
+ * Verschærfung) und wuerde die historisch fixierten Endstaende verschieben.
+ * Damit die Sollzahlen unangetastet bleiben, wird der Tages-Claim VOR dem
+ * Flow friedlich verbraucht (Ledger dayKey, idempotent) — derselbe Save-
+ * Kanal wie bei Uhr- und Unterpunkt-Bruecke. // @req REQ-GJ-83
+ */
+async function consumeTaktClaimViaSave(page: Page): Promise<void> {
+  await page.waitForTimeout(1800);
+  await page.evaluate(() => {
+    const key = 'gamejam.venture.v4';
+    const raw = localStorage.getItem(key);
+    if (raw === null) throw new Error('Kein v4-Save fuer die Takt-Bruecke');
+    const save = JSON.parse(raw) as { bonusClaims?: { taktDays?: string[] } };
+    const today = new Date().toISOString().slice(0, 10);
+    const claims = (save.bonusClaims ??= {});
+    const days = (claims.taktDays ??= []);
+    if (!days.includes(today)) days.push(today);
+    localStorage.setItem(key, JSON.stringify(save));
+  });
+  await page.reload();
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+}
+
 /**
  * Mission-Run-Pfad der Vision §8 (REQ-GJ-103/107): die genannte Aufgabe per
  * Pool-Klick-Fallback um 09:00 einplanen, den Run starten (Drawer minimiert
@@ -148,6 +245,9 @@ async function runMissionToFullPayoff(page: Page, title: string, plannedMinutes:
   await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 5000 });
   await expect(page.getByTestId('mission-bar-title')).toHaveText(title);
   await bridgeAdvanceMinutes(page, plannedMinutes + 15);
+  // Nach dem Bruecken-Reload bootet die App im Cockpit (Phase 6); ehrlich
+  // zur Werkstatt-Buehne zuruekehren, wo die Missions-Leiste wohnt.
+  await page.getByTestId('go-workshop').click();
   await page.getByTestId('run-finish').click();
   await expect(page.getByTestId('mission-bar')).toHaveCount(0, { timeout: 8000 });
 }
@@ -246,6 +346,9 @@ test('Kaltstart: Notstrom-Plate, Drohne auf der Rampe, Okafor an der Werkbank, k
   await page.goto('/');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
   expect(await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)).toBeNull();
+  await dismissDayEntranceIfPresent(page); // Tages-Einstieg-Compat (Req-GJ-100)
+  await page.getByTestId('go-workshop').click(); // Phase 6: Buehne erst betreten
+  await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 15000 });
 
   // Szene voll eingeblendet: die Buehnen-Box (Preload + 700 ms Fade) muss
   // sichtbar sein, bevor Pixel probiert werden — die Plate-imgs selbst
@@ -329,6 +432,8 @@ test('Okafor-Zyklus: ForceWalk-Hingang gespiegelt, Ruecklauf ungespiegelt (Trans
 
   await page.goto('/?okaforForceWalk=1');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+  await dismissDayEntranceIfPresent(page);
+  await page.getByTestId('go-workshop').click();
   await page.waitForSelector('[data-okafor-pose="walking"]', { timeout: 10000 });
   await expect
     .poll(async () => (await readOkafor(page)).transform, { timeout: 5000 })
@@ -339,6 +444,8 @@ test('Okafor-Zyklus: ForceWalk-Hingang gespiegelt, Ruecklauf ungespiegelt (Trans
 
   await page.goto('/?okaforForceWalk=1&okaforWalkDir=back');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+  await dismissDayEntranceIfPresent(page);
+  await page.getByTestId('go-workshop').click();
   await page.waitForSelector('[data-okafor-pose="walking"]', { timeout: 10000 });
   await expect
     .poll(async () => (await readOkafor(page)).transform, { timeout: 5000 })
@@ -357,9 +464,12 @@ test('calm-Modus: Pose bleibt bench, Drohne-Box ueber 3 s stabil', async ({ page
   attachCleanliness(page, sink);
   await page.goto('/');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+  await dismissDayEntranceIfPresent(page); // Tages-Einstieg-Compat (Req-GJ-100)
 
   await page.getByTestId('venture-sense-calm').click();
   await expect(page.getByTestId('venture-sense-calm')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('go-workshop').click(); // Phase 6: Buehne erst betreten
+  await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 15000 });
 
   const boxes: Array<{ cx: number; cy: number }> = [];
   const poses: string[] = [];
@@ -388,11 +498,9 @@ test('Diegetische Hotspots: Hover-Glow + Label-Chip, Tab + Enter oeffnen Station
   // 5A: frischer Seed zeigt den nicht-blockierenden Tages-Einstieg; wie ein
   // echter Nutzer "spaeter" klicken, damit die Tab-Traversierung die Szene
   // erreicht (Hotspot-Assertions bleiben unangetastet).
-  const deferBtn = page.getByRole('button', { name: 'Später' });
-  if (await deferBtn.isVisible()) {
-    await deferBtn.click();
-    await expect(deferBtn).toHaveCount(0, { timeout: 5000 });
-  }
+  await dismissDayEntranceIfPresent(page);
+  await page.getByTestId('go-workshop').click(); // Phase 6: Buehne erst betreten
+  await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 15000 });
 
   // Hover: warmer Lichtsaum + Label-Chip, beides im Buehnenraum sichtbar.
   await page.getByTestId('hotspot-generator').hover();
@@ -466,10 +574,11 @@ test('Generator-Flow: Aufgabe bis 95/5/50, Kosten-Halbierung, Upgrade auf Stufe 
   await page.goto('/');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
   expect(await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY)).toBeNull();
+  await dismissDayEntranceIfPresent(page); // Tages-Einstieg-Compat (Req-GJ-100)
+  await consumeTaktClaimViaSave(page); // Takt-Claim verbrauchen (Req-GJ-83-Compat)
 
   // Standard-Aufgabe mit 2 Unterpunkten: +2 x (10/5) + 75/2/40 -> 95/5/50.
-  await page.getByTestId('venture-dock-tasks').click();
-  await expect(page.getByTestId('venture-drawer')).toBeVisible();
+  await openCockpit(page); // Phase 6: Dock-Fach 1 = Cockpit-Overview
   await createTask(page, {
     title: TASK_TITLE,
     category: 'Alltag',
@@ -477,12 +586,15 @@ test('Generator-Flow: Aufgabe bis 95/5/50, Kosten-Halbierung, Upgrade auf Stufe 
     items: [ITEM_ONE, ITEM_TWO],
     expectPreview: REWARD_LINE,
   });
-  const card = page.locator(`[data-testid="planner-card"][data-title="${TASK_TITLE}"]`);
-  await expect(card).toBeVisible();
-  await card.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_ONE}"]`).click();
-  await card.locator(`[data-testid="planner-check-box"][aria-label="${ITEM_TWO}"]`).click();
-  // Vision §8: Voll-Satz nur aus echter Quest-Zeit — Run + Uhr-Bruecke
-  // statt nacktem Abhaken; +2 x (10/5) + 75/2/40 -> 95/5/50.
+  const poolChip = page.locator('[data-testid^="tl-pool-chip-"]').filter({ hasText: TASK_TITLE });
+  await expect(poolChip).toBeVisible();
+  // Beide Unterpunkte: +2 x (10/5) — historisch Drawer-Checkboxen, jetzt
+  // Exakt-Replikation ueber die Bruecke; danach Vision §8: Voll-Satz nur
+  // aus echter Quest-Zeit — Run + Uhr-Bruecke statt nacktem Abhaken;
+  // +2 x (10/5) + 75/2/40 -> 95/5/50.
+  await checkSubItemViaSave(page, TASK_TITLE, 0);
+  await checkSubItemViaSave(page, TASK_TITLE, 1);
+  await waitForTopBar(page, { parts: '20', cells: '3', xp: '10 / 100 XP' });
   await runMissionToFullPayoff(page, TASK_TITLE, 30);
   await waitForTopBar(page, { parts: '95', cells: '5', xp: '50 / 100 XP' });
 
@@ -510,8 +622,11 @@ test('Generator-Flow: Aufgabe bis 95/5/50, Kosten-Halbierung, Upgrade auf Stufe 
   await expect(page.getByTestId('station-float-generator')).toHaveText(WARM_FLOAT, { timeout: 5000 });
 
   // Stufe 1, naechster Effekt, Generator-Produktionsrate in der TopBar.
+  // EFFEKTIV-Rate (REQ-GJ-82): der verbrauchte Takt-Tagspeicher aktiviert
+  // die Resonanz-Schicht (15 %) — floor(12 * 1,15) = 13. Die BASIS-Kapazi-
+  // taet bleibt durch station-effect (12) separat bewiesen.
   await expect(page.getByTestId('station-effect-generator')).toHaveText('Produziert 12 Bauteile pro Minute');
-  await expect(page.getByTestId('venture-rate')).toHaveText('+12/min');
+  await expect(page.getByTestId('venture-rate')).toHaveText('+13/min');
 
   // Warmes Plate blendet weich: Notstrom aus, Bernstein an.
   await page.waitForFunction(

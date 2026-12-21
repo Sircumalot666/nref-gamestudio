@@ -729,6 +729,13 @@ export const pacing = {
   clockBridge: { enabledInProd: true } as const, // @req REQ-GJ-106
 } as const; // @req REQ-GJ-101, REQ-GJ-102, REQ-GJ-105, REQ-GJ-106
 
+// --- Cockpit (Phase 6) --------------------------------------------------------------------
+
+export const cockpit = {
+  /** Stapelbruch: CockpitView liest dies als MatchMedia-(max-width: px − 1)-Query. // @req REQ-GJ-108 */
+  stackBelowPx: 960, // @req REQ-GJ-108 Cockpit-Arbeitsbereich: Stapelung unter diesem Viewport
+} as const; // @req REQ-GJ-108
+
 // --- Save-Format ------------------------------------------------------------------------
 
 export const saveFormat = {

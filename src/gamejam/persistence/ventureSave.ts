@@ -1398,6 +1398,30 @@ export function loadVentureState(storage: StorageLike, nowMs: number, saveKey: s
   return parsed ?? createFreshVentureState(nowMs);
 }
 
+/**
+ * Reset-Pfad (Phase 6, W3): erzeugt den Frischzustand der Fabrik und über-
+ * schreibt den EINEN v4-Save-Key ATOMAR mit seinem Serialized-Blob — genau
+ * EIN setItem, kein Remove-Gap zwischen Löschen und Schreiben. Alt-Keys
+ * (LEGACY_SAVE_KEYS) bleiben vollständig unberührt (weder Lese- noch Lösch-
+ * pfad existiert). Mit übergebenem Scheduler werden zusätzlich ausstehen-
+ * de Autosave-Timer gestoppt, Dirty-Flags gelöscht und die interne Multi-
+ * Tab-Baseline (lastOwnSerialized) auf den FRISCHEN Blob gesetzt — der
+ * nächste Eigen-Schrieb erkennt dadurch keinen Schein-Fremd-Diff (Rebasi-
+ * line-Neutralisation), der Alt-Zustand kann nicht revived werden. Rückga-
+ * be: der frische State (exakte Semantik der Fabrik).
+ * // @req REQ-GJ-113
+ */
+export function resetVentureSave(
+  opts?: { scheduler?: VentureSaveScheduler; storage?: StorageLike },
+): VentureState {
+  const storage = opts?.storage ?? resolveStorage(); // @req REQ-GJ-113 — Test-Injektion, Default echter Speicher
+  const fresh = createFreshVentureState(); // @req REQ-GJ-113 — echte Fabrik-Initialwerte
+  const blob = serializeVentureState(fresh); // @req REQ-GJ-113
+  storage.setItem(VENTURE_SAVE_KEY, blob); // @req REQ-GJ-113 — EIN atomarer Schrieb
+  opts?.scheduler?.rebaseline(blob); // @req REQ-GJ-113 — Autosave-Baseline neutralisiert
+  return fresh;
+}
+
 // --- Scheduler: Dirty-Tracking + Debounce + Flush ------------------------------
 
 /** Abhaengigkeiten des Save-Schedulers (alles test-injizierbar). // @req REQ-GJ-56 */
@@ -1470,6 +1494,30 @@ export class VentureSaveScheduler {
 
   writeCount(): number {
     return this.writes;
+  }
+
+  /**
+   * Oeffentliche Baseline-Lesung (Phase 6, REQ-GJ-113): aktueller Anker-Raw
+   * des letzten EIGENEN Schriebs (null bis zum ersten Eigen-Schrieb) —
+   * Grundlage der Selbst-Echo-Unterscheidung bei der Storage-Adoption.
+   * // @req REQ-GJ-113
+   */
+  serializedBaseline(): string | null {
+    return this.lastOwnSerialized; // @req REQ-GJ-113
+  }
+
+  /**
+   * Rebaseline (Phase 6, REQ-GJ-113): haelt ausstehende Autosave-Timer an,
+   * loescht das Dirty-Flag und setzt die Multi-Tab-Baseline AUF DEN GEGE-
+   * BENEN ROHBLOB (Diff-Neutralisation). Nach einem Persistenz-Reset sieht
+   * der folgende Eigen-Schrieb den Frisch-Blob als EIGEN an — kein Forei-
+   * gnConflict-False-Positive, kein Revival des Alt-Zustands.
+   * // @req REQ-GJ-113
+   */
+  rebaseline(serializedBlob: string): void {
+    this.clearTimer(); // @req REQ-GJ-113 — Pending-Timer weg
+    this.dirty = false; // @req REQ-GJ-113 — Dirty-Flags zurueckgesetzt
+    this.lastOwnSerialized = serializedBlob; // @req REQ-GJ-113 — Diff-Neutralisation
   }
 
   /** Haelt ausstehende Timer an (Test-Teardown / Store-Dispose). */

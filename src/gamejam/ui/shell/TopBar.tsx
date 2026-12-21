@@ -5,10 +5,11 @@
 // Eigen-Animation; Uebergangszeiten folgen dem Reiz-Modus (calm = sofort).
 // // @req REQ-GJ-59
 
-import { Award, Cog, Flag, Sparkles, Star, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Award, Cog, Compass, Flag, Layers, Sparkles, Star, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
 import { cn } from '../cn.ts';
 import type { ChapterProgressData } from '../../engine/venture/chapters.ts';
 import type { Sense } from '../../engine/ventureTypes.ts';
+import type { CockpitViewName } from '../cockpit/CockpitView.tsx';
 
 const SENSE_SEGMENTS: ReadonlyArray<{ value: Sense; label: string }> = [
   { value: 'calm', label: 'Ruhig' },
@@ -53,6 +54,9 @@ export interface TopBarProps {
   onToggleMute: () => void;
   /** calm: keine CSS-Uebergangszeiten am Chrom (Sensory-Disziplin). */
   instant: boolean;
+  /** Aktive Hauptansicht (Phase 6 UI-1): Cockpit-Overview oder Werkstatt. // @req REQ-GJ-108 */
+  activeView: CockpitViewName;
+  onViewChange: (view: CockpitViewName) => void;
 }
 
 export function TopBar(props: TopBarProps) {
@@ -170,6 +174,49 @@ export function TopBar(props: TopBarProps) {
       </div>
 
       <div className="min-w-0 flex-1" />
+
+      {/* Ansichts-Umschalter (Phase 6 UI-1): ruhiges Zwei-Segment-Chrom,
+          ohne Animation, aktiver Zustand nur farblich. // @req REQ-GJ-108 */}
+      <div
+        role="group"
+        aria-label="Ansicht"
+        className="flex shrink-0 items-center rounded-md border border-[rgba(148,163,184,0.12)] p-0.5"
+      >
+        <button
+          type="button"
+          data-testid="view-switch-cockpit"
+          aria-pressed={props.activeView === 'cockpit'}
+          title="Cockpit"
+          onClick={() => props.onViewChange('cockpit')}
+          className={cn(
+            'whitespace-nowrap rounded px-2 py-1 text-[11px]',
+            hover,
+            props.activeView === 'cockpit'
+              ? 'bg-[rgba(56,189,248,0.15)] text-[#38BDF8]'
+              : 'text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+          )}
+        >
+          <Compass size={12} className="mr-1 inline align-[-2px]" aria-hidden="true" />
+          <span className="hidden sm:inline">Cockpit</span>
+        </button>
+        <button
+          type="button"
+          data-testid="view-switch-workshop"
+          aria-pressed={props.activeView === 'workshop'}
+          title="Werkstatt"
+          onClick={() => props.onViewChange('workshop')}
+          className={cn(
+            'whitespace-nowrap rounded px-2 py-1 text-[11px]',
+            hover,
+            props.activeView === 'workshop'
+              ? 'bg-[rgba(56,189,248,0.15)] text-[#38BDF8]'
+              : 'text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+          )}
+        >
+          <Layers size={12} className="mr-1 inline align-[-2px]" aria-hidden="true" />
+          <span className="hidden sm:inline">Werkstatt</span>
+        </button>
+      </div>
 
       <button
         type="button"

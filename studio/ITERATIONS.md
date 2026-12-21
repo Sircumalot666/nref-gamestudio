@@ -2199,3 +2199,66 @@ Keine Multiplayer-/Sync-Features, keine neuen Waehrungen, keine Push-Benachricht
 6. Gen-1-Privileg: Vision nennt den Einstiegs-Moment explizit; alle hoeheren Stufen reifen. Designentscheidung, nicht belegt.
 
 — Ende Phase 5B (Spec) —
+---
+
+## Phase 6 — Cockpit-Architektur (SPEC, REQ-GJ-108..114, beschlossen 21.12.2026)
+Grundlage: GAME_VISION.md §9 (Z.128-142) + PLAYTEST.md Runde 2. Alles in `src/gamejam/`; Save v4 additiv (aktivView NICHT persistiert); 0 Emojis; Ganzzahlen via Math.floor; SensoryContext calm/balanced/vivid überall respektiert. Debatten-Konsens integriert (siehe W7).
+
+### REQ-GJ-108 — Zwei Hauptansichten & Navigation
+- Runtime-State `activeView: 'cockpit' | 'workshop'` in JamRoot (Standard `'cockpit'`, NICHT im Save).
+- Cockpit füllt den ganzen Raum zwischen TopBar (52px) und Dock (56px); Werkstatt-Ansicht blendet Cockpit komplett aus: Bühne >= 75% frei, nur TopBar/Dock + ggf. MissionBar/MissionPayoffFx/Abhol-Anker/OfflineModal/DayEntrance/KapitelBanner wie gehabt.
+- BottomDock: Label/Button 1 umbenannt `Aufgaben` -> `Cockpit` (Icon ListChecks behalten, testid `venture-dock-tasks` BEIBEHALTEN fuer E2E-Stabilität). Klick im Workshop-Modus -> zurück ins Cockpit (Drawers zu). Klick auf `Stationen|Expeditionen|Schmiede|Forschung & Regal` aus dem Cockpit -> Wechsel nach workshop UND oeffnet den jeweiligen Drawer.
+- TopBar erhält am Flex-Spacer einen kompakten Ansichts-Umschalter (2 Segmente `Cockpit`/`Werkstatt`, testids `view-switch-cockpit`/`view-switch-workshop`); TopBar bleibt <= 52px, exakt 1 Audio-Button, 1 Reiz-Fläche unangetastet.
+
+### REQ-GJ-109 — Cockpit-Kopfzeile (Hub „Von hier überall hin")
+- Links ruhige Chips: `Last belegt/Limit`, `Minuten / 240` (volle Ausbeute-Grenze), Puffer-Zellen mit Einlösen-Button bei Leicht/Ruhe (existierende Logik wiederverwenden), Leitstern-Kurzstatus (Titel + Etappe x/y oder leer-Zustand).
+- Klickbare Live-Sprungpunkte (nur sichtbar wenn zutreffend): `Kiste bereit` -> workshop + Expeditions-Drawer; `Ausbau fertig — Abnehmen` -> workshop (Abhol-Anker fokussiert, Drawer geschlossen); `Expedition läuft` -> workshop + Expeditions-Drawer; `Forschung offen` (forschbare Knoten vorhanden) -> workshop + Forschungs-Drawer. Datenquellen: vorhandener Snapshot-Selector, KEINE duplizierte Business-Logik.
+- Laufschild-Run-Chip (Debatten-Konsens): Solange ein Run aktiv ist, arbeiten seine Uhren ansichts-unabhängig weiter. GENAU EIN Live-Chip im Kopf = Rückkehr-Jump zum aktiven Run (workshop, Drawer zu). Farbe Violett #A78BFA, niemals rot, keine Warn-Rhetorik, Fenster-Formulierung („läuft noch ~X min"). vivid/balanced: minutengenaue Restzeit + max. ein kurzer dezenter Aufhell-Impuls bei Phasenwechsel; calm: komplett statisch, gleicher Text, null Animation, kein Sekunden-Countdown, kein Puls.
+- Geschützter Button `Neustart` (confirm-Icon, testid `cockpit-reset`) öffnet Bestätigungs-Modal (`cockpit-reset-dialog`, Bestätigen-Button `cockpit-reset-confirm`, Abbrechen `cockpit-reset-cancel`) -> ruft `resetVentureSave()` (REQ-GJ-113).
+- Primaer-Button `Zur Werkstatt` (testid `go-workshop`) rechts im Kopf.
+
+### REQ-GJ-110 — Cockpit-Arbeitsbereich (linke Hauptspalte ~70 %)
+- Wrapper: Desktop-Grid 70/30, unter 960px vertikale Stapelung (Param `cockpit.stackBelowPx` in jamParameters.ts). Großzügiges Spacing, wenig verschachtelte Rahmen, klare Hierarchie.
+- 5 Reiter (testids `cockpit-tab-tag|-woche|-leitstern|-ideen|-rueckblick`, Panels analog):
+  - `Tag`: Luftiger Zeitstrahl 06:00-22:00 (bestehende TimelineRail-Logik wiederverwendet, breitere Blocks/Typo), direkter `Starten`-Button pro Block -> WECHSELT AUTOMATISCH nach workshop UND startet den Mission-Run (gleicher Pflicht-Pfad wie bisher: Schaetzung vorhanden, sonst Dialog). `Teilen`, Verschieben (DnD + Klick), `Rest nachschieben`, einklappbarer `Vorrat` (testid `cockpit-vorrat-toggle`). KEINE Start/Kern/Ausklang-Schicht-UI mehr (LayerBand entfernt aus dieser Ansicht; Layer-Daten bleiben im Save unangetastet).
+  - `Woche`: ECHTE 7-Spalten-Kalenderansicht Mo-So nebeneinander (Desktop); auf 390px sauber horizontal scrollbar/kompakt. Pro Spalte: Datum, kompakter Last-Balken, Tages-Modus als KLAPP-CHIP (Popover, testid `week-mode-chip-<idx>`, kein offener Dropdown-Block), geplante Quests mit Dauer; Drag-and-Drop UND Klick-Verschiebung zwischen allen 7 Tagen (testids `wkcol-<iso>`/Segmente `wkseg-<taskId>`).
+  - `Leitstern`, `Ideen`, `Rueckblick`: bestehende Tab-Kinder (LeitsternTab/IdeenTab/RueckblickTab) in voller Breite mit entspanntem 2-Spalten-/Karten-Layout (Container-CSS, keine Fachänderung).
+- Alte PlannerDrawer-Sidebar wird als Ansicht abgelöst: Ihre Dialoge (TaskFormDialog, SplitDialog, BreakdownDialog, Weekly-Review-Modal, ErledigtLog) wandern in CockpitView-Kontext; `plannerJumpTab`-Semantik wird auf Cockpit-Reiter gemappt.
+
+### REQ-GJ-111 — Rechte Spalte (Quest-Brett & Quick-Actions, ~30 %)
+- Prominenter Button `+ Neue Quest` (testid `cockpit-new-quest`, oeffnet TaskFormDialog mit Schaetzungspflicht).
+- Kompaktes 1-Zeilen-Feld `Funke parken` (testid `cockpit-spark-input`): Enter speichert sofort (bestehende Park-Logik), null Pflichtfelder.
+- Wiederkehrendes `Quest-Brett` (bestehende Komponente): DnD direkt in `Tag`-Zeitstrahl UND `Woche`-Spalten (Dual-Channel-Payload beibehalten), 1-Klick `Einplanen`, `+ Routine`.
+
+### REQ-GJ-112 — Takt-Bonus-Vereinfachung (abwärtskompatibel)
+- Eligibility in cadence.ts `claimTaktBonus`: ALT `kernDone >= 1 && plannedLoad <= limit` -> NEU `anyPlannedDone >= 1 && plannedLoad <= limit`, wobei anyPlannedDone = mind. 1 erledigte geplant gewesene Quest des Tages (scheduledDate=today, status done, BELIEBIGE Ebene). Keine Schicht-Pflicht mehr.
+- `slot`-Felder (Layer start|kern|ausklang) im v4-Save bleiben vollständig lesbar/harmlos (Serialize/Validate unveraendert); AttemptTaktCascade-Auto-Trigger bleibt bestehen; Payout/Resonanz-Parameter unveraendert (jamParameters.ts:619-622).
+- Unit-Tests: Bonus faellt OHNE jegliche Schicht-Zuordnung (Tasks ohne layer), alt-Pfad (kern) gilt weiterhin, Ueberlast-Day (planned > limit) trotz Abschluss KEIN Bonus, Doppel-Claim 1x/Tag unverändert.
+
+### REQ-GJ-113 — resetVentureSave()
+- Neu in persistence/ventureSave.ts: `resetVentureSave()` — singulaerer atomarer Write eines FRISCHEN Initial-Zustands (createFreshVentureState) unter `gamejam.venture.v4` (setItem statt delete+gap), Scheduler-Timer/Dirty-Flags terminiert, LEGACY_KEYS unberuehrt.
+- Hook/Store: Action `resetVenture` tauscht den kompletten Store-State gegen den frischen Initialzustand (commit-Trichter erneut durchlaufen => Lazy-Kapitel-Gates neu), notify sofort, KEIN Reload-Zwang; Autosave-Flag neutral gesetzt (kein Race mit altem Blob).
+- Multi-Tab-konform: `window.addEventListener('storage')` im Shared-Store — fremdes Write desselben Keys fuehrt zu sauberem Adoptieren des Remote-Standes (parsen+State-Swap), wodurch ein Reset im Tab A auch Tab B ohne Conflict-Note uebernimmt; Parse-Fehler ignorieren (kein Crash).
+- Unit-Tests: Reset liefert frischen Tag-1-Zustand (0 Bauteile etc.), alter Blob weg/ersetzt, erneuter Load == Fresh, Store-Notify gefeuert, Storage-Event-Adoption funktioniert (Mock).
+
+### REQ-GJ-114 — Okafor-Boden-Korridor
+- OkaforActor/WorkshopScene: Lauf-/Stehkoordinaten ausschliesslich auf FREIEM Werkstattboden vor Werkbank/Generator/Rampe; niemals Überlappung mit Werkbank-(„Amboss")-Grafik oder Generatorsockel. Konkreter Korridor als Konstante in layoutConstants.ts (z.B. `OKAFOR_FLOOR_CORRIDOR` mit cxRange/cyFoot), Frames dagegen geclampt; benchLock bei laufendem Run bleibt (Position auf freier Bodenzone VOR der Bank, nicht AUF ihr).
+- Optimierter Spanne: stroll-Korridor seitlich versetzt (cx ~0.26-0.40 BLEIBT nur wenn pixelcheck-frei gegen BENCH-Grafikrect; sonst Shift nach rechts in freie Zone), footY leicht abgesenkt auf Bodenfuge.
+- Akzeptanz: E2E-Screenshot-Beweis (Ph6-Szenario 6) + Code-Reviewer-Check gegen BENCH_GFX_RECT.
+
+### W-Fenster (Reihenfolge)
+- W1: Params + Types (cockpit.stackBelowPx; keine Save-Aenderung) · W2: REQ-GJ-112 Engine + Tests · W3: REQ-GJ-113 Reset + Tests · W4: REQ-GJ-114 Okafor · W5: UI Shell (REQ-GJ-108) · W6: CockpitView Kopf+Rechts (109/111) · W7: Tag-Tab (110a) · W8: Woche-7-Spalten (110b) · W9: Breite Reiter (110c) · W10: E2E-Anpassung + ph6-Spec + QA/RECERT/Deploy.
+
+### E2E-Matrix (tests/e2e/venture-phase6-cockpit.spec.ts, Port tmp, 6 Szenarien)
+1. Boot direkt im vollflächigen Cockpit: Tag-Zeitstrahl links + Quest-Brett rechts, luftig; Desktop 1440x900 UND Mobile 390x844 (Stapelung).
+2. Woche-Tab: 7 Spalten nebeneinander (Desktop), Quest per DnD UND Klick zwischen Tagen verschiebbar.
+3. `Starten` im Tag-Tab -> automatischer Wechsel in 100%-freie Werkstatt (Bühne >= 75%), aktive MissionBar; Dock `Cockpit` -> saubere Rückkehr (Run-Chip sichtbar im Kopf).
+4. Vom Cockpit via Dock `Stationen` ODER Jump-Point in Werkstatt + richtiger Drawer offen.
+5. `Neustart`-Confirm -> frischer Tag-1-Zustand (0 Bauteile) + Reload-Persistenz des Frischstands.
+6. Okafor-Bodennachweis: Screenshot Werkstattbühne, steht auf freiem Boden (nicht auf Werkbankgrafik).
+- BESTEHENDE SPECS: Boot-Weg ehrlich anpassen (via `Zur Werkstatt` wechseln), KEINE fachliche Assertion streichen; Run-/Kalender-Spezs starten künftig im Cockpit-Tag-Tab (Selektoren nachführen).
+
+### Abnahme (Pflicht)
+tsc 0 · Vitest GESAMT (gamejam + src-core) 100% grün · Production-Build grün · Glyphen-Audit 0/0 · Konsole/PageErrors 0/0 · Thesis-Gate 15/15 via dist-thesis (eigener Port, .env.local SHA byte-identisch 6DBC1DBD941D3A6E...) · Deploy :4173 mit SHA-Beweis · HANDOFF-Update (Phase 6 komplett).
+
+---

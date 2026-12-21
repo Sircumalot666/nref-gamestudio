@@ -31,6 +31,7 @@ import { cadence as cdParams, dayLoad as dlParams } from '../config/jamParameter
 import { serializeVentureState, parseVentureSave } from '../persistence/ventureSave.ts';
 import { captureSpark } from '../engine/venture/sparkBank.ts';
 import { createGrandGoal } from '../engine/venture/grandGoal.ts';
+import { dayIsoOf } from '../engine/venture/tasks.ts';
 import { freshState, ISO_TODAY, T_TODAY } from './ventureTestUtils.ts';
 import type { DayConfig, TaskItem, TaskWeight, VentureState } from '../engine/ventureTypes.ts';
 
@@ -138,14 +139,14 @@ describe('Takt-Bonus: idempotent je dayKey (REQ-GJ-83)', () => {
     const plannedLoad = computeDayLoad(state, ISO_TODAY); // 4
     const limit = dayLimit(state.dayConfigs[ISO_TODAY], state.lighterDay); // 8
     const before = { cells: state.resources.cells, stardust: state.resources.stardust };
-    const first = claimTaktBonus(state, ISO_TODAY, { kernDoneToday: 1, plannedLoad, limit });
+    const first = claimTaktBonus(state, ISO_TODAY, { anyPlannedDone: 1, plannedLoad, limit });
     expect(first.claimed).toBe(true); // @req REQ-GJ-83
     expect(first.cells).toBe(cdParams.taktBonus.cells); // 1 // @req REQ-GJ-83
     expect(first.stardust).toBe(cdParams.taktBonus.stardust); // 3 // @req REQ-GJ-83
     expect(first.state.resources.cells).toBe(before.cells + 1); // @req REQ-GJ-83
     expect(first.state.resources.stardust).toBe(before.stardust + 3); // @req REQ-GJ-83
     expect(first.state.bonusClaims.taktDays).toEqual([ISO_TODAY]); // @req REQ-GJ-83
-    const second = claimTaktBonus(first.state, ISO_TODAY, { kernDoneToday: 2, plannedLoad, limit });
+    const second = claimTaktBonus(first.state, ISO_TODAY, { anyPlannedDone: 2, plannedLoad, limit });
     expect(second.claimed).toBe(false); // @req REQ-GJ-83 — idempotent
     expect(second.cells).toBe(0); // @req REQ-GJ-83
     expect(second.stardust).toBe(0); // @req REQ-GJ-83
@@ -154,15 +155,97 @@ describe('Takt-Bonus: idempotent je dayKey (REQ-GJ-83)', () => {
     expect(second.state.bonusClaims.taktDays).toEqual([ISO_TODAY]); // @req REQ-GJ-83
   });
 
-  it('Ohne Kern-Abschluss oder bei Ueberladung zahlt der Takt nicht', () => {
+  it('Ohne erledigten Plan-Abschluss oder bei Ueberladung zahlt der Takt nicht', () => {
     const state = freshState(T_TODAY);
-    const idle = claimTaktBonus(state, ISO_TODAY, { kernDoneToday: 0, plannedLoad: 0, limit: 8 });
+    const idle = claimTaktBonus(state, ISO_TODAY, { anyPlannedDone: 0, plannedLoad: 0, limit: 8 });
     expect(idle.claimed).toBe(false); // @req REQ-GJ-83
     expect(idle.state.bonusClaims.taktDays).toEqual([]); // @req REQ-GJ-83
-    const stressed = claimTaktBonus(state, ISO_TODAY, { kernDoneToday: 1, plannedLoad: 9, limit: 8 });
+    const stressed = claimTaktBonus(state, ISO_TODAY, { anyPlannedDone: 1, plannedLoad: 9, limit: 8 });
     expect(stressed.claimed).toBe(false); // @req REQ-GJ-83 — ueberladen zahlt nicht
-    const prevDay = claimTaktBonus(idle.state, ISO_PREV, { kernDoneToday: 1, plannedLoad: 0, limit: 8 });
+    const prevDay = claimTaktBonus(idle.state, ISO_PREV, { anyPlannedDone: 1, plannedLoad: 0, limit: 8 });
     expect(prevDay.claimed).toBe(true); // @req REQ-GJ-83 — anderer dayKey zahlt erneut
+  });
+});
+
+describe('Takt vereinfacht: JEDE erledigte, fuer-heute-geplante Quest qualifiziert (REQ-GJ-112)', () => {
+  /** Spiegel des Store-Closures: Status done + Plan HEUTE + Abschluss HEUTE, OHNE Ebenen-Filter. // @req REQ-GJ-112 */
+  function anyPlannedDoneOf(state: VentureState, today: string): number {
+    let count = 0; // @req REQ-GJ-112
+    for (const task of state.tasks) { // @req REQ-GJ-112
+      if (task.status !== 'done') continue; // @req REQ-GJ-112
+      if (task.scheduledDate !== today) continue; // @req REQ-GJ-112
+      if (task.doneAtMs === null || dayIsoOf(task.doneAtMs) !== today) continue; // @req REQ-GJ-112
+      count += 1; // @req REQ-GJ-112
+    }
+    return count; // @req REQ-GJ-112
+  }
+
+  function taktContextOf(state: VentureState): { anyPlannedDone: number; plannedLoad: number; limit: number } {
+    return {
+      anyPlannedDone: anyPlannedDoneOf(state, ISO_TODAY), // @req REQ-GJ-112
+      plannedLoad: computeDayLoad(state, ISO_TODAY), // @req REQ-GJ-80
+      limit: dayLimit(state.dayConfigs[ISO_TODAY], state.lighterDay), // @req REQ-GJ-79
+    };
+  }
+
+  it('(a) Erledigte geplante Quest OHNE Ebenen-Zuordnung loest den Bonus aus', () => {
+    let state = freshState(T_TODAY);
+    state = withTasks(state, [
+      mkTask('ohneEbene', 'small', { scheduledDate: ISO_TODAY, status: 'done', doneAtMs: T_TODAY }),
+      mkTask('startGlied', 'standard', { scheduledDate: ISO_TODAY, status: 'done', doneAtMs: T_TODAY, layer: 'start' }),
+    ]);
+    const context = taktContextOf(state);
+    expect(context.anyPlannedDone).toBe(2); // fehlende Ebene und 'start' zaehlen gleichermaßen // @req REQ-GJ-112
+    const claim = claimTaktBonus(state, ISO_TODAY, context);
+    expect(claim.claimed).toBe(true); // @req REQ-GJ-112
+    expect(claim.cells).toBe(cdParams.taktBonus.cells); // @req REQ-GJ-112
+    expect(claim.stardust).toBe(cdParams.taktBonus.stardust); // @req REQ-GJ-112
+    expect(claim.state.bonusClaims.taktDays).toEqual([ISO_TODAY]); // @req REQ-GJ-112
+  });
+
+  it('(b) Klassischer kern-Fall gilt weiterhin', () => {
+    let state = freshState(T_TODAY);
+    state = withTasks(state, [
+      mkTask('kern', 'standard', { scheduledDate: ISO_TODAY, status: 'done', doneAtMs: T_TODAY, layer: 'kern' }),
+    ]);
+    const claim = claimTaktBonus(state, ISO_TODAY, taktContextOf(state));
+    expect(claim.claimed).toBe(true); // @req REQ-GJ-112 — Bestandsvertrag unangetastet
+    expect(claim.state.bonusClaims.taktDays).toEqual([ISO_TODAY]); // @req REQ-GJ-112
+  });
+
+  it('(c) Erledigt, aber geplante Tageslast UEBER dem Limit => KEIN Bonus', () => {
+    let state = freshState(T_TODAY);
+    state = withTasks(state, [
+      mkTask('erledigt', 'small', { scheduledDate: ISO_TODAY, status: 'done', doneAtMs: T_TODAY }),
+      mkTask('gross1', 'big', { scheduledDate: ISO_TODAY }),
+      mkTask('gross2', 'big', { scheduledDate: ISO_TODAY }),
+      mkTask('extra', 'small', { scheduledDate: ISO_TODAY }),
+    ]);
+    const context = taktContextOf(state);
+    expect(context.anyPlannedDone).toBe(1); // @req REQ-GJ-112 — Abschluss qualifiziert an sich
+    expect(context.plannedLoad).toBe(9); // 4 + 4 + 1, erledigt traegt nichts // @req REQ-GJ-80
+    expect(context.limit).toBe(8); // @req REQ-GJ-79
+    const denied = claimTaktBonus(state, ISO_TODAY, context);
+    expect(denied.claimed).toBe(false); // @req REQ-GJ-112 — Ueberladung hat Vorrang
+    expect(denied.cells).toBe(0); // @req REQ-GJ-112
+    expect(denied.stardust).toBe(0); // @req REQ-GJ-112
+    expect(denied.state.bonusClaims.taktDays).toEqual([]); // @req REQ-GJ-112 — Ledger bleibt jungfraeulich
+  });
+
+  it('(d) Zweiter Claim am selben Tag bleibt friedlich abgewiesen (1x/Tag)', () => {
+    let state = freshState(T_TODAY);
+    state = withTasks(state, [
+      mkTask('kern', 'small', { scheduledDate: ISO_TODAY, status: 'done', doneAtMs: T_TODAY }),
+    ]);
+    const context = taktContextOf(state);
+    const first = claimTaktBonus(state, ISO_TODAY, context);
+    expect(first.claimed).toBe(true); // @req REQ-GJ-112
+    const second = claimTaktBonus(first.state, ISO_TODAY, { ...context, anyPlannedDone: context.anyPlannedDone + 1 });
+    expect(second.claimed).toBe(false); // @req REQ-GJ-112 — taktDays-Guard bewacht 1x/Tag
+    expect(second.cells).toBe(0); // @req REQ-GJ-112
+    expect(second.stardust).toBe(0); // @req REQ-GJ-112
+    expect(second.state.bonusClaims.taktDays).toEqual([ISO_TODAY]); // @req REQ-GJ-112
+    expect(second.state.resources.cells).toBe(first.state.resources.cells); // null Diff // @req REQ-GJ-112
   });
 });
 
@@ -397,7 +480,7 @@ describe('v4-Persistenz: additive Kadenz-Felder MIT 4B-Daten (REQ-GJ-79..86)', (
     ]);
     state = withDayConfig(state, ISO_TODAY, { mode: 'eigen', customLimit: 5, termin: true });
     state = withDayConfig(state, ISO_PREV, { mode: 'ruhe', voller: true });
-    state = claimTaktBonus(state, ISO_TODAY, { kernDoneToday: 1, plannedLoad: 2, limit: 5 }).state;
+    state = claimTaktBonus(state, ISO_TODAY, { anyPlannedDone: 1, plannedLoad: 2, limit: 5 }).state;
     state = claimCalibrationBonus(state, ISO_PREV).state;
     state = registerBalancedDay(state, ISO_EARLIER).state;
     state = chargeBufferCell(state).state;

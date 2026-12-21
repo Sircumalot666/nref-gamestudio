@@ -37,11 +37,14 @@ import type {
   VentureState,
 } from '../engine/ventureTypes.ts';
 import {
+  VENTURE_SAVE_KEY,
   loadVentureState,
+  parseVentureSave,
+  resetVentureSave,
   resolveStorage,
   VentureSaveScheduler,
   type StorageLike,
-} from '../persistence/ventureSave.ts';
+} from '../persistence/ventureSave.ts'; // @req REQ-GJ-113 — Reset/Adoption-Naehrstoffe
 import { advance, generatorRatePerMin } from '../engine/venture/tick.ts';
 import { applyOfflineProgress, collectOffline as collectOfflineInState, type OfflineCollectOutcome } from '../engine/venture/offline.ts';
 import { deriveBonuses } from '../engine/venture/derived.ts';
@@ -444,6 +447,84 @@ export function selectDayEntranceDismissedIso(state: VentureState): string | nul
 
 // --- Store -----------------------------------------------------------------------
 
+/**
+ * Post-Load-Normalisation (Phase 6, REQ-GJ-113): DER gemeinsame Pfad der
+ * Fabrik nach loadVentureState — ephemere Felder (Aktives Signal-Fenster /
+ * Fokus-Modus) neutral befuellen, Routine-Rollover, Expeditions-Ankunft im
+ * Load-Pfad, stille Signal-Neuplanung, Ketten-Renormalisierung und Etap-
+ * pen-Kisten-Nachruecken. Genutzt vom INIT (Fabrik) sowie vom kompletten
+ * State-Swap der Reset-/Adoptions-Naehrstellen (resetVenture / adoptRemo-
+ * teSave), damit ein Neuanfang exakt dieselben Garantien erhaelt wie ein
+ * frischer Seitenstart. Rein funktional: Eingangs-State unangetastet.
+ * // @req REQ-GJ-113, REQ-GJ-67, REQ-GJ-79, REQ-GJ-65, REQ-GJ-92, REQ-GJ-88
+ */
+function normalizeIncomingVentureState(
+  incoming: VentureState,
+  nowMs: number,
+  todayIsoOf: (ms: number) => string,
+): { state: VentureState; changed: boolean } {
+  let s = incoming; // @req REQ-GJ-113
+  let changed = false; // @req REQ-GJ-113
+  // EPHEMERES SIGNAL-FENSTER normalisieren (UI-B W5): Aeltere v4-Staende
+  // ohne die optionalen Felder laden neutral — ~6-s-Fenster, kein laufender
+  // Start (faellige Signale plant der folgende Schritt ohnehin frisch).
+  // // @req REQ-GJ-67
+  if (s.activeSignalWindowMs === undefined || s.activeSignalStartedAtMs === undefined) {
+    s = {
+      ...s,
+      activeSignalWindowMs: ACTIVE_SIGNAL_WINDOW_MS, // @req REQ-GJ-67
+      activeSignalStartedAtMs: null, // @req REQ-GJ-67
+    };
+    changed = true; // @req REQ-GJ-113
+  }
+  // Fokus-Modus (Fabrik-Defaults beim Laden): aeltere v4-Staende ohne die
+  // Felder laden neutral — kein Rampenlicht gesetzt (straffreier Reset).
+  // // @req REQ-GJ-79
+  if (s.focusActive === undefined || s.focusTaskId === undefined) {
+    s = {
+      ...s,
+      focusActive: false, // @req REQ-GJ-79
+      focusTaskId: null, // @req REQ-GJ-79
+    };
+    changed = true; // @req REQ-GJ-113
+  }
+  const rolled = rolloverRoutines(s, todayIsoOf(nowMs)); // @req REQ-GJ-113
+  if (rolled.changed) {
+    s = rolled.state; // @req REQ-GJ-113
+    changed = true;
+  }
+  // Expeditions-Ankunft im LOAD-Pfad (W3): ein waehrend der Abwesenheit
+  // abgelaufener Flug landet die Kiste — Zeitstempel-Domaene, kein Refund,
+  // kein Verdampfen, idempotent. // @req REQ-GJ-65
+  const arrived = arriveIfDue(s, nowMs); // @req REQ-GJ-113
+  if (arrived.arrived) {
+    s = arrived.state; // @req REQ-GJ-113
+    changed = true;
+  }
+  // Faellige Dachfenster-Signale (Abwesenheit oder alter Stand) still neu
+  // planen — verpasst = verpasst, KEIN Nachziehen (W5, Opt-in). // @req REQ-GJ-67
+  const signalled = onSignalVisibilityChange(s, true, nowMs); // @req REQ-GJ-113
+  if (signalled !== s) {
+    s = signalled; // @req REQ-GJ-113
+    changed = true;
+  }
+  // Phase 4B (Init): ruhende Kettenschritte still renormalisieren (Nachruf
+  // auf alte Staende) und eine evtl. verwaiste Etappen-Kiste auf das freie
+  // Pad ruecken lassen — beides idempotent. // @req REQ-GJ-92, REQ-GJ-88
+  const rested = refreshChainResting(s); // @req REQ-GJ-113
+  if (rested.changed) {
+    s = rested.state; // @req REQ-GJ-113
+    changed = true;
+  }
+  const released = releaseNextGoalCrate(s, nowMs); // @req REQ-GJ-113
+  if (released.released) {
+    s = released.state; // @req REQ-GJ-113
+    changed = true;
+  }
+  return { state: s, changed }; // @req REQ-GJ-113
+}
+
+
 // --- Kadenz-Schicht (Phase 4A, Staffel B): Typen ----------------------------------
 
 /** Patch einer Tageskonfiguration (Merge auf den bestehenden Eintrag). // @req REQ-GJ-79 */
@@ -739,6 +820,15 @@ export interface VentureStoreActions {
    * structionFinished mit Artefakt-Payload. // @req REQ-GJ-105
    */
   claimFinishedConstruction(): ConstructionClaimOutcome; // @req REQ-GJ-105
+  /**
+   * Kompletter Neuanfang (Phase 6, W3): Persistenz-Reset (ATOMARER Frisch-
+   * Blob auf dem EINEN Save-Key, Alt-Keys unberuehrt) + kompletter interner
+   * State-Swap über DENSELBEN Post-Load-Normalisationspfad wie die Fabrik;
+   * Autosave-Baseline neutralisiert (kein Revival des Alt-Zustands durch
+   * haengende Debounce-Ticks), kein Reload, sofortiges Notify.
+   * // @req REQ-GJ-113
+   */
+  resetVenture(): void; // @req REQ-GJ-113
 }
 
 /** Store-Vertrag: Snapshot + Subscribe + Aktionen + Testgriffe. // @req REQ-GJ-56 */
@@ -768,6 +858,15 @@ export interface VentureStore {
    * // @req REQ-GJ-103
    */
   drainStageEvents(): VentureStageEvent[]; // @req REQ-GJ-103
+  /**
+   * Adoptions-Naehrstelle (Phase 6, REQ-GJ-113): valider REMOTE-Blob (via
+   * storage-Event) wird über DENSELBEN Swap-Pfad wie resetVenture übernom-
+   * men; die Scheduler-Baseline springt auf den Remote-Raw, sodass der Fol-
+   * ge-Eigen-Schrieb KEIN ForeignConflict-False-Positive produziert. Selb-
+   * st-Echo (Raw == eigener Anker) oder invalide Blobs => null Diff/false.
+   * // @req REQ-GJ-113
+   */
+  adoptRemoteSave(remoteRaw: string): boolean; // @req REQ-GJ-113
   /**
    * Fokus-Modus-Snapshot (Phase 4A, Staffel B): EPHEMERER Sitzungszustand
    * ausserhalb des v4-Saves; identische Subscribe-Kanal-Nutzung.
@@ -849,43 +948,23 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   const ratePerMin = (s: VentureState): number =>
     generatorRatePerMin(deriveBonuses(s), s.stations.generator.level);
 
-  // --- Init: Offline-Gutschrift, dann Routine-Rollover -------------------------
+  // --- Init: Offline-Gutschrift, dann Post-Load-Normalisation --------------------
+  // Die ephemeren Felder, der Routine-Rollover, die Expeditions-Ankunft,
+  // die stille Signal-Neuplanung, die Ketten-Renormalisierung und das
+  // Kisten-Nachruecken laufen seit Phase 6 (REQ-GJ-113) über DEN EINEN ge-
+  // mein samen Pfad normalizeIncomingVentureState — identisch zum Reset-/
+  // Adoptions-Swap. Phase-3-Felder (Schmiede-Lager, Rack, Forschung, Zael-
+  // ler, Paid-Flags, Banner-Keys) kommen STRUKTURELL NORMALISIERT aus ven-
+  // tureSave (Defaults fuer Alt-v4-Staende) — hier ist keine Nachbefuel-
+  // lung mehr noetig. // @req REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77, REQ-GJ-113
   const initNow = now();
   const offline = applyOfflineProgress(state, initNow, ratePerMin(state), deriveBonuses(state).offlineCapHours);
   state = offline.state;
   lastTickMs = offline.nextTickMs;
   let initDirty = offline.report.partsGained > 0;
-  // Phase-3-Felder (Schmiede-Lager, Rack, Forschung, Zaehler, Paid-Flags,
-  // Banner-Keys) laden STRUKTURELL NORMALISIERT aus ventureSave (Defaults
-  // fuer Alt-v4-Staende) — hier ist keine Nachbefuellung mehr noetig.
-  // // @req REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77
-  const initRoll = rolloverRoutines(state, todayIso(initNow));
-  state = initRoll.state;
-  if (initRoll.changed) initDirty = true;
-  // Expeditions-Ankunft im LOAD-Pfad (W3): ein waehrend der Abwesenheit
-  // abgelaufener Flug landet die Kiste — Zeitstempel-Domain, kein Refund,
-  // kein Verdampfen, idempotent. // @req REQ-GJ-65
-  const initArrival = arriveIfDue(state, initNow);
-  state = initArrival.state;
-  if (initArrival.arrived) initDirty = true;
-  // Faellige Dachfenster-Signale (Abwesenheit oder alter Stand) still neu
-  // planen — verpasst = verpasst, KEIN Nachziehen (W5, Opt-in). // @req REQ-GJ-67
-  const beforeSignal = state;
-  state = onSignalVisibilityChange(state, true, initNow);
-  if (state !== beforeSignal) initDirty = true;
-  // Phase 4B (Init): ruhende Kettenschritte still renormalisieren (Nachruf
-  // auf alte Staende) und eine evtl. verwaiste Etappen-Kiste auf das freie
-  // Pad ruecken lassen — beides idempotent. // @req REQ-GJ-92, REQ-GJ-88
-  const initResting = refreshChainResting(state); // @req REQ-GJ-92
-  if (initResting.changed) {
-    state = initResting.state; // @req REQ-GJ-92
-    initDirty = true;
-  }
-  const initRelease = releaseNextGoalCrate(state, initNow); // @req REQ-GJ-88
-  if (initRelease.released) {
-    state = initRelease.state; // @req REQ-GJ-88
-    initDirty = true;
-  }
+  const normalizedBoot = normalizeIncomingVentureState(state, initNow, todayIso); // @req REQ-GJ-113
+  state = normalizedBoot.state;
+  if (normalizedBoot.changed) initDirty = true;
   lastRolloverDay = todayIso(initNow);
 
   let foreignConflict = false; // @req REQ-GJ-56 — Multi-Tab-Waechter (Rescue-Pass)
@@ -949,6 +1028,42 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   const pendingStageEvents: VentureStageEvent[] = []; // @req REQ-GJ-103
 
   /**
+   * Kompletter State-Swap (Phase 6, REQ-GJ-113): tauscht den GESAMTEN int-
+   *ernen Zustand gegen einen hereingereichten Stand ÜBER DENSELBEN Post-
+   * Load-Normalisationspfad wie die Fabrik nach loadVentureState — Lazy-
+   * Kapitel-Gates/Memos entstehen beim nächsten Zugriff neu, weil jeder
+   * Selektor rein vom aktuellen Snapshot ableitet. Ephemerer Fokus-Kanal
+   * ruhig gestellt, Alt-Queues (Banner/Stufen-Events) geleert, Kalenderan-
+   * ker frisch, SOFORTiges Notify — kein Reload nötig. Genutzt von reset-
+   * Venture UND adoptRemoteSave (Storage-Adoption).
+   * // @req REQ-GJ-113
+   */
+  const adoptSwappedState = (loaded: VentureState, nowMs: number): void => {
+    const swapped = normalizeIncomingVentureState(loaded, nowMs, todayIso); // @req REQ-GJ-113 — derselbe Pfad wie der Fabrik-Load
+    state = swapped.state; // @req REQ-GJ-113 — kompletter Austausch
+    lastRolloverDay = todayIso(nowMs); // @req REQ-GJ-113 — Kalenderanker frisch gezogen
+    focusSnap = { active: false, taskId: null, durationMs: null, startedAtMs: null }; // @req REQ-GJ-113 — ephemerer Kanal ruhig
+    pendingUiEvents.length = 0; // @req REQ-GJ-113 — keine Geisterbanner aus dem Alt-Zustand
+    emittedThisSession.clear(); // @req REQ-GJ-113 — Session-Gedaechtnis neutral
+    pendingStageEvents.length = 0; // @req REQ-GJ-113 — keine Alte-Buehnen-Reste
+    notify(); // @req REQ-GJ-113 — sofort
+  };
+
+  /**
+   * Lokale Reset-Aktion (Phase 6, REQ-GJ-113): Persistenz-Reset (ATOMARER
+   * Frisch-Blob auf dem EINEN Save-Key, Alt-Keys unberuehrt, Scheduler-
+   * Baseline neutralisiert) plus kompletter interner State-Swap über den
+   * gemeinsamen Post-Load-Pfad — danach kann kein haengendes Debounce-Tick
+   * den Alt-Zustand revived (Baseline-Neutralisation in resetVentureSa-
+   * ve). Kein Reload, sofortiges Notify.
+   * // @req REQ-GJ-113
+   */
+  const runFullReset = (): void => {
+    const fresh = resetVentureSave({ scheduler: save, storage: deps.storage }); // @req REQ-GJ-113 — Atomar-Schrieb + Rebaseline
+    adoptSwappedState(fresh, now()); // @req REQ-GJ-113 — gleicher Pfad wie B
+  };
+
+  /**
    * Aktions-Uhr (Phase 5B): die simClockIso-Bridge gewinnt, sobald sie
    * gueltig gesetzt ist; ohne Bridge regiert die injizierte deps.now-Uhr
    * unveraendert (Realmodus byteidentisch). // @req REQ-GJ-106
@@ -1006,13 +1121,12 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     return Math.max(0, load); // @req REQ-GJ-80
   };
 
-  /** Kern-Abschluesse des heutigen Tags (layer 'kern', doneAtMs heute). // @req REQ-GJ-83 */
-  const kernDoneToday = (s: VentureState, today: string): number => {
-    let count = 0; // @req REQ-GJ-83
+  /** Erledigte, FUER-HEUTE-GEPLANTE Abschluesse des heutigen Tags (jede/fehlende Ebene, doneAtMs heute). // @req REQ-GJ-83, REQ-GJ-112 */
+  const anyPlannedDoneToday = (s: VentureState, today: string): number => {
+    let count = 0; // @req REQ-GJ-83, REQ-GJ-112
     for (const task of s.tasks) { // @req REQ-GJ-83
       if (task.status !== 'done') continue; // @req REQ-GJ-83
       if (task.scheduledDate !== today) continue; // @req REQ-GJ-83
-      if (task.layer !== 'kern') continue; // @req REQ-GJ-83
       if (task.doneAtMs === null || dayIsoOf(task.doneAtMs) !== today) continue; // @req REQ-GJ-83
       count += 1; // @req REQ-GJ-83
     }
@@ -1045,7 +1159,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
   const attemptTaktCascade = (s: VentureState, nowMs: number): VentureState => {
     const today = todayIso(nowMs); // @req REQ-GJ-83
     const context: TaktContext = {
-      kernDoneToday: kernDoneToday(s, today), // @req REQ-GJ-83
+      anyPlannedDone: anyPlannedDoneToday(s, today), // @req REQ-GJ-83, REQ-GJ-112
       plannedLoad: planLoadOfDay(s, today), // @req REQ-GJ-80
       limit: dayLimit(s.dayConfigs[today], s.lighterDay), // @req REQ-GJ-79
     };
@@ -1090,7 +1204,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     if (preDay !== null && isOverloaded(preLoad, preLimit)) {
       merged = chargeBufferCell(merged).state; // @req REQ-GJ-85
     }
-    // Takt-Kaskade (W4+W7): Kern-Abschluss im Plan zahlt den Takt-Bonus,
+    // Takt-Kaskade (W4+W7): Abschluss im Plan zahlt den Takt-Bonus,
     // registriert den ausgewogenen Tag und liefert ggf. die Wochen-Kap-
     // sel — alles in DIESEM Commit. // @req REQ-GJ-83, REQ-GJ-86
     merged = attemptTaktCascade(merged, nowMs); // @req REQ-GJ-83, REQ-GJ-86
@@ -1440,7 +1554,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       const nowMs = now();
       const today = todayIso(nowMs);
       const context: TaktContext = {
-        kernDoneToday: kernDoneToday(state, today), // @req REQ-GJ-83
+        anyPlannedDone: anyPlannedDoneToday(state, today), // @req REQ-GJ-83, REQ-GJ-112
         plannedLoad: planLoadOfDay(state, today), // @req REQ-GJ-80
         limit: dayLimit(state.dayConfigs[today], state.lighterDay), // @req REQ-GJ-79
       };
@@ -1659,6 +1773,13 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       });
       return result; // @req REQ-GJ-105
     },
+    // Kompletter Neuanfang (Phase 6): Persistenz-Reset + State-Swap über den
+    // gemeinsamen Post-Load-Pfad; die Baseline-Neutralisation verhindert
+    // das Revival des Alt-Zustands durch haengende Autosave-Ticks.
+    // // @req REQ-GJ-113
+    resetVenture: () => {
+      runFullReset(); // @req REQ-GJ-113 — Atomar-Schrieb + Swap + Notify
+    },
   };
 
   const api: VentureStore = {
@@ -1677,6 +1798,18 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     foreignWriteConflict: () => foreignConflict, // @req REQ-GJ-56
     drainUiEvents: () => pendingUiEvents.splice(0, pendingUiEvents.length), // @req REQ-GJ-77
     drainStageEvents: () => pendingStageEvents.splice(0, pendingStageEvents.length), // @req REQ-GJ-103
+    // Adoptions-Naehrstelle (Phase 6): valider REMOTE-Blob geht über DEN-
+    // SELBEN Swap-Pfad wie resetVenture; Baseline zuerst (Folgeschrieb frie-
+    // dlich), Selbst-Echo/invalide Blobs => null Diff (false).
+    // // @req REQ-GJ-113
+    adoptRemoteSave: (remoteRaw) => {
+      if (remoteRaw === save.serializedBaseline()) return false; // @req REQ-GJ-113 — Selbst-Echo
+      const parsed = parseVentureSave(remoteRaw); // @req REQ-GJ-113
+      if (parsed === null) return false; // @req REQ-GJ-113 — invalide: still
+      save.rebaseline(remoteRaw); // @req REQ-GJ-113 — Baseline zuerst, kein False-Positive
+      adoptSwappedState(parsed, now()); // @req REQ-GJ-113 — gleicher Pfad wie B
+      return true; // @req REQ-GJ-113
+    },
     focusSnapshot: () => focusSnap, // @req REQ-GJ-82
     dispose: () => {
       disposed = true;
@@ -1739,10 +1872,47 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
 
 let sharedStore: VentureStore | null = null;
 
+/** EIN Bindungs-Token pro Seite (Phase 6): der storage-Adapter haengt genau einmal. // @req REQ-GJ-113 */
+let sharedStorageSyncBound = false; // @req REQ-GJ-113
+
+/**
+ * Storage-Adoption (Phase 6, REQ-GJ-113): EINMALIG pro Seite haengt der
+ * geteilte Store am window-storage-Stream; ein FREMD-Tab, der den v4-Key
+ * neu schreibt (z. B. nach dessen resetVenture), wird hier adoptiert —
+ * gleicher Swap-Pfad wie die lokale Aktion, Scheduler-Baseline aktualisie-
+ * rt, KEIN ForeignConflict-False-Positive. Entfernungen (newValue null)
+ * und invalide Blobs werden still ignoriert. Loose Event-Shape (Duck-Ty-
+ * ping), damit Node/SSR-Umgebungen ohne DOM-Eventtypen kompiliert testen.
+ * // @req REQ-GJ-113
+ */
+function bindSharedStorageSync(
+  win: { addEventListener(type: string, handler: (event: unknown) => void): void },
+): void {
+  win.addEventListener('storage', (event) => { // @req REQ-GJ-113
+    const payload = event as { key?: unknown; newValue?: unknown }; // @req REQ-GJ-113
+    if (payload.key !== VENTURE_SAVE_KEY) return; // @req REQ-GJ-113 — fremde Keys interessieren nicht
+    if (typeof payload.newValue !== 'string' || payload.newValue.length === 0) return; // @req REQ-GJ-113 — Removal/Echo
+    const store = sharedStore; // @req REQ-GJ-113
+    if (store === null) return; // @req REQ-GJ-113 — noch kein Store: still
+    store.adoptRemoteSave(payload.newValue); // @req REQ-GJ-113 — valide => Adoption, invalide => still
+  });
+}
+
 /** Browser-Singleton des Stores (lazy; genau ein Ticker/Token pro Seite). */
 export function getSharedVentureStore(): VentureStore {
   if (sharedStore === null) {
     sharedStore = createVentureStore({ now: () => Date.now(), storage: resolveStorage(), attachWindow: true });
+    // Storage-Adoption (Phase 6, REQ-GJ-113): EINMALIG mit typeof-window-
+    // Guard binden — Browser bekommt den Live-Stream, Node/SSR bleibt lis-
+    // tenlos (kein Crash, kein Polyfill-Zwang).
+    // // @req REQ-GJ-113
+    if (!sharedStorageSyncBound) {
+      sharedStorageSyncBound = true; // @req REQ-GJ-113 — genau EIN Token
+      const globe = globalThis as { window?: Parameters<typeof bindSharedStorageSync>[0] }; // @req REQ-GJ-113
+      if (typeof globe.window !== 'undefined' && globe.window !== null) {
+        bindSharedStorageSync(globe.window); // @req REQ-GJ-113
+      }
+    }
     // DEV-TEST-HAKEN (?signalForceDue=1, Playwright-Abnahmen): Erzwingt ein
     // sofort faelliges Dachfenster-Signal mit laufendem Fenster — ohne den
     // Query-Parameter existiert dieser Pfad nicht (kein Produktions-

@@ -108,11 +108,13 @@ export const GENERATOR_CORE = { cx: 0.575, cy: 0.5, r: 0.09 } as const;
 /**
  * Okafor-Anker: Fuszpunkt auf der Diele links der Bank, Blickrichtung rechts
  * zur Werkflaeche. Hoehe relativ zur Buehnenhoehe (quadratische Source 2048^2).
+ * W4-REMAPPUNG (REQ-GJ-114): workCx zeigt jetzt in den FREIEN Bodenkorrider
+ * (siehe OKAFOR_FLOOR_CORRIDOR) — Stand VOR der Bank, nie auf ihrem Amboss.
  */
 export const OKAFOR = {
-  workCx: 0.205,
+  workCx: 0.42, // Bank-Lock innerhalb des Boden-Korridors // @req REQ-GJ-114
   /** Mitte des Schlender-Korridors (pendelt ± Korridorhälfte darum). */
-  strollMidCx: 0.33,
+  strollMidCx: 0.44,
   footY: 0.795,
   heightFrac: 0.35,
 } as const;
@@ -177,9 +179,11 @@ export function clampedCrateBox(params: {
 // ---------------------------------------------------------------------------
 
 /** Okafor-Gangkorridor: Anteil der Tafelbreite des Schlender-Wegs von der
- *  Werkbank Richtung Raummitte (hinaus und zurueck, ease-in-out). // @req REQ-GJ-63 */
+ *  Werkbank Richtung Raummitte (hinaus und zurueck, ease-in-out). // @req REQ-GJ-63
+ *  W4-REMAPPUNG (REQ-GJ-114): Spannweite gemessen ab NEUEM workCx bis zum
+ *  fernen Korridorrand — Ziel bleibt identisch: das andere Ende des Gehwegs. */
 export const OKAFOR_WALK = {
-  spanCx: 0.32, // 32 % der Tafelbreite // @req REQ-GJ-63
+  spanCx: 0.04, // workCx 0.42 -> Gang-Ende 0.46 = cxMax // @req REQ-GJ-114
 } as const;
 
 /** Diegetische Hotspot-Rechtecke in Tafelkoordinaten. // @req REQ-GJ-63 */
@@ -189,7 +193,55 @@ export const DIEGETIC_HOTSPOTS = {
   /** Generatorkessel Raummitte-rechts am Motiv. // @req REQ-GJ-63 */
   generator: { x: 0.5, y: 0.34, w: 0.19, h: 0.46 },
   /** Okafor: sein Animationsbereich um Werkbank und Gang. // @req REQ-GJ-63 */
-  okafor: { x: 0.14, y: 0.44, w: 0.37, h: 0.42 },
+  // Phase 6 UI-1: an den freien Bodenkorridor (0.41..0.46) angeglichen —
+  // schlanker Klickstreifen um cx 0.435 statt flacher Werkbank-Deckfläche.
+  // // @req REQ-GJ-114
+  okafor: { x: 0.405, y: 0.44, w: 0.06, h: 0.42 },
   /** Landeplattform mit Rampe rechts. // @req REQ-GJ-63 */
   landeplattform: { x: 0.68, y: 0.52, w: 0.24, h: 0.4 },
 } as const;
+
+// ---------------------------------------------------------------------------
+// PHASE 6 W4 — OKAFOR-BODEN-KORRIDOR (REQ-GJ-114). Okafor steht/laeuft
+// ausschliesslich auf FREIEM Werkstattboden: nie auf der Werkbank-(Amboss-)/
+// Generatorsokkel-Grafik. Die Motive sind ins Tafel-PNG eingebrannt; die
+// einzigen messbaren Proxy-Rechtecke stammen aus den Hotspot-Vermessungen
+// plus den Anker-Kreisradien. Herleitung in genau zwei Schritten:
+//   1) BENCH_GFX_RECT = werkbank-Hotspot (x 0.03..0.22) vereinigt mit der
+//      Pendelleuchten-Schwinge BENCH_LAMP.cx +/- r (0.240..0.390) — die Lampe
+//      haengt mittig VOR der Bankfront, die Platte reicht also mindestens
+//      bis unter die Leuchtenachse; konservativ + 0.02 Freistellung ->
+//      linker Korridorrand 0.41.
+//   2) GENERATOR_PEDESTAL_RECT = generator-Hotspot (x 0.50..0.69) vereinigt
+//      mit GENERATOR_CORE-Reichweite cx-r (0.485..0.665); Sockelfusz liegt
+//      in dieser Achse, konservativ - 0.02 Freistellung -> rechter Rand 0.46.
+// ---------------------------------------------------------------------------
+
+/** Verbotene Grafik-Rechtecke (Tafel-Anteile) — einzige Wahrheitsquelle. // @req REQ-GJ-114 */
+export const OKAFOR_FORBIDDEN_RECTS = {
+  bench: { x: 0.03, y: 0.22, w: 0.36, h: 0.64 }, // 0.03..0.39 inkl. Lampenschwinge
+  generatorPedestal: { x: 0.485, y: 0.34, w: 0.205, h: 0.46 }, // 0.485..0.69
+} as const;
+
+/** Frei normierte Bodenzone (Tafel-Anteile) zwischen beiden Verbotsrects. // @req REQ-GJ-114 */
+export const OKAFOR_FLOOR_CORRIDOR = {
+  cxMin: 0.41,
+  cxMax: 0.46,
+  cyFoot: 0.795, // bisherige Fusshoehe — gleiche Bodentiefe, nur freies Fleckchen
+} as const;
+
+/**
+ * Reiner Clamps: haelt einen Buehnenpunkt strikt im freien Boden-Korridor.
+ * cx wird auf [cxMin, cxMax] geklemmt, cy exakt auf die Korridor-Bodentiefe
+ * gesetzt (ein Stockwerk, keine vertikalen Exkursionen). // @req REQ-GJ-114
+ */
+export function clampToCorridor(cx: number, _cy: number = OKAFOR_FLOOR_CORRIDOR.cyFoot): {
+  cx: number;
+  cy: number;
+} {
+  const clampedCx = Math.min(
+    OKAFOR_FLOOR_CORRIDOR.cxMax,
+    Math.max(OKAFOR_FLOOR_CORRIDOR.cxMin, cx),
+  );
+  return { cx: clampedCx, cy: OKAFOR_FLOOR_CORRIDOR.cyFoot };
+}
