@@ -1,44 +1,53 @@
-// CockpitView — Cockpit-Hauptansicht (Phase 6 UI-2 + UI-5): Kopfzeile
-// (HeaderHub) und rechte Saeule (RightRail) haengen in einem 70/30-Raster;
-// unter cockpit.stackBelowPx stapelt sich die Saeule ruhig unters Hauptfeld.
-// Seit UI-5 tragen die drei Planer-Reiter LEITSTERN / IDEEN / RUECKBLICK
-// echte Vollbreiten-Flaechen (entspannte Container, grosszuegige Gaenge) —
-// die Panel-Kinder kommen UNVERAENDERT aus dem Planer-Bestand (LeitsternTab,
-// IdeenTab, RueckblickTab + ErledigtLog); die Dialog-States (Neue Quest,
-// Split, Zerlege, Leitstern-Anlege, Wochen-Rueckblick) leben hier und sind
-// saemtlich gemountet. Der Tages-/Wochen-Reiter bleibt unangetastet. Keine
-// Attrappen, keine Eigen-Animation — Reiz-Disziplin laeuft ueber den
-// SenseGate. // @req REQ-GJ-108, REQ-GJ-109, REQ-GJ-110c, REQ-GJ-111
+// CockpitView — permanenter Cockpit-Arbeitstisch (Phase 7, W3/W4/W5):
+// die fuenf Reiter sind entfernt. Statt dessen ein ruheloses Dauer-Raster:
+// links die Planungsleiste (Spalte 26fr), rechts der Kalender (Spalte
+// 74fr) — fr-Fractions wie FIX-1a, keine Prozent-Flex. Unter
+// cockpit.stackBelowPx stapelt sich der Tisch: Planungsleiste OBEN,
+// Kalender darunter, beide volle Breite. W5 fuellt die Kalenderflaeche:
+// cal-head Traegt den Tag|Woche-Umschalter, 'Rest nachschieben' (Kaska-
+// den-Pfad), das bedingte 'Sanft entlasten' und den Fokus-Launcher 'Nur 1
+// Ding jetzt'; darunter atmet der Tagesstrahl in VOLLEN Hoehe (Pixeldichte
+// aus der gemessenen Containerhoehe, Fallback 1.2) bzw. die 7-Spalten-
+// Woche (unter dem Stapel-Bruch ruhige Horizontalrolle), am unteren Ende
+// der einklappbare Vorrat mit 1-Klick-Foerderung. // @req REQ-GJ-108,
+// REQ-GJ-116, REQ-GJ-117, REQ-GJ-119
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ArrowUpRight, ChevronDown, FastForward } from 'lucide-react';
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
-import { selectTasksByView, useVentureSnapshot } from '../../state/useVentureSnapshot.ts';
-import { resolveNowMs, todayKeyOf } from '../../engine/venture/tempo.ts';
-import { previewTaskRewards, previewWeightRewards } from '../../engine/venture/tasks.ts'; // @req REQ-GJ-61, REQ-GJ-111
-import type { TaskItem } from '../../engine/ventureTypes.ts';
-import { cockpit } from '../../config/jamParameters.ts';
-import HeaderHub from './HeaderHub.tsx';
-import { RightRail } from './RightRail.tsx';
-import { TagTab } from './TagTab.tsx'; // @req REQ-GJ-110a
-import { WeekColumns } from './WeekColumns.tsx'; // @req REQ-GJ-110b — Cockpit-Wochenpanel (echte 7-Spalten)
-import { WeeklyReviewCard } from './WidePanels.tsx'; // @req REQ-GJ-86, REQ-GJ-110c
-import { LeitsternTab } from '../planner/LeitsternTab.tsx'; // @req REQ-GJ-87, REQ-GJ-110c
-import { IdeenTab } from '../planner/IdeenTab.tsx'; // @req REQ-GJ-89, REQ-GJ-110c
-import { RueckblickTab } from '../planner/RueckblickTab.tsx'; // @req REQ-GJ-93, REQ-GJ-110c
-import { ErledigtLog } from '../planner/ErledigtLog.tsx'; // @req REQ-GJ-61, REQ-GJ-110c
-import { TaskFormDialog, type TaskFormDraft } from '../planner/TaskFormDialog.tsx'; // @req REQ-GJ-111
-import { SplitDialog } from '../planner/SplitDialog.tsx'; // @req REQ-GJ-98, REQ-GJ-111
 import {
-  BreakdownDialog,
-  type BreakdownSubmitPayload,
-  type BreakdownSubmitResult,
-} from '../planner/BreakdownDialog.tsx'; // @req REQ-GJ-91, REQ-GJ-110c
+  selectTasksByView,
+  useVentureFocus,
+  useVentureSnapshot,
+} from '../../state/useVentureSnapshot.ts';
+import { cockpit, timeblocks } from '../../config/jamParameters.ts';
+import { effectiveEstimateMin } from '../../engine/venture/schedule.ts';
+import type { TaskItem } from '../../engine/ventureTypes.ts';
+import HeaderHub from './HeaderHub.tsx';
+import { GoalModal } from './GoalModal.tsx'; // @req REQ-GJ-116
+import { RecapModal } from './RecapModal.tsx'; // @req REQ-GJ-117
+import { TagTab } from './TagTab.tsx'; // @req REQ-GJ-119 — Tageskoerper der Kalenderflaeche
+import { WeekColumns } from './WeekColumns.tsx'; // @req REQ-GJ-119 — 7-Spalten-Woche
+import { FocusDock } from './FocusDock.tsx'; // @req REQ-GJ-79, REQ-GJ-82, REQ-GJ-119
+import { SoftenControl } from './SoftenControl.tsx'; // @req REQ-GJ-80, REQ-GJ-91, REQ-GJ-119
+import { SplitDialog } from '../planner/SplitDialog.tsx'; // @req REQ-GJ-98, REQ-GJ-119
 import {
   GoalCreatePane,
   type GoalCreateSubmitPayload,
   type GoalCreateSubmitResult,
-} from '../planner/GoalCreatePane.tsx'; // @req REQ-GJ-87, REQ-GJ-89, REQ-GJ-110c
+} from '../planner/GoalCreatePane.tsx'; // @req REQ-GJ-87 — gemeinsamer Anlege-Kanal
+import { TaskFormDialog, type TaskFormDraft } from '../planner/TaskFormDialog.tsx'; // @req REQ-GJ-111, REQ-GJ-118
+import {
+  BreakdownDialog,
+  type BreakdownSubmitPayload,
+  type BreakdownSubmitResult,
+} from '../planner/BreakdownDialog.tsx'; // @req REQ-GJ-91, REQ-GJ-118
+import { PlanRail } from './PlanRail.tsx'; // @req REQ-GJ-118 — Planungsleisten-Inhalt (W4)
+import {
+  dayIsoOf,
+  previewWeightRewards,
+} from '../../engine/venture/tasks.ts'; // @req REQ-GJ-79, REQ-GJ-94
 
 /** Hauptansichten des Shells: Cockpit-Overview oder Werkstatt-Buehne. */
 export type CockpitViewName = 'cockpit' | 'workshop';
@@ -46,28 +55,14 @@ export type CockpitViewName = 'cockpit' | 'workshop';
 /** Fach-Wege aus dem Cockpit heraus (Deckung mit den Dock-Eintraegen). */
 export type CockpitDrawerKind = 'tasks' | 'stations' | 'expeditions' | 'forge' | 'research';
 
-const COCKPIT_TABS = [
-  { id: 'tag', label: 'Tag' },
-  { id: 'woche', label: 'Woche' },
-  { id: 'leitstern', label: 'Leitstern' },
-  { id: 'ideen', label: 'Ideen' },
-  { id: 'rueckblick', label: 'Rueckblick' },
-] as const;
-
-type CockpitTabId = (typeof COCKPIT_TABS)[number]['id'];
-
 /**
- * Von aussen anstossbarer Zielreiter (Nachfolger des Planer-Jumps,
- * REQ-GJ-100): wird EINMALIG beim Erscheinen/Anstoss konsumiert, danach
- * gilt der lokale Reiter-Zustand — kein Zwang, kein Wiederhol-Sprung.
- * // @req REQ-GJ-100, REQ-GJ-110c
+ * Historische Einstiegs-Anker des alten Reitermodells (Kompatibilitaet
+ * der Naht): werden konsumiert, lenken aber keine Flaeche mehr — der
+ * permanente Tisch kennt keine Reiter. // @req REQ-GJ-100
  */
-export type CockpitInitialTab = CockpitTabId; // @req REQ-GJ-110c
+export type CockpitInitialTab = 'tag' | 'woche' | 'leitstern' | 'ideen' | 'rueckblick';
 
-/** Vollbreite Reiter (UI-5): Tag/Woche behalten ihr 70/30-Raster. */
-const WIDE_TAB_IDS: ReadonlyArray<CockpitTabId> = ['leitstern', 'ideen', 'rueckblick']; // @req REQ-GJ-110c
-
-/** Stapel-Bruch: unter cockpit.stackBelowPx steht die Saeule unten. */
+/** Stapel-Bruch: unter cockpit.stackBelowPx stapelt sich der Tisch. */
 const STACK_QUERY = `(max-width: ${Math.floor(cockpit.stackBelowPx) - 1}px)`; // @req REQ-GJ-108
 
 export interface CockpitViewProps {
@@ -78,30 +73,27 @@ export interface CockpitViewProps {
   /** Reiz-Profil: calm schaltet Uebergangszeiten auf null. */
   gate: SenseGate;
   /**
-   * Einstiegs-Reiter von aussen (Kalender-Einstieg, REQ-GJ-100): wird
-   * genau EINMAL je Ankunft konsumiert; danach entscheidet der lokale
-   * Reiter-Zustand allein. // @req REQ-GJ-100, REQ-GJ-110c
+   * Einstiegs-Anker von aussen (historische Naht): wird genau EINMAL je
+   * Ankunft konsumiert; die Flaechnwahl liegt allein beim Nutzer.
+   * // @req REQ-GJ-100
    */
-  initialTab?: CockpitInitialTab; // @req REQ-GJ-110c
+  initialTab?: CockpitInitialTab;
   /** Quittung des einmaligen Konsums (JamRoot stellt den Anker still). */
-  onInitialTabConsumed?: () => void; // @req REQ-GJ-110c
+  onInitialTabConsumed?: () => void;
   /** Warmer Abschluss-/Buchungs-Cue (zentral in JamRoot gegated). */
-  onCelebrate: (kind: 'sub' | 'complete') => void; // @req REQ-GJ-110c
+  onCelebrate: (kind: 'sub' | 'complete') => void;
 }
 
 export default function CockpitView(props: CockpitViewProps) {
   const { state, actions } = useVentureSnapshot(); // @req REQ-GJ-109 — Snapshot-Naht
-  const [activeTab, setActiveTab] = useState<CockpitTabId>('tag');
 
-  // Einstiegs-Anker (UI-5): jede NEUE Ankunft eines Zielreiters gilt genau
-  // einmal; Wiederholungen desselben Werts und spaetere Veraenderungen
-  // zwingen den Reiter nicht erneut. // @req REQ-GJ-100, REQ-GJ-110c
+  // Einstiegs-Anker: jede NEUE Ankunft gilt genau einmal; der Wert wird
+  // still konsumiert (kein Reiter-Zwang mehr). // @req REQ-GJ-100
   const consumedInitialRef = useRef<CockpitInitialTab | null>(null);
   useEffect(() => {
     if (props.initialTab === undefined) return;
     if (consumedInitialRef.current === props.initialTab) return;
     consumedInitialRef.current = props.initialTab;
-    setActiveTab(props.initialTab); // @req REQ-GJ-110c — EINMALIG beim Oeffnen
     props.onInitialTabConsumed?.();
   }, [props.initialTab, props.onInitialTabConsumed]);
 
@@ -120,25 +112,96 @@ export default function CockpitView(props: CockpitViewProps) {
     return () => query.removeEventListener('change', handleChange);
   }, []);
 
-  // Dialog-States der W6..W9-Montagen — seit UI-5 SAEMTLICH gemountet:
-  // Neue Quest, Split, Zerlege (Aufgabe ODER Funke), Leitstern-Anlege und
-  // die Wochen-Rueckblick-Karte. // @req REQ-GJ-111, REQ-GJ-110c
-  const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const [splitTaskId, setSplitTaskId] = useState<string | null>(null);
-  const [breakdownTarget, setBreakdownTarget] = useState<string | null>(null);
-  const [weeklyReviewOpen, setWeeklyReviewOpen] = useState(false);
+  // Dialog-Kanaele des permanenten Tisches: Leitstern-Dialog, Rueckblick-
+  // Dialog und das gemeinsame Anlege-Pane (Funke/Uebergabe inklusive).
+  // // @req REQ-GJ-116, REQ-GJ-117
+  const [goalModalOpen, setGoalModalOpen] = useState(false);
+  const [recapModalOpen, setRecapModalOpen] = useState(false);
   const [goalCreate, setGoalCreate] = useState<{
     presetTitle: string | null;
     sparkId: string | null;
   } | null>(null);
-  // Funken-Feld-Bruecke des Ideen-Reiters (wie im Drawer: der Schnellpfad
-  // fokussiert das Erfassungsfeld, statt doppelt zu erfassen).
-  const ideeInputRef = useRef<HTMLInputElement | null>(null); // @req REQ-GJ-89, REQ-GJ-110c
+  // W4-Dialog-Kanaele der Planungsleiste: Neuaufgaben-Dialog ('+ Neue
+  // Quest') und die Zerlege-Werkbank fuer Funken — Host-State hier wie in
+  // Phase 6, die Leiste stoesst nur an. // @req REQ-GJ-111, REQ-GJ-91, REQ-GJ-118
+  const [taskFormOpen, setTaskFormOpen] = useState(false);
+  // Zerlege-Quelle generalisiert (W5): 'spark' aus der Planungsleiste,
+  // 'task' aus dem Sanft-Entlasten-Fallback des Kalenderkopfs. // @req REQ-GJ-91, REQ-GJ-119
+  const [breakdownSource, setBreakdownSource] = useState<
+    { kind: 'task' | 'spark'; id: string; title: string } | null
+  >(null);
 
-  const hover = props.gate.transitionMs === 0 ? 'transition-none' : 'transition-colors duration-200';
+  // --- W5: Kalenderflaeche (cal-pane) -----------------------------------------
+  // Heutiger ISO-DayKey (Bridge-bewusst, wie im Planer-Drawer). // @req REQ-GJ-79, REQ-GJ-119
+  const todayIso = dayIsoOf(Date.now());
 
-  // Naht-Waechter (nur DEV): falsch verkabelte W6..W9-Stellen fallen frueh
-  // auf, statt spaeter still ins Leere zu laufen. Produktion bleibt unbeeindruckt.
+  // Ansicht des Kalenders: Tag (volle Hoehe, gemessene Dichte) oder Woche.
+  // // @req REQ-GJ-119
+  const [calView, setCalView] = useState<'tag' | 'woche'>('tag');
+  const [vorratOpen, setVorratOpen] = useState(false);
+  const [splitTask, setSplitTask] = useState<TaskItem | null>(null);
+  const focus = useVentureFocus(); // @req REQ-GJ-82 — ephemerer Kanal
+  const backlogTasks = selectTasksByView(state, 'backlog'); // @req REQ-GJ-61
+  const highlightTaskId = state.focusActive === true ? (state.focusTaskId ?? null) : null;
+  const instant = props.gate.transitionMs === 0; // calm: alles statisch
+
+  // Tagespanne des Strahls (06:00-22:00 => 960 Minuten = 16*60) rein aus
+  // den Parametern, ganzzahlig. // @req REQ-GJ-119, REQ-GJ-95
+  const daySpanMinutes = Math.max(
+    1,
+    Math.floor(timeblocks.dayEndMinute) - Math.floor(timeblocks.dayStartMinute),
+  );
+
+  // Gemessene Pixeldichte des Tagesstrahls: Containerhoehe / Tagespanne;
+  // Fallback 1.2 bis zur ersten Messung, kleinteilig nachgeführt via
+  // ResizeObserver (jede Groessaenderung misst neu). // @req REQ-GJ-119
+  const tagViewportRef = useRef<HTMLDivElement | null>(null);
+  const [tagPxPerMinute, setTagPxPerMinute] = useState(1.2); // Fallback // @req REQ-GJ-119
+  useEffect(() => {
+    if (calView !== 'tag') return undefined;
+    const el = tagViewportRef.current;
+    if (el === null) return undefined;
+    const measure = (): void => {
+      const height = el.clientHeight; // ganzzahlig // @req REQ-GJ-119
+      if (height > 0) setTagPxPerMinute(Math.max(0.1, height / daySpanMinutes));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [calView, daySpanMinutes]);
+
+  // 'Rest nachschieben' im Kalenderkopf: derselbe Kaskaden-Pfad wie in der
+  // Rail — fruehester offener Block des Tages ist der Anker, alles Spae-
+  // tere wandert weich um ein Raster nach hinten (straffrei, verlustfrei).
+  // // @req REQ-GJ-97, REQ-GJ-119
+  const slotGranularity = Math.max(1, Math.floor(timeblocks.slotGranularityMin)); // @req REQ-GJ-95
+  const todayOpenBlocks = state.tasks
+    .filter(
+      (task) =>
+        task.status !== 'done' && // @req REQ-GJ-97
+        task.scheduledDate === todayIso && // @req REQ-GJ-97
+        task.startMinute !== null &&
+        task.startMinute !== undefined && // @req REQ-GJ-97
+        !(task.chainLink !== null && task.chainLink !== undefined && task.chainLink.resting), // ruhend ruht
+    )
+    .sort((a, b) => (a.startMinute ?? 0) - (b.startMinute ?? 0)); // @req REQ-GJ-97
+  const handleRestPush = (): void => {
+    const firstBlock = todayOpenBlocks[0] ?? null;
+    if (firstBlock === null) return; // still: kein Block
+    if (firstBlock.startMinute === null || firstBlock.startMinute === undefined) return;
+    actions.cascadeShiftDayBlocks(todayIso, firstBlock.startMinute, slotGranularity); // @req REQ-GJ-97
+  };
+
+  /** 1-Klick-Foerderung: Vorrat -> Heute-Liste -> heutige Vormerkung. // @req REQ-GJ-61, REQ-GJ-79 */
+  const promoteToToday = (taskId: string): void => {
+    actions.promoteBacklog(taskId); // @req REQ-GJ-61
+    actions.assignToDay(taskId, todayIso); // @req REQ-GJ-79
+  };
+
+  // Naht-Waechter (nur DEV): falsch verkabelte Stellen fallen frueh auf,
+  // statt spaeter still ins Leere zu laufen. Produktion bleibt unbeeindruckt.
   // // @req REQ-GJ-108
   useEffect(() => {
     if (import.meta.env.PROD) return;
@@ -149,74 +212,14 @@ export default function CockpitView(props: CockpitViewProps) {
     }
   }, [props.onViewChange, props.onOpenDrawer]);
 
-  const todayKey = todayKeyOf(resolveNowMs(state)); // @req REQ-GJ-106 — Bridge gewinnt
-
-  // Split-Ziel im Cockpit-Kontext (UI-3): Id -> Task-Aufloesung; unbekannte
-  // Ids (geloeschte Quest) rendern still keinen Dialog.
-  const splitTask =
-    splitTaskId !== null
-      ? (state.tasks.find((task) => task.id === splitTaskId) ?? null)
-      : null;
-
-  // Zerlege-Ziel im Cockpit-Kontext (UI-5): Id -> Brocke ODER Funke; die
-  // Quelle bestimmt Untertitel und Aktionspfad (wie im Drawer-Zweig).
-  // // @req REQ-GJ-91, REQ-GJ-110c
-  const breakdownTask =
-    breakdownTarget !== null
-      ? (state.tasks.find((task) => task.id === breakdownTarget) ?? null)
-      : null;
-  const breakdownSpark =
-    breakdownTask === null && breakdownTarget !== null
-      ? (state.sparks.find((spark) => spark.id === breakdownTarget) ?? null)
-      : null;
-
-  // Leitstern-Anlege-Kontext (UI-5): aktives Grossziel steuert den bewussten
-  // Wechsel-Hinweis im Pane (Identik mit dem Drawer-Zweig). // @req REQ-GJ-87
+  // Leitstern-Anlege-Kontext: aktives Grossziel steuert den bewussten
+  // Wechsel-Hinweis im Pane. // @req REQ-GJ-87
   const activeGoalForCreate = state.grandGoals.find((g) => g.status === 'active') ?? null;
 
-  // Rueckblick-Beilage (UI-5): das Erledigt-Log haelt seinen Mount unter dem
-  // Rueckblick bereit — Werte ueber dieselbe exakte Formel wie die Buchung.
-  // // @req REQ-GJ-61, REQ-GJ-110c
-  const doneTasks = selectTasksByView(state, 'done');
-  const previewForTask = (task: TaskItem) => previewTaskRewards(state, task);
-
-  // Start-Bruecke (UI-3): nach erfolgter Run-Annahme im Tag-Tab schliessen
-  // sich Cockpit-Dialoge und die Sicht wechselt zur Werkstatt-Buehne; der
-  // Planer-Drawer minimiert sich bereits ueber den bestehenden Kanal.
-  // // @req REQ-GJ-110a
-  const handleEnterWorkshop = useCallback((): void => {
-    setNewTaskOpen(false);
-    setSplitTaskId(null);
-    props.onViewChange('workshop'); // @req REQ-GJ-110a
-  }, [props.onViewChange]);
-
-  // Erstellen im Cockpit-Kontext (UI-3): identischer Pfad wie im Drawer —
-  // Pflicht-Schaetzung additiv, optionale Heut-Einplanung samt Block.
-  // // @req REQ-GJ-94, REQ-GJ-95, REQ-GJ-111
-  const handleCockpitFormSave = (draft: TaskFormDraft): void => {
-    const placed = actions.createTask(
-      {
-        title: draft.title,
-        category: draft.category,
-        weight: draft.weight,
-        checklist: draft.checklist,
-        routine: draft.routine,
-      },
-      draft.estimatedMinutes, // @req REQ-GJ-94
-    );
-    if (placed !== undefined && draft.scheduleToday) { // @req REQ-GJ-95
-      actions.assignToDay(placed.id, todayKey); // @req REQ-GJ-79, REQ-GJ-95
-      if (draft.startMinute !== null) {
-        actions.scheduleQuestBlock(placed.id, todayKey, draft.startMinute); // @req REQ-GJ-97, REQ-GJ-95
-      }
-    }
-    setNewTaskOpen(false);
-  };
-
-  // Leitstern-Anlege im Cockpit-Kontext (UI-5): Identik mit dem Drawer-Zweig —
-  // Funke->Leitstern laeuft als EINE komponierte Transaktion, Freianlage ueber
-  // createGrandGoal; beide Wege feiern Erfolg warm (JamRoot-gated).
-  // // @req REQ-GJ-87, REQ-GJ-89, REQ-GJ-110c
+  // Leitstern-Anlege im Cockpit-Kontext: Identik mit dem Drawer-Zweig —
+  // Funke->Leitstern laeuft als EINE komponierte Transaktion, Freianlage
+  // ueber createGrandGoal; beide Wege feiern Erfolg warm (JamRoot-gated).
+  // // @req REQ-GJ-87, REQ-GJ-89
   const handleGoalCreate = (payload: GoalCreateSubmitPayload): GoalCreateSubmitResult => {
     if (goalCreate !== null && goalCreate.sparkId !== null) {
       const composed = actions.sparkToGoal(goalCreate.sparkId, payload); // @req REQ-GJ-89
@@ -234,19 +237,49 @@ export default function CockpitView(props: CockpitViewProps) {
     return { accepted: false, refusalText: outcome.refusal?.text ?? null };
   };
 
-  // Zerlege-Werkbank im Cockpit-Kontext (UI-5): Identik mit dem Drawer-Zweig —
-  // Quelle entscheidet den Pfad, Extras laufen bis zur Kappengrenze still mit.
-  // // @req REQ-GJ-91, REQ-GJ-110c
+  const closeGoalModal = useCallback((): void => {
+    setGoalModalOpen(false);
+    setGoalCreate(null); // Anlege-Pane lebt im Kontext des Leitstern-Dialogs
+  }, []);
+
+  // Planungsleisten-Naht (W4): der heutige ISO-DayKey lebt oben im W5-
+  // Block und dient hier wie dort. // @req REQ-GJ-79, REQ-GJ-118
+
+  // Neuaufgaben-Dialog im Cockpit-Kontext: identischer Anlage-Pfad wie im
+  // Planer — createTask mit additiver Schaetzung, optionale Heut-Einplanung
+  // samt Startzeit-Block. // @req REQ-GJ-94, REQ-GJ-95, REQ-GJ-111
+  const handleTaskFormSave = (draft: TaskFormDraft): void => {
+    const placed = actions.createTask(
+      {
+        title: draft.title,
+        category: draft.category,
+        weight: draft.weight,
+        checklist: draft.checklist,
+        routine: draft.routine,
+      },
+      draft.estimatedMinutes, // @req REQ-GJ-94
+    );
+    if (placed !== undefined && draft.scheduleToday) {
+      actions.assignToDay(placed.id, todayIso); // @req REQ-GJ-79
+      if (draft.startMinute !== null) {
+        actions.scheduleQuestBlock(placed.id, todayIso, draft.startMinute); // @req REQ-GJ-97
+      }
+    }
+    setTaskFormOpen(false);
+  };
+
+  // Zerlege-Werkbank im Cockpit-Kontext: Quelle 'spark' (Planungsleiste)
+  // oder 'task' (Sanft-Entlasten-Fallback) — dieselbe Kette, optionale
+  // Zusatzschritte bis zur Kappengrenze, warmer Cue bei Erfolg.
+  // // @req REQ-GJ-91, REQ-GJ-118, REQ-GJ-119
   const handleBreakdownSubmit = (payload: BreakdownSubmitPayload): BreakdownSubmitResult => {
-    if (breakdownTarget === null) return { accepted: false, refusalText: null };
+    if (breakdownSource === null) return { accepted: false, refusalText: null };
     const outcome =
-      breakdownTask !== null
-        ? actions.createChainFromTask(breakdownTask.id, payload.answers) // @req REQ-GJ-91
-        : breakdownSpark !== null
-          ? actions.createChainFromSpark(breakdownSpark.id, payload.answers) // @req REQ-GJ-91
-          : null;
-    if (outcome === null || !outcome.accepted) {
-      return { accepted: false, refusalText: outcome === null ? null : (outcome.refusal?.text ?? null) };
+      breakdownSource.kind === 'task'
+        ? actions.createChainFromTask(breakdownSource.id, payload.answers) // @req REQ-GJ-91
+        : actions.createChainFromSpark(breakdownSource.id, payload.answers); // @req REQ-GJ-91
+    if (!outcome.accepted) {
+      return { accepted: false, refusalText: outcome.refusal?.text ?? null };
     }
     if (outcome.chainId !== null) {
       for (const title of payload.extraTitles) {
@@ -254,243 +287,364 @@ export default function CockpitView(props: CockpitViewProps) {
       }
     }
     props.onCelebrate('sub');
+    setBreakdownSource(null);
     return { accepted: true, refusalText: null };
   };
 
-  // Vollbreite-Reiter-Schalter (UI-5): Tag/Woche bleiben im vertrauten
-  // 70/30-Raster; Leitstern/Ideen/Rueckblick bekommen die ganze Flaeche mit
-  // entspannten Containern — die Kinder selbst bleiben unangetastet.
-  // // @req REQ-GJ-110c
-  const wide = WIDE_TAB_IDS.includes(activeTab);
-
-  // FIX-1a (Paritaet): Ursache der Vertikal-Stapelung ab 960 px war %-Flex —
-  // 70 % + 30 % plus gap-4 lief ueber die Behaelterbreite hinaus und liess
-  // Hauptspalte/Schiene klemmen (Pointer-Interception). Jetzt festes
-  // fr-Grid: zwei Spalten 7fr/3fr nebeneinander oberhalb des Bruchs,
-  // einspaltige Stapelung (Saeule UNTER der Hauptspalte) darunter. Der
-  // Bruch kommt weiterhin ausschliesslich aus cockpit.stackBelowPx
-  // (STACK_QUERY -> stacked); kein zweiter Magic-Wert im Markup. Align-
-  // Start haelt die Saeule spaltenfremd und normalscrollend (kein Sticky-
-  // Fang). // @req REQ-GJ-108, REQ-GJ-110c
-  const twoColumns = !stacked && !wide;
-  const boardStyle: CSSProperties = twoColumns
-    ? {
-        display: 'grid',
-        gridTemplateColumns: 'minmax(0, 7fr) minmax(0, 3fr)',
-        gap: '1rem',
-        alignItems: 'start',
-      } // @req REQ-GJ-108 — 70/30 nebeneinander
+  // Permanentes Raster (FIX-1a-Paritaet): fr-Fraction-Spalten statt
+  // Prozent-Flex — 26fr Planungsleiste / 74fr Kalender, volle Hoehe
+  // zwischen Kopf und Dock; jedes Feld scrollt eigenverantwortlich.
+  // Gestapelt (<960): Leiste OBEN, Kalender darunter, volle Breite.
+  // // @req REQ-GJ-108
+  const deskStyle: CSSProperties = stacked
+    ? {}
     : {
         display: 'grid',
-        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateColumns: 'minmax(0, 26fr) minmax(0, 74fr)',
         gap: '1rem',
-        alignItems: 'start',
-      }; // @req REQ-GJ-108 — gestapelt: Saeule unten
+      };
+
+  const paneSurface =
+    'h-full min-h-[14rem] rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/40';
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div
-        style={boardStyle}
-        className={cn(
-          'mx-auto h-full w-full px-4 pb-6 pt-4',
-          wide ? 'max-w-none px-6' : 'max-w-6xl', // @req REQ-GJ-110c — volle Breite, grosszuegige Luft
-        )}
-      >
-        <section className="flex min-w-0 flex-col gap-3">
-          {/* Kopfzeile: der alte Platzhalter-Anker bleibt als DOM-Naht erhalten. */}
-          <div data-testid="cockpit-header-placeholder" className="contents">
-            <HeaderHub
+    <div
+      className={cn(
+        stacked
+          ? 'h-full overflow-y-auto px-4 pb-6 pt-4' // @req REQ-GJ-108 — Stapelfluss
+          : 'flex h-full min-h-0 flex-col px-4 pb-4 pt-4', // @req REQ-GJ-108 — volles Hoehenband
+      )}
+    >
+      <div className="shrink-0">
+        <HeaderHub
+          state={state}
+          actions={actions}
+          gate={props.gate}
+          onViewChange={props.onViewChange}
+          onOpenDrawer={props.onOpenDrawer}
+          onRequestGoalModal={() => setGoalModalOpen(true)} // @req REQ-GJ-116
+          onRequestRecapModal={() => setRecapModalOpen(true)} // @req REQ-GJ-117
+        />
+      </div>
+
+      <main style={deskStyle} className={cn(stacked ? 'mt-3 flex flex-col gap-3' : 'mt-3 min-h-0 flex-1')}>
+        {/* Planungsleiste: eigener Scrollraum, Inhalt seit W4 (PlanRail). */}
+        <div
+          data-testid="plan-rail"
+          aria-label="Planungsleiste"
+          className={cn('min-w-0', stacked ? 'w-full' : 'min-h-0 overflow-y-auto pr-0.5')}
+        >
+          <div className={cn(paneSurface, 'p-3')}>
+            <PlanRail // @req REQ-GJ-118 — '+ Neue Quest'/Brett/Parkplatz/Ideen
               state={state}
               actions={actions}
               gate={props.gate}
-              onViewChange={props.onViewChange}
-              onOpenDrawer={props.onOpenDrawer}
+              dayKey={todayIso}
+              onOpenNewTask={() => setTaskFormOpen(true)} // @req REQ-GJ-111
+              onBreakdownSpark={(sparkId) => {
+                const spark = state.sparks.find((s) => s.id === sparkId);
+                if (spark !== undefined) {
+                  setBreakdownSource({ kind: 'spark', id: sparkId, title: spark.title });
+                }
+              }} // @req REQ-GJ-91
+              onMakeGoal={(sparkId) => {
+                const spark = state.sparks.find((s) => s.id === sparkId);
+                if (spark !== undefined) setGoalCreate({ presetTitle: spark.title, sparkId });
+              }} // @req REQ-GJ-89
             />
           </div>
-          <nav
-            aria-label="Cockpit-Bereiche"
-            className="flex shrink-0 items-center gap-1 rounded-md border border-[rgba(148,163,184,0.12)] p-0.5"
-          >
-            {COCKPIT_TABS.map((tab) => {
-              const active = tab.id === activeTab;
-              return (
+        </div>
+
+        {/* Kalender: eigener Scrollraum; seit W5 mit Kopf, Tagesstrahl/
+            Woche und Vorrat gefuellt. // @req REQ-GJ-119 */}
+        <div
+          data-testid="cal-pane"
+          aria-label="Kalender"
+          className={cn('min-w-0', stacked ? 'w-full' : 'min-h-0 overflow-y-auto pl-0.5')}
+        >
+          <div className={cn(paneSurface, 'flex min-h-0 flex-col p-3')}>
+            <header data-testid="cal-head" className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Kalenderansicht"
+                className="flex overflow-hidden rounded-md border border-[rgba(148,163,184,0.12)]"
+              >
                 <button
-                  key={tab.id}
                   type="button"
-                  role="tab"
-                  id={`cockpit-tab-${tab.id}`}
-                  aria-selected={active}
-                  aria-controls={`cockpit-panel-${tab.id}`}
-                  data-testid={`cockpit-tab-${tab.id}`}
-                  onClick={() => setActiveTab(tab.id)}
+                  data-testid="cal-view-tag"
+                  aria-pressed={calView === 'tag'}
+                  onClick={() => setCalView('tag')}
                   className={cn(
-                    'whitespace-nowrap rounded px-2.5 py-1.5 text-xs',
-                    hover,
-                    active
-                      ? 'bg-[rgba(56,189,248,0.15)] text-[#38BDF8]'
+                    'flex h-7 items-center px-2.5 text-[11px] font-medium',
+                    calView === 'tag'
+                      ? 'bg-[rgba(56,189,248,0.14)] text-[#38BDF8]'
                       : 'text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+                    instant ? 'transition-none' : 'transition-colors duration-200',
                   )}
                 >
-                  {tab.label}
+                  Tag
                 </button>
-              );
-            })}
-          </nav>
-          {COCKPIT_TABS.filter((tab) => tab.id === activeTab).map((tab) => (
-            <section
-              key={tab.id}
-              id={`cockpit-panel-${tab.id}`}
-              role="tabpanel"
-              aria-labelledby={`cockpit-tab-${tab.id}`}
-              data-testid={`cockpit-panel-${tab.id}`}
-              className={cn(
-                'min-h-0 flex-1 rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/40',
-                wide && 'p-4 sm:p-6', // @req REQ-GJ-110c — entspanntes Innenleben nur in der Vollbreite
-              )}
-            >
-              {tab.id === 'tag' ? (
+                <button
+                  type="button"
+                  data-testid="cal-view-woche"
+                  aria-pressed={calView === 'woche'}
+                  onClick={() => setCalView('woche')}
+                  className={cn(
+                    'flex h-7 items-center px-2.5 text-[11px] font-medium',
+                    calView === 'woche'
+                      ? 'bg-[rgba(56,189,248,0.14)] text-[#38BDF8]'
+                      : 'text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+                    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+                    instant ? 'transition-none' : 'transition-colors duration-200',
+                  )}
+                >
+                  Woche
+                </button>
+              </div>
+              <button
+                type="button"
+                data-testid="cal-rest-push"
+                aria-label="Rest nachschieben"
+                title="Den Rest ab dem fruehesten Block weich 30 Minuten nach hinten schieben."
+                disabled={calView !== 'tag' || todayOpenBlocks.length === 0}
+                onClick={handleRestPush}
+                className={cn(
+                  'flex h-7 items-center gap-1 rounded-md border border-[rgba(148,163,184,0.12)] px-2 text-[11px] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9] disabled:cursor-not-allowed disabled:opacity-40',
+                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+                  instant ? 'transition-none' : 'transition-colors duration-200',
+                )}
+              >
+                <FastForward size={12} aria-hidden="true" />
+                Rest nachschieben
+              </button>
+              <div className="ml-auto">
+                <SoftenControl
+                  state={state}
+                  actions={actions}
+                  gate={props.gate}
+                  dayKey={todayIso}
+                  onBreakdownRequest={(taskId) => {
+                    const victim = state.tasks.find((t) => t.id === taskId);
+                    if (victim !== undefined) {
+                      setBreakdownSource({ kind: 'task', id: taskId, title: victim.title });
+                    }
+                  }}
+                />
+              </div>
+            </header>
+
+            {/* Fokus-Launcher 'Nur 1 Ding jetzt': identischer Dock-Pfad in
+                ruhiger Kopf-Nahe. // @req REQ-GJ-79, REQ-GJ-82, REQ-GJ-119 */}
+            <div className="mt-2">
+              <FocusDock
+                state={state}
+                actions={actions}
+                focus={focus}
+                gate={props.gate}
+                dayKey={todayIso}
+              />
+            </div>
+
+            {calView === 'tag' ? (
+              <div ref={tagViewportRef} className="mt-2 min-h-0 flex-1">
                 <TagTab
                   state={state}
                   actions={actions}
                   gate={props.gate}
-                  dayKey={todayKey}
-                  onEnterWorkshop={handleEnterWorkshop} // @req REQ-GJ-110a
-                  onSplitRequest={(task) => setSplitTaskId(task.id)} // @req REQ-GJ-98
-                  onBreakdownRequest={(taskId) => setBreakdownTarget(taskId)} // @req REQ-GJ-91 — FIX-1b: SoftenControl-Fallback
+                  dayKey={todayIso}
+                  highlightTaskId={highlightTaskId}
+                  pxPerMinute={tagPxPerMinute}
+                  onEnterWorkshop={() => props.onViewChange('workshop')}
+                  onSplitRequest={(task) => setSplitTask(task)}
                 />
-              ) : tab.id === 'woche' ? (
-                /* Woche-Panel (UI-4): die echten 7 Spalten; der Legacy-Pfad
-                   (Planer-Drawer) nutzte weiterhin WeekGrid. */
-                <WeekColumns state={state} actions={actions} gate={props.gate} /> // @req REQ-GJ-110b
-              ) : tab.id === 'leitstern' ? (
-                /* Leitstern (UI-5): unveränderte Fläche aus dem Planer-Bestand;
-                   das Anlege-Pane folgt ueber den gemeinsamen Dialogkanal. */
-                <LeitsternTab
-                  state={state}
-                  actions={actions}
-                  gate={props.gate}
-                  onCreateRequest={(presetTitle) =>
-                    setGoalCreate({ presetTitle, sparkId: null })
-                  } // @req REQ-GJ-87, REQ-GJ-110c
-                  onCelebrate={props.onCelebrate}
+              </div>
+            ) : (
+              <div className="mt-2 min-h-0 w-full flex-1">
+                <WeekColumns state={state} actions={actions} gate={props.gate} />
+              </div>
+            )}
+
+            <section
+              aria-label="Vorrat"
+              className="mt-3 shrink-0 rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/40"
+            >
+              <button
+                type="button"
+                data-testid="cockpit-vorrat-toggle"
+                aria-expanded={vorratOpen}
+                aria-controls="cockpit-vorrat-panel"
+                onClick={() => setVorratOpen((v) => !v)}
+                className={cn(
+                  'flex w-full items-center gap-2 rounded-lg px-4 py-3 text-left hover:bg-[rgba(148,163,184,0.06)]',
+                  'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+                  instant ? 'transition-none' : 'transition-colors duration-200',
+                )}
+              >
+                <ChevronDown
+                  size={13}
+                  aria-hidden="true"
+                  className={cn(
+                    'shrink-0 text-[#94A3B8]',
+                    instant ? '' : 'transition-transform duration-200',
+                    vorratOpen && 'rotate-180',
+                  )}
                 />
-              ) : tab.id === 'ideen' ? (
-                /* Ideen (UI-5): unveränderte Fläche; Zerlege und Zum-Leitstern
-                   laufen ueber die hier beheimateten Dialoge. */
-                <IdeenTab
-                  state={state}
-                  actions={actions}
-                  gate={props.gate}
-                  inputRef={ideeInputRef}
-                  onBreakdownSpark={(sparkId) => setBreakdownTarget(sparkId)} // @req REQ-GJ-91, REQ-GJ-110c
-                  onMakeGoal={(sparkId) => {
-                    const spark = state.sparks.find((s) => s.id === sparkId);
-                    if (spark !== undefined) {
-                      setGoalCreate({ presetTitle: spark.title, sparkId }); // @req REQ-GJ-89, REQ-GJ-110c
-                    }
-                  }}
-                />
-              ) : (
-                /* Rueckblick (UI-5): Zaehlerdeck + Durchzogen-Chronik, darunter
-                   der Erledigt-Log-Mount und der ruhige Wochenkarten-Einstieg. */
-                <>
-                  <RueckblickTab
-                    state={state}
-                    gate={props.gate}
-                    onOpenWeeklyReview={() => setWeeklyReviewOpen(true)} // @req REQ-GJ-86, REQ-GJ-110c
-                  />
-                  <div data-testid="erledigt-log-mount">
-                    <ErledigtLog tasks={doneTasks} previewFor={previewForTask} gate={props.gate} />
-                  </div>
-                </>
+                <span className="text-[11px] font-medium uppercase tracking-wide text-[#94A3B8]">
+                  Vorrat
+                </span>
+                <span className="ml-auto text-[11px] tabular-nums text-[#94A3B8]">
+                  {backlogTasks.length} {/* ganzzahlig */}
+                </span>
+              </button>
+              {vorratOpen && (
+                <div
+                  id="cockpit-vorrat-panel"
+                  data-testid="cockpit-vorrat-panel"
+                  className="border-t border-[rgba(148,163,184,0.12)] p-3"
+                >
+                  {backlogTasks.length === 0 ? (
+                    <p className="rounded-md border border-dashed border-[rgba(148,163,184,0.2)] px-3 py-4 text-center text-[13px] text-[#94A3B8]">
+                      Dein Vorrat ist leer.
+                    </p>
+                  ) : (
+                    <ul className="flex flex-col gap-1.5">
+                      {backlogTasks.map((task) => (
+                        <li
+                          key={task.id}
+                          className="flex items-center gap-3 rounded-md border border-[rgba(148,163,184,0.12)] bg-[#121826]/60 px-3 py-2.5"
+                        >
+                          <span
+                            className="min-w-0 flex-1 truncate text-[13px] text-[#F1F5F9]"
+                            title={task.title}
+                          >
+                            {task.title}
+                          </span>
+                          <span
+                            title="Geschaetzte Dauer"
+                            className="shrink-0 rounded border border-[rgba(148,163,184,0.12)] px-1.5 py-0.5 text-[11px] tabular-nums text-[#94A3B8]"
+                          >
+                            {Math.floor(effectiveEstimateMin(task))} Min{/* ganzzahlig // @req REQ-GJ-94 */}
+                          </span>
+                          <button
+                            type="button"
+                            data-testid={`cockpit-vorrat-promote-${task.id}`}
+                            aria-label={`${task.title} heute einplanen`}
+                            title="Heute einplanen"
+                            onClick={() => promoteToToday(task.id)}
+                            className={cn(
+                              'flex h-7 shrink-0 items-center gap-1 rounded-md border border-[rgba(56,189,248,0.45)] bg-[rgba(56,189,248,0.12)] px-2 text-[11px] font-medium text-[#38BDF8] hover:bg-[rgba(56,189,248,0.2)]',
+                              'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+                              instant ? 'transition-none' : 'transition-colors duration-200',
+                            )}
+                          >
+                            <ArrowUpRight size={12} aria-hidden="true" />
+                            Heute
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
             </section>
-          ))}
+          </div>
+        </div>
+      </main>
 
-          {/* Unsichtbarer Seam-Marker: dokumentiert die W6..W9-Dialog-Anker
-              ohne sichtbare Flaeche — die States leben trotzdem schon hier. */}
-          <div
-            data-cockpit-seams=""
-            aria-hidden="true"
-            className="hidden"
-            data-seam-new-task-open={newTaskOpen ? 'true' : 'false'}
-            data-seam-split-task-id={splitTaskId ?? ''}
-            data-seam-breakdown-target={breakdownTarget ?? ''}
-            data-seam-week-review-open={weeklyReviewOpen ? 'true' : 'false'}
-          />
-        </section>
-        <aside
-          data-testid="cockpit-right-rail"
-          aria-label="Cockpit-Seitensäule"
-          className="min-w-0"
-        >
-          <RightRail
-            state={state}
-            actions={actions}
-            gate={props.gate}
-            dayKey={todayKey}
-            onOpenNewTask={() => setNewTaskOpen(true)} // @req REQ-GJ-111 — Dialog folgt W6
-          />
-        </aside>
-      </div>
+      {/* Leitstern-Dialog: komplette Leitstern-Flaeche, ESC/Aussenklick/
+          Tab-Falle/Fokus-Restore. // @req REQ-GJ-116 */}
+      <GoalModal
+        open={goalModalOpen}
+        state={state}
+        actions={actions}
+        gate={props.gate}
+        onCreateRequest={(presetTitle) => setGoalCreate({ presetTitle, sparkId: null })}
+        onCelebrate={props.onCelebrate}
+        onClose={closeGoalModal}
+      />
 
-      {/* Dialog-Hosting im Cockpit-Kontext (UI-3/UI-5): identische Props zum
-          Drawer-Gebrauch (Erstellen mit Pflicht-Schaetzung, Split mit
-          modifier-bewusstem Basis-Ertrag, Zerlege fuer Brocke und Funken,
-          Leitstern-Anlege samt Funken-Uebergabe, Wochen-Rueckblick-Karte).
-          Mit dem Drawer-Rueckbau (UI-5) gibt es keinen Doppel-Mount mehr.
-          // @req REQ-GJ-111, REQ-GJ-110c */}
-      {newTaskOpen && (
-        <TaskFormDialog
-          open
-          task={null}
+      {/* Rueckblick-Dialog: Zaehlerdeck + Erledigt-Log + Wochenkarte,
+          exakt die frühere Rueckblick-Komposition. // @req REQ-GJ-117 */}
+      <RecapModal
+        open={recapModalOpen}
+        state={state}
+        gate={props.gate}
+        onClose={() => setRecapModalOpen(false)}
+      />
+
+      {/* Neuaufgaben-Dialog der Planungsleiste ('+ Neue Quest'): identischer
+          Selbsthost-Dialog wie im Planer, Anlage-Pfad identisch. // @req
+          REQ-GJ-111, REQ-GJ-94, REQ-GJ-118 */}
+      <TaskFormDialog
+        open={taskFormOpen}
+        task={null}
+        gate={props.gate}
+        previewFor={(weight) => previewWeightRewards(state, weight)}
+        onSave={handleTaskFormSave}
+        onClose={() => setTaskFormOpen(false)}
+      />
+
+      {/* Zerlege-Werkbank: Quelle 'spark' (Ideen-Flaeche) oder 'task'
+          (Sanft-Entlasten-Fallback) — dieselbe Dialog-Naht. // @req
+          REQ-GJ-91, REQ-GJ-118, REQ-GJ-119 */}
+      {breakdownSource !== null && (
+        <BreakdownDialog
+          sourceKind={breakdownSource.kind}
+          sourceTitle={breakdownSource.title}
           gate={props.gate}
-          previewFor={(weight) => previewWeightRewards(state, weight)}
-          onSave={handleCockpitFormSave}
-          onClose={() => setNewTaskOpen(false)}
+          onSubmit={handleBreakdownSubmit}
+          onClose={() => setBreakdownSource(null)}
         />
       )}
+
+      {/* Split-Dialog der Kalender-Bloecke ('Teilen'): identischer Pfad wie
+          im Planer — splitQuestBlock koppelt beide Teile. // @req REQ-GJ-98, REQ-GJ-119 */}
       {splitTask !== null && (
         <SplitDialog
           open
           task={splitTask}
           gate={props.gate}
-          baseRewards={previewWeightRewards(state, splitTask.weight)} // @req REQ-GJ-99
-          todayIso={todayKey}
-          onCancel={() => setSplitTaskId(null)}
+          baseRewards={previewWeightRewards(state, splitTask.weight)}
+          todayIso={todayIso}
+          onCancel={() => setSplitTask(null)}
           onConfirm={(firstMinutes, secondDateKey, secondStartMinute) => {
             actions.splitQuestBlock(splitTask.id, firstMinutes, secondDateKey, secondStartMinute); // @req REQ-GJ-98
-            setSplitTaskId(null);
+            setSplitTask(null);
           }}
         />
       )}
-      {(breakdownTask !== null || breakdownSpark !== null) && (
-        <BreakdownDialog
-          sourceKind={breakdownTask !== null ? 'task' : 'spark'}
-          sourceTitle={
-            breakdownTask !== null ? breakdownTask.title : (breakdownSpark?.title ?? '')
-          }
-          gate={props.gate}
-          onSubmit={handleBreakdownSubmit}
-          onClose={() => setBreakdownTarget(null)}
-        />
-      )}
+
+      {/* Gemeinsames Anlege-Pane: lebt UEBER dem Leitstern-Dialog (z>Modal),
+          identische Props zum bisherigen Kanal. // @req REQ-GJ-87 */}
       {goalCreate !== null && (
-        <GoalCreatePane
-          gate={props.gate}
-          presetTitle={goalCreate.presetTitle}
-          hasActiveGoal={activeGoalForCreate !== null}
-          activeGoalTitle={activeGoalForCreate?.title ?? null}
-          onSubmit={handleGoalCreate}
-          onClose={() => setGoalCreate(null)}
-        />
-      )}
-      {weeklyReviewOpen && (
-        <WeeklyReviewCard
-          state={state}
-          gate={props.gate}
-          onClose={() => setWeeklyReviewOpen(false)}
-        />
+        <div
+          data-testid="cockpit-goal-create-layer"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setGoalCreate(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Leitstern anlegen"
+            tabIndex={-1}
+            className={cn(
+              'w-full max-w-md rounded-lg border border-[rgba(148,163,184,0.2)] bg-[#1A2234] p-4 shadow-xl',
+              props.gate.transitionMs === 0 ? 'transition-none' : 'transition-opacity duration-[250ms]',
+            )}
+          >
+            <GoalCreatePane
+              gate={props.gate}
+              presetTitle={goalCreate.presetTitle}
+              hasActiveGoal={activeGoalForCreate !== null}
+              activeGoalTitle={activeGoalForCreate?.title ?? null}
+              onSubmit={handleGoalCreate}
+              onClose={() => setGoalCreate(null)}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

@@ -77,7 +77,8 @@ export function TopBar(props: TopBarProps) {
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <span
           data-testid="venture-parts"
-          title="Bauteile"
+          title="Bauteile — Hauptwaehrung fuer Ausbau und Schmiede"
+          aria-label="Bauteile — Hauptwaehrung fuer Ausbau und Schmiede"
           className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
         >
           <Cog size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
@@ -88,7 +89,8 @@ export function TopBar(props: TopBarProps) {
         </span>
         <span
           data-testid="venture-cells"
-          title="Energiezellen"
+          title="Energiezellen — Treibstoff fuer Drohnen-Expeditionen und Schmiede"
+          aria-label="Energiezellen — Treibstoff fuer Drohnen-Expeditionen und Schmiede"
           className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
         >
           <Zap size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
@@ -96,7 +98,8 @@ export function TopBar(props: TopBarProps) {
         </span>
         <span
           data-testid="venture-stardust"
-          title="Sternenstaub"
+          title="Sternenstaub — Forschungswaehrung aus Expeditionen, Kisten und Signalen"
+          aria-label="Sternenstaub — Forschungswaehrung aus Expeditionen, Kisten und Signalen"
           className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
         >
           <Sparkles size={14} className="shrink-0 text-[#A78BFA]" aria-hidden="true" />
@@ -122,7 +125,8 @@ export function TopBar(props: TopBarProps) {
       <div className="hidden min-w-0 items-center gap-2 sm:flex">
         <span
           data-testid="venture-rank"
-          title={`Rang ${fmt(props.rank)}`}
+          title="Werkstatt-Rang — +5% Bauteil-Ertrag pro Rang"
+          aria-label="Werkstatt-Rang — +5% Bauteil-Ertrag pro Rang"
           className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
         >
           <Award size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
@@ -144,6 +148,8 @@ export function TopBar(props: TopBarProps) {
         </span>
         <span
           data-testid="venture-xp"
+          title="XP — zaehlt zum naechsten Werkstatt-Rang (+5% Bauteil-Ertrag je Rang)"
+          aria-label="XP — zaehlt zum naechsten Werkstatt-Rang (+5% Bauteil-Ertrag je Rang)"
           className="whitespace-nowrap text-[10px] tabular-nums text-[#94A3B8]"
         >
           {fmt(props.xp)} / {fmt(props.xpForNext)} XP
@@ -222,8 +228,16 @@ export function TopBar(props: TopBarProps) {
         type="button"
         data-testid="venture-toggle-lighterday"
         aria-pressed={props.lighterDay}
-        aria-label={props.lighterDay ? 'Leichter Tag ausschalten' : 'Leichten Tag einschalten'}
-        title={props.lighterDay ? 'Leichter Tag: Kosten heute halbiert' : 'Leichten Tag einschalten'}
+        aria-label={
+          props.lighterDay
+            ? 'Leichter Tag aktiv — halbiert heutige Spielkosten, Ertraege voll. Zum Ausschalten tippen'
+            : 'Leichter Tag — halbiert heutige Spielkosten, Ertraege voll. Zum Einschalten tippen'
+        }
+        title={
+          props.lighterDay
+            ? 'Leichter Tag aktiv — halbiert heutige Spielkosten, Ertraege voll'
+            : 'Leichter Tag — halbiert heutige Spielkosten, Ertraege voll'
+        }
         onClick={props.onToggleLighterDay}
         className={cn(
           'flex h-8 shrink-0 items-center gap-1.5 rounded-md border px-2',
@@ -239,7 +253,8 @@ export function TopBar(props: TopBarProps) {
 
       <div
         role="group"
-        aria-label="Reiz-Modus"
+        aria-label="Reiz-Modus — calm/balanced/vivid steuert Animationen &amp; Sounds"
+        title="Reiz-Modus — calm/balanced/vivid steuert Animationen &amp; Sounds"
         className="flex shrink-0 items-center rounded-md border border-[rgba(148,163,184,0.12)] p-0.5"
       >
         {SENSE_SEGMENTS.map((segment) => {
@@ -250,7 +265,8 @@ export function TopBar(props: TopBarProps) {
               type="button"
               data-testid={`venture-sense-${segment.value}`}
               aria-pressed={active}
-              title={segment.label}
+              title={`${segment.label} (${segment.value})`}
+              aria-label={`Reiz-Modus ${segment.value} — ${segment.label}`}
               onClick={() => props.onSenseChange(segment.value)}
               className={cn(
                 'whitespace-nowrap rounded px-2 py-1 text-[11px]',

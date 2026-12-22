@@ -285,7 +285,9 @@ export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, on
       <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start">
         {/* Strahlkoerper: Gutter + Track, gemeinsam scrollbar (max ~60 vh). */}
         <div className="min-w-0 sm:max-w-[62%] sm:flex-1">
-          <div className="max-h-[60vh] overflow-y-auto pr-1">
+          {/* W5 (REQ-GJ-119): oberes Polster gibt dem 06:00-Label Raum — die
+              Half-Translate-Marke wurde zuvor vom Scrollrand angeschnitten. */}
+          <div className="max-h-[60vh] overflow-y-auto pb-1 pr-1 pt-2">
             <div className="flex min-w-0">
           {/* Stunden-Gutter: HH:MM je volle Stunde, gleicher Massstab. */}
           <div className="relative w-9 shrink-0 sm:w-10" style={{ height: spanPx }}>

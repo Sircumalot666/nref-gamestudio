@@ -53,9 +53,15 @@ export interface IdeenTabProps {
   inputRef: RefObject<HTMLInputElement | null>;
   onBreakdownSpark: (sparkId: string) => void;
   onMakeGoal: (sparkId: string) => void;
+  /**
+   * Optionaler Ruhezustand der eigenen Schnell-Erfassung (Cockpit-Leiste,
+   * REQ-GJ-118): dort hält GENAU EIN Feld über der Fläche das Einzellinien-
+   * Gebot; Drawer/Normalkontext bleibt unverändert (Default an).
+   */
+  inlineCapture?: boolean;
 }
 
-export function IdeenTab({ state, actions, gate, inputRef, onBreakdownSpark, onMakeGoal }: IdeenTabProps) {
+export function IdeenTab({ state, actions, gate, inputRef, onBreakdownSpark, onMakeGoal, inlineCapture = true }: IdeenTabProps) {
   const instant = gate.transitionMs === 0;
   const warm = gate.floatStyle !== 'static';
   const [filter, setFilter] = useState<'all' | SparkStatus>('all');
@@ -99,7 +105,9 @@ export function IdeenTab({ state, actions, gate, inputRef, onBreakdownSpark, onM
 
   return (
     <div className="flex flex-col gap-3 pb-2">
-      {/* Einzeilige Schnell-Erfassung */}
+      {/* Einzeilige Schnell-Erfassung (im Cockpit-Ruhezustand ausgeliefert
+          an das EINZELNE Leisten-Feld darueber). // @req REQ-GJ-118 */}
+      {inlineCapture && (
       <div className="flex items-center gap-1.5">
         <input
           ref={inputRef}
@@ -127,6 +135,7 @@ export function IdeenTab({ state, actions, gate, inputRef, onBreakdownSpark, onM
           <Plus size={15} aria-hidden="true" />
         </button>
       </div>
+      )}
 
       {parkNote !== null && parkNote.accepted && (
         <p role="status" data-testid="spark-park-note" className="text-[11px] leading-snug text-[#94A3B8]">

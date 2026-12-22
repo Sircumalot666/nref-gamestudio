@@ -202,7 +202,7 @@ async function runMissionToFullPayoff(page: Page, title: string, plannedMinutes:
 /** Cockpit-Heimkehr (Phase 6): Dock-Fach 1 ('Cockpit') ist die Overview selbst. */
 async function openCockpit(page: Page): Promise<void> {
   await page.getByTestId('venture-dock-tasks').click();
-  await expect(page.getByTestId('cockpit-panel-tag')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId('cal-pane')).toBeVisible({ timeout: 5000 });
 }
 
 /**
@@ -420,7 +420,7 @@ test('Struktur: Leisten-Hoehen, Buehnen-Freiheit 75 Prozent, ein Audio-Button, l
   // Cockpit-Heimkehr (Phase 6): Dock-Fach 1 oeffnet NICHT mehr einen
   // Aufgaben-Drawer, sondern ist die Overview selbst.
   await openCockpit(page);
-  await expect(page.getByTestId('cockpit-tab-tag')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('cal-view-tag')).toHaveAttribute('aria-pressed', 'true');
 
   expect(sink, sink.join(' | ')).toHaveLength(0);
 });
@@ -488,11 +488,11 @@ test('Pflicht-Flow: Playtest-Aufgabe mit 2 Unterpunkten bis 85/5/45 mit Ganzzahl
 
   // Erledigt-Log: Karte oben mit derselben Belohnungszeile in Worten
   // (Log wohnt seither unter dem Rueckblick — gleicher Mount, gleiche Tiefe).
-  // Der Mission-Run minimierte den Drawer auf die Leiste; fuer den Log-
-  // Blick erneut oeffnen (nahtgleiches Verhalten wie vor der Migration).
+  // Phase 7: Rueckblick-Inhalte leben AUSSCHLIESSLICH im Rueckblick-Modal
+  // (cockpit-recap-btn -> cockpit-recap-modal, Esc schliesst).
   await openCockpit(page);
-  await page.getByTestId('cockpit-tab-rueckblick').click();
-  const entry = page.getByTestId('planner-done-entry').first();
+  await page.getByTestId('cockpit-recap-btn').click();
+  const entry = page.getByTestId('cockpit-recap-modal').getByTestId('planner-done-entry').first();
   await expect(entry).toHaveAttribute('data-title', TASK_TITLE);
   await expect(entry.getByTestId('planner-done-reward')).toHaveText(REWARD_LINE);
 
@@ -512,8 +512,10 @@ test('Pflicht-Flow: Playtest-Aufgabe mit 2 Unterpunkten bis 85/5/45 mit Ganzzahl
   expect(persisted).toEqual({ parts: '85', cells: '5', xp: '45 / 100 XP' });
   await expectGanzzahl(persisted);
   await openCockpit(page);
-  await page.getByTestId('cockpit-tab-rueckblick').click();
-  await expect(page.getByTestId('planner-done-entry').first()).toHaveAttribute('data-title', TASK_TITLE);
+  await page.getByTestId('cockpit-recap-btn').click();
+  await expect(
+    page.getByTestId('cockpit-recap-modal').getByTestId('planner-done-entry').first(),
+  ).toHaveAttribute('data-title', TASK_TITLE);
 
   expect(sink, sink.join(' | ')).toHaveLength(0);
 });

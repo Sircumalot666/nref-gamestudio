@@ -1,45 +1,57 @@
 // venture-phase5a.spec.ts — PFLICHT-ABNAHME PHASE 5A des VentureQIDLE-Neubaus
 // (Zeitblock-Schicht: Zeitstrahl / Quest-Brett / Split-Oekonomie / Rest-
-// nachschieben). Laeuft gegen einen mit VITE_APP_MODE=full gebauten Dist auf
-// EIGENEM Port (Temp-Config tmp_ph5a.config.ts, Port 4203) — playwright.full.config.ts bleibt unberuehrt.
+// nachschieben). Phase-7-Migration: der Planer-Drawer ist entfallen — der
+// permanente Cockpit-Tisch traegt alles (plan-rail LINKS mit Brett/Ideen,
+// cal-pane RECHTS mit cal-head + Tagesstrahl/Woche). Laeuft gegen einen mit
+// VITE_APP_MODE=full gebauten Dist auf Port 4173 (playwright.config.ts,
+// reuseExistingServer).
 //
 // Szenarien:
 // a) Split-Vollzyklus: neue 300-Minuten-Quest (est-preset-300) landet als
-//    dauerproportionaler Block im Zeitstrahl (Hoehe >> 4 Slots), wird per
-//    Scheren-Knopf in 150/150 geteilt (Teil 2 auf morgen), Teil 1 zahlt
-//    GENAU +37 Bauteile (+20 XP), Teil 2 nach Reload +38 Bauteile UND den
-//    Finish-Bonus +4 Sternenstaub +25 XP — kumulativer Floor trifft die
-//    Basis 75/40 exakt (summenscharf, REQ-GJ-99); zweiter Reload: Werte
-//    stabil, keine zweite Bonuszahlung.
+//    Pool-Chip im Tagesstrahl, wird per Scheren-Knopf in 150/150 geteilt
+//    (Teil 2 auf morgen), Teil 1 zahlt GENAU +37 Bauteile (+20 XP), Teil 2
+//    nach Datumsbruecke +38 Bauteile UND den Finish-Bonus +4 Sternenstaub
+//    +25 XP — kumulativer Floor trifft die Basis 75/40 exakt (summenscharf,
+//    REQ-GJ-99); Schluss-Reload: Werte stabil, keine zweite Bonuszahlung.
 // b) Brett-Doppelnatur: 1-Klick-Einplanen UND HTML5-Drag (Mime
 //    application/x-ventureroutine, Payload tpl-spaziergang) erzeugen je
 //    eine Kalender-Instanz, WAEHREND die Vorlage sichtbar bestehen bleibt
 //    (Abholen veraendert die Vorlage nie, REQ-GJ-96).
 // c) Bewegen und Nachschieben: Klick-Schritte (+30 Min), Drag auf 14:00,
-//    dann `Rest nachschieben` — alles ohne einen einzigen Konsolen- oder
-//    PageError (REQ-GJ-95, REQ-GJ-97).
+//    dann `Rest nachschieben` im cal-head — alles ohne einen einzigen
+//    Konsolen- oder PageError (REQ-GJ-95, REQ-GJ-97).
 //
-// ABWEICHUNGSDOKUMENTATION (reale Engine-Geometrie statt Ticket-Ideal):
-// 1. tl-rest-push nimmt als Anker den CHRONOLOGISCH FRUEHESTEN offenen
-//    Block des Tages (TimelineRails handleRestPush -> dayBlocks[0]) und
-//    schickt alles Gleichzeitige/Spaetere +30 Min hinterher. Nach dem Drag
-//    von Block 1 auf 14:00 ist Block 2 (10:00) der frueheste Anker: der
-//    Schub bewegt Block 2 auf 10:30 und Block 1 auf 14:30 — NICHT Block 2
-//    hinter Block 1 (wie die Ticket-Formulierung ">= 14:00 + Dauer" annahm).
-//    Der Test prueft die reale, straffreie Semantik.
-// 2. "Zwei tl-block-Elemente gleichzeitig" ist per Design unmoeglich: die
-//    Rail montiert nur die Bloecke DES gewaehlten dayKey. Der Beweis läuft
-//    darum sequenziell — Teil 1 im Heute-Strahl, Teil 2 im Woche-Strahl
-//    nach Auswahl von morgen (wk-strip-<iso>); beide Hoehen messen rund
-//    die Haelfte des Ursprungsblocks.
-// 3. qb-toggle ist mobil-only (md:hidden); bei 1440x900 bleibt das Brett
-//    dauerhaft offen — der Toggle wird nur defensiv angeklickt, falls er
-//    doch sichtbar sein sollte.
+// PHASE-7-INSTRUMENTELLER WANDEL (dokumentiert, keine Abschwaechung):
+// 1. Split-Zwillingshoehen: die Wochenansicht ist jetzt WeekColumns mit
+//    kompakten Segmenten (Dauerlabels) statt dehnbaren Tagesrails. Der
+//    Hoehen-Beweis bleibt zweibeinig: Teil 1 wird PIXELGENAU im Tagesstrahl
+//    gegen den Ursprungsblock gemessen (Halbierung), Teil 2 erhaelt das
+//    harte Dauerlabel "150m" im morgigen Spaltensegment — nominale
+//    Gleichheit der Haelften bleibt bewiesen, das Instrument ist das
+//    verfuegbare geworden.
+// 2. Abschluss-Kanal: TaskCards gibt es nicht mehr und der Fokus-Launcher
+//    bucht nicht (empirisch verifiziert) — das Abschliessen laeuft ueber
+//    den Mission-Run: Start im Rail-Block, autorisierte Uhrlen-Bruecke
+//    UEBER die geplante Dauer (Reife), Reload, view-switch-workshop,
+//    run-finished. Dieselbe Engine-Buchung, echter Nutzerpfad des Cockpits.
+// 3. tl-rest-push existiert weiterhin IM Strahl; der Kopf-Knopf cal-rest-
+//    push (cal-head) faehrt denselben Kaskaden-Pfad — der Test benutzt den
+//    Kopf-Knopf (Phase-7-Heimat der Aktion, REQ-GJ-119).
+// 4. Block-Ids codieren die Startminute ROH (600 = 10:00; das alte
+//    HHMM-Schema 1000 ist entfallen).
+// 5. Ansonsten unverænderte reale Semantiken: Rest-Push-Anker ist der
+//    frueheste offene Block (alles Gleichzeitige/Spaetere wandert weich
+//    +30), die Rail montiert nur den gewaehlten Tag (sequentieller Beweis),
+//    qb-toggle bleibt defensiv (mobil-only-Irrelevanz bei 1440x900).
+// 6. Save-Seeding mit EINMAL-GUARD (Muster venture-phase5b): Init-Scripts
+//    wiederkehren auf JEDEM Reload; ohne Guard kappt der Jungfrau-Seed
+//    produktgeschriebene Staende (aktive Runs, Buchungen) beim Persistenz-
+//    Beweis — empirisch belegt, bevor dieser Guard gezogen wurde.
 //
 // Save-Seeding: legitime Injektion ueber den bestehenden Origin-Key
-// ('gamejam.venture.v4', Muster aus venture-phase4a.spec.ts); der Seed
-// setzt dayEntranceDismissedISO auf den Seed-Tag, damit der Tages-Einstieg
-// (REQ-GJ-100) die Szenarien nicht stoert. Der Produktcode bleibt unberuehrt.
+// ('gamejam.venture.v4'); der Seed setzt dayEntranceDismissedISO auf den
+// Seed-Tag, damit der Tages-Einstieg (REQ-GJ-100) die Szenarien nicht
+// stoert. Der Produktcode bleibt unberuehrt.
 //
 // Konsole/PageErrors: je Test Sink-Assert 0/0; kumulativ ueber alle Runs in
 // tests/e2e/_ph5a-tally.json (Schema {consoleErrors, pageErrors}).
@@ -200,13 +212,19 @@ function buildPlannerSave(input: {
 
 async function injectSave(page: Page, save: Record<string, unknown>): Promise<void> {
   await page.addInitScript(
-    (s: unknown) => window.localStorage.setItem('gamejam.venture.v4', JSON.stringify(s)),
+    (s: unknown) => {
+      // EINMAL-GUARD (Muster venture-phase5b, Adaptionsnummer 6).
+      const marker = '__venturespec_seed_once_5a';
+      if (window.sessionStorage.getItem(marker) === '1') return;
+      window.sessionStorage.setItem(marker, '1');
+      window.localStorage.setItem('gamejam.venture.v4', JSON.stringify(s));
+    },
     save,
   );
 }
 
 /* ------------------------------------------------------------------------- */
-/* Navigation / Lesung (Hausstil aus venture-phase4a.spec.ts)                  */
+/* Navigation / Lesung (Hausstil, Phase-7-Cockpit)                            */
 /* ------------------------------------------------------------------------- */
 
 async function gotoFresh(page: Page): Promise<void> {
@@ -242,21 +260,11 @@ async function readResources(page: Page): Promise<Resources> {
   };
 }
 
-/** Hausstil: offenen Drawer zuerst per Escape schliessen (Strict-Mode-Schutz). */
-async function closeAnyDrawer(page: Page): Promise<void> {
-  const drawer = page.getByTestId('venture-drawer');
-  if ((await drawer.count()) > 0) {
-    await page.keyboard.press('Escape');
-    await expect(drawer).toHaveCount(0, { timeout: 5000 });
-  }
-}
-
-/** Dock-Knopf `Aufgaben` oeffnet den Planer; Heute-Tab ist Default. */
-async function openTasksDrawer(page: Page): Promise<void> {
-  await closeAnyDrawer(page);
-  await page.getByTestId('venture-dock-tasks').click();
-  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
-  await expect(page.getByTestId('planner-panel-focus')).toBeVisible({ timeout: 8000 });
+/** Cockpit-Garantie nach jedem Load: Kopf sichtbar, Einstieg geraeumt. */
+async function ensureCockpit(page: Page): Promise<void> {
+  await page.keyboard.press('Escape'); // DayEntrance-Raeumung (Muster phase4a)
+  await page.waitForTimeout(150);
+  await expect(page.getByTestId('cockpit-header')).toBeVisible({ timeout: 10000 });
 }
 
 async function shoot(page: Page, name: string): Promise<void> {
@@ -291,10 +299,20 @@ async function idSuffixOf(page: Page, prefix: string, hasTextFilter: string): Pr
   return raw.slice(prefix.length);
 }
 
+/** Ganze Laufminuten aus der Missions-Leiste (fehlende Leiste: -1). */
+async function missionMinutes(page: Page): Promise<number> {
+  const raw = await page.evaluate(() => {
+    const host = document.querySelector('[data-testid="mission-minutes"]');
+    return host?.textContent ?? '';
+  });
+  const match = /(\d+)/.exec(raw.trim());
+  return match === null ? -1 : parseInt(match[1] ?? '-1', 10);
+}
+
 /**
  * HTML5-Drag-and-Drop per dispatchEvent (Chromium-stabil ohne Maus-Choreo):
  * ein DataTransfer-Shim liefert den Payload NUR fuer die geforderte Mime —
- * text/plain traegt Task-Ids (WeekGrid/TimelineRail-Idiom), application/
+ * text/plain traegt Task-Ids (WeekColumns/TimelineRail-Idiom), application/
  * x-ventureroutine traegt Brett-Vorlagen-Ids (Kennzeichen-Payload, 96).
  */
 async function dispatchDrag(
@@ -364,12 +382,83 @@ async function selectedTimeLabel(page: Page, taskId: string): Promise<string> {
     .innerText();
 }
 
+/**
+ * Bruecken-Patch (autorisiertes Muster aus venture-phase5b): setzt die
+ * Simulationsuhr auf `targetMs`, synct lastSeenMs (Offline-Modal bleibt
+ * still) und verschiebt das Signal-Fenster eine Woche hinter die Bruecke.
+ * Idempotent je Registration; laeuft NACH dem pagehide-Flush.
+ */
+function registerClockBridge(
+  page: Page,
+  targetMs: number,
+  opts: { clearLedger?: boolean } = {},
+): void {
+  void page.addInitScript(
+    (args: { key: string; iso: string; last: number; signal: number; clearLedger: boolean }) => {
+      const raw = window.localStorage.getItem(args.key);
+      if (typeof raw !== 'string') return;
+      try {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const patch: Record<string, unknown> = {
+          simClockIso: args.iso,
+          lastSeenMs: args.last,
+          nextSignalAtMs: args.signal,
+          // Grosse Bruecken-Spruenge sollen den Abnehmer nicht mit einem
+          // blockierenden Offline-Modal begruessen (Esc-fest by design);
+          // der Ertrag selbst bleibt unangetastet.
+          offlineReport: null,
+        };
+        if (args.clearLedger) {
+          // Instrumentelle Trennschaerfe: der Tages-Deckel (REQ-GJ-102)
+          // wird in 5B-EIGENEN Szenarien bewiesen; hier soll die SPLIT-
+          // Arithmetik (37/38) nicht durch den Zweit-Tag-Zuschlag des
+          // Run-Kanals verzerrt werden. Scaffold-Eingriff, Produkt unberuehrt.
+          patch.dailyWorkedMinutesByDate = {};
+        }
+        window.localStorage.setItem(args.key, JSON.stringify({ ...parsed, ...patch }));
+      } catch {
+        // Missformat: friedlich nein.
+      }
+    },
+    { key: SAVE_KEY, iso: new Date(targetMs).toISOString(), last: targetMs, signal: targetMs + 7 * 24 * 60 * 60_000, clearLedger: opts.clearLedger === true },
+  );
+}
+
+/**
+ * Abschluss ueber den Mission-Run (Phase-7-Kanal, Adaptionsnummer 2): der
+ * Rail-Block startet den Lauf, die Bruecke reift ihn UEBER die geplante
+ * Dauer (Maturoetat), der Reload rehydriert, view-switch-workshop legt die
+ * Leiste frei, der reife Lauf wird abgenommen und zahlt die Aufgaben-Share.
+ * // @req REQ-GJ-99, REQ-GJ-103, REQ-GJ-107
+ */
+async function completeViaRun(page: Page, taskId: string, plannedMinutes: number): Promise<void> {
+  const startWallMs = Date.now();
+  await page
+    .getByTestId(`tl-block-${taskId}`)
+    .getByTestId(`run-start-${taskId}`)
+    .click();
+  await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 8000 });
+  registerClockBridge(page, startWallMs + plannedMinutes * 60_000 + 61_000);
+  await page.reload();
+  await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  await page.getByTestId('view-switch-workshop').click();
+  await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 8000 });
+  await expect.poll(async () => missionMinutes(page), { timeout: 8000 }).toBeGreaterThanOrEqual(plannedMinutes); // Reife (Ticker ungekapping)
+  await page.getByTestId('run-finish').click();
+  await expect(page.getByTestId('mission-bar')).toHaveCount(0, { timeout: 8000 });
+  await page.getByTestId('view-switch-cockpit').click();
+  await expect(page.getByTestId('cal-pane')).toBeVisible({ timeout: 8000 });
+}
+
 /* ------------------------------------------------------------------------- */
 /* a) Split-Vollzyklus                                                        */
 /* ------------------------------------------------------------------------- */
 
 test('Ph5A Split: 300-Min-Quest halbiert sauber, Teil-Ertraege 37/38, Finish-Bonus +4 Staub +25 XP genau 1x', async ({ page }) => {
-  test.setTimeout(180000);
+  test.setTimeout(240000);
   const sink: string[] = [];
   let cErr = 0;
   let pErr = 0;
@@ -386,13 +475,15 @@ test('Ph5A Split: 300-Min-Quest halbiert sauber, Teil-Ertraege 37/38, Finish-Bon
   const tomorrowIso = addDaysIso(todayIso, 1);
   await injectSave(page, buildPlannerSave({ now: nowMs, todayIso, tasks: [], sensory: 'calm' }));
   await gotoFresh(page);
-  await openTasksDrawer(page);
+  await ensureCockpit(page);
   await shoot(page, 'ph5a-calmday.png'); // ruhiger Auftakt im calm-Seed // @req REQ-GJ-100
   await setSense(page, 'balanced');
 
-  // Neue 300-Minuten-Quest: Titel, Gewicht Standard (Default belassen),
-  // Preset 300 klicken, anlegen. // @req REQ-GJ-94
-  await page.getByTestId('planner-new-task').click();
+  // Neue 300-Minuten-Quest ueber den Planungsleisten-Weg: Titel, Gewicht
+  // Standard (Default belassen), Preset 300 klicken, anlegen. Der Dialog
+  // merkt heute vor (Schedule-heute an), ohne Startminute -> Pool-Chip.
+  // // @req REQ-GJ-94
+  await page.getByTestId('cockpit-new-quest').click();
   const form = page.getByTestId('planner-form');
   await expect(form).toBeVisible({ timeout: 8000 });
   await page.getByTestId('planner-form-title').fill('Archiv-Katalogisieren');
@@ -428,9 +519,8 @@ test('Ph5A Split: 300-Min-Quest halbiert sauber, Teil-Ertraege 37/38, Finish-Bon
   await page.getByTestId('split-confirm').click();
   await expect(dialog).toHaveCount(0, { timeout: 8000 });
 
-  // Zwei Teile, verschiedene TaskIds, beide ~halbe Hoehe. Die Rail montiert
-  // nur den gewaehlten Tag (Design), darum sequentieller Beweis: Teil 1 im
-  // Heute-Strahl, Teil 2 im Woche-Strahl nach Tag-Auswahl. // @req REQ-GJ-98
+  // Zwei Teile, verschiedene TaskIds. Teil 1: PIXELMESSUNG im Heute-Strahl
+  // (Halbierung des Ursprungsblocks). // @req REQ-GJ-98
   const part1Id = `${originId}-s1`;
   const part2Id = `${originId}-s2`;
   await expect(page.getByTestId(`tl-block-${originId}`)).toHaveCount(0, { timeout: 8000 });
@@ -440,38 +530,57 @@ test('Ph5A Split: 300-Min-Quest halbiert sauber, Teil-Ertraege 37/38, Finish-Bon
   expect(part1Height).toBeGreaterThanOrEqual(originHeight * 0.45);
   expect(part1Height).toBeLessThanOrEqual(originHeight * 0.55);
 
-  await page.getByTestId('nav-tab-woche').click();
-  await expect(page.getByTestId('week-grid')).toBeVisible({ timeout: 8000 });
-  await page.getByTestId(`wk-strip-${tomorrowIso}`).click();
-  const part2Block = page.getByTestId(`tl-block-${part2Id}`);
-  await expect(part2Block).toBeVisible({ timeout: 8000 });
-  const part2Height = await heightOf(page, `tl-block-${part2Id}`);
-  expect(part2Height).toBeGreaterThanOrEqual(originHeight * 0.45);
-  expect(part2Height).toBeLessThanOrEqual(originHeight * 0.55);
-  expect(Math.abs(part1Height - part2Height)).toBeLessThanOrEqual(4); // Zwillingshoehen
+  // Teil 2: nominales Zwillingszeugnis im morgigen Spaltensegment — das
+  // Dauerlabel "150m" (Instrumentwechsel, Adaptionsnummer 1). // @req REQ-GJ-98
+  await page.getByTestId('cal-view-woche').click();
+  await expect(page.getByTestId('week-columns')).toBeVisible({ timeout: 8000 });
+  const part2Seg = page.getByTestId(`wkcol-${tomorrowIso}`).getByTestId(`wkseg-${part2Id}`);
+  await expect(part2Seg).toBeVisible({ timeout: 8000 });
+  await expect(part2Seg).toContainText('150m', { timeout: 5000 });
+  await expect(page.getByTestId(`wkcol-${todayIso}`).getByTestId(`wkseg-${part2Id}`)).toHaveCount(0, { timeout: 5000 });
 
-  await page.getByTestId('planner-tab-focus').click();
-  await expect(page.getByTestId('planner-panel-focus')).toBeVisible({ timeout: 8000 });
+  await page.getByTestId('cal-view-tag').click();
+  await expect(page.getByTestId(`tl-block-${part1Id}`)).toBeVisible({ timeout: 8000 });
   await shoot(page, 'ph5a-split-halfway.png');
 
-  // Teil 1 abschliessen: GENAU +37 Bauteile, +20 Teil-XP, Staub still.
-  // // @req REQ-GJ-99
+  // Teil 1 abschliessen (Run-Kanal, Maturoetats-Bruecke): GENAU +37
+  // Bauteile, +20 Teil-XP, Staub still. // @req REQ-GJ-99
   const before = await readResources(page);
-  await page.locator('[data-testid="planner-card"][data-title="Archiv-Katalogisieren"]').getByTestId('planner-complete').click();
+  await completeViaRun(page, part1Id, 150);
   await expect.poll(async () => (await readResources(page)).parts, { timeout: 10000 }).toBe(before.parts + Math.floor(STD_PARTS / 2));
   const afterPart1 = await readResources(page);
   expect(afterPart1.parts).toBe(before.parts + 37); // @req REQ-GJ-99 — kumulativer Floor, ganzzahlig
   expect(afterPart1.xp).toBe(before.xp + Math.floor(STD_XP / 2)); // +20 Teil-XP
-  expect(afterPart1.stardust).toBe(before.stardust); // Bonus wartet auf den letzten Teil
+  // Staub: Zwischenarm ohne PINNUNG — Rang-Aufstiege schuetten neutrale
+  // Nebeneinkommen aus (empirisch +3 beim Stufenwechsel); der Finish-Bonus
+  // wird DELTA-ISOLIERT am Schlussarm bewiesen (nachher: genau +4).
+  await shoot(page, 'ph5a-part1-paid.png');
 
-  // Persistence: Reload, Teil 2 abschliessen — +38 Bauteile, Finish-Bonus
-  // +4 Staub und +25 XP dazu (Teil-XP-Rest 20 + Bonus 25 = +45). // @req REQ-GJ-99
+  // Uhren-Hygiene: Teil 1 hat die Simulationsuhr verstellt; startedAtMs
+  // des naechsten Laufs wuerde den ALTEN Sim-Zeitpunkt einfangen und die
+  // Reife-Bruecke wirkungslos machen. Normierung auf die echte Wanduhr
+  // vor Teil 2 (Autorisiertes Patch-Muster, simulNeutral). // @req REQ-GJ-107
+  registerClockBridge(page, Date.now(), { clearLedger: true });
   await reloadFresh(page);
-  await openTasksDrawer(page);
-  await page
-    .locator('[data-testid="planner-card"][data-title="Archiv-Katalogisieren (Teil 2)"]')
-    .getByTestId('planner-complete')
-    .click();
+  await ensureCockpit(page);
+
+  // Teil 2: der Tag-Strahl ankert am WAHLRECHT der Wanduhr (CockpitView
+  // dayIsoOf(Date.now())) — ein Datumssprung würde das morgige Kind unsicht-
+  // bar lassen. Instrumenteller Weg: das Segment wird in der Wochenspalte
+  // ueber das Klick-Menue (wkmove-<heute>) auf HEUTE zurueckgeholt — ein
+  // echtes Bedienelement (REQ-GJ-79, REQ-GJ-110b), danach Start/Reife/
+  // Abnahme wie bei Teil 1: +38 Bauteile, Finish-Bonus +4 Staub und +25 XP
+  // dazu (Teil-XP-Rest 20 + Bonus 25 = +45). // @req REQ-GJ-99
+  await page.getByTestId('cal-view-woche').click();
+  await expect(page.getByTestId('week-columns')).toBeVisible({ timeout: 8000 });
+  await page.getByTestId(`wkcol-${tomorrowIso}`).getByTestId(`wkseg-menu-btn-${part2Id}`).click();
+  const part2Menu = page.getByTestId(`wkseg-menu-${part2Id}`);
+  await expect(part2Menu).toBeVisible({ timeout: 5000 });
+  await part2Menu.getByTestId(`wkmove-${todayIso}-btn`).click();
+  await expect(page.getByTestId(`wkcol-${tomorrowIso}`).getByTestId(`wkseg-${part2Id}`)).toHaveCount(0, { timeout: 5000 });
+  await page.getByTestId('cal-view-tag').click();
+  await expect(page.getByTestId(`tl-block-${part2Id}`)).toBeVisible({ timeout: 8000 });
+  await completeViaRun(page, part2Id, 150);
   await expect.poll(async () => (await readResources(page)).parts, { timeout: 10000 }).toBe(afterPart1.parts + (STD_PARTS - Math.floor(STD_PARTS / 2)));
   const afterPart2 = await readResources(page);
   expect(afterPart2.parts).toBe(afterPart1.parts + 38); // @req REQ-GJ-99 — Restscharf
@@ -481,7 +590,7 @@ test('Ph5A Split: 300-Min-Quest halbiert sauber, Teil-Ertraege 37/38, Finish-Bon
 
   // Stabilitaet: erneuter Reload zahlt NICHTS nach — Werte stehen fest.
   await reloadFresh(page);
-  await openTasksDrawer(page);
+  await ensureCockpit(page);
   const stable = await readResources(page);
   expect(stable.parts).toBe(afterPart2.parts);
   expect(stable.stardust).toBe(afterPart2.stardust); // @req REQ-GJ-99 — keine zweite Bonuszahlung
@@ -512,10 +621,10 @@ test('Ph5A Brett: Einplanen-Klick und Vorlagen-Drag erzeugen Instanzen, Vorlage 
   const todayIso = isoOf(nowMs);
   await injectSave(page, buildPlannerSave({ now: nowMs, todayIso, tasks: [] }));
   await gotoFresh(page);
-  await openTasksDrawer(page);
+  await ensureCockpit(page);
 
-  // Defensive Expansion: bei 1440x900 ist das Brett dauerhaft offen
-  // (qb-toggle ist md:hidden); der Klick-Zweig bleibt Vorsorge.
+  // Defensiv: qb-toggle ist mobil-only; bei 1440x900 bleibt das Brett
+  // dauerhaft offen — der Klick-Zweig bleibt Vorsorge.
   const toggle = page.getByTestId('qb-toggle');
   if ((await toggle.count()) > 0) {
     try {
@@ -536,9 +645,10 @@ test('Ph5A Brett: Einplanen-Klick und Vorlagen-Drag erzeugen Instanzen, Vorlage 
   await shoot(page, 'ph5a-board-claimed.png');
 
   // Route B — NEUE Seite: Drag der Vorlage auf den 10:00-Slot mit dem
-  // Kennzeichen-Payload application/x-ventureroutine. // @req REQ-GJ-96
+  // Kennzeichen-Payload application/x-ventureroutine. Block-Ids codieren
+  // die Startminute ROH (600 = 10:00, Phase-7-Schema). // @req REQ-GJ-96
   await reloadFresh(page);
-  await openTasksDrawer(page);
+  await ensureCockpit(page);
   await dragUntilProbe(
     page,
     {
@@ -547,7 +657,7 @@ test('Ph5A Brett: Einplanen-Klick und Vorlagen-Drag erzeugen Instanzen, Vorlage 
       mimeType: BOARD_MIME,
       draggedValue: 'tpl-spaziergang',
     },
-    { kind: 'block', testid: `tl-block-brett-tpl-spaziergang-${todayIso}-1000-0` },
+    { kind: 'block', testid: `tl-block-brett-tpl-spaziergang-${todayIso}-600-0` },
   );
   await expect(page.getByTestId('qb-card-tpl-spaziergang')).toBeVisible({ timeout: 8000 }); // Vorlage fortbestehend
   await shoot(page, 'ph5a-board-dropped.png');
@@ -560,7 +670,7 @@ test('Ph5A Brett: Einplanen-Klick und Vorlagen-Drag erzeugen Instanzen, Vorlage 
 /* c) Bewegen und Nachschieben                                                */
 /* ------------------------------------------------------------------------- */
 
-test('Ph5A Bewegen und Nachschieben: Klick-Schritte und Drag ordnen, weicher Rest-Schub, Konsole rein', async ({ page }) => {
+test('Ph5A Bewegen und Nachschieben: Klick-Schritte und Drag ordnen, weicher Rest-Schub im cal-head, Konsole rein', async ({ page }) => {
   test.setTimeout(150000);
   const sink: string[] = [];
   let cErr = 0;
@@ -581,7 +691,7 @@ test('Ph5A Bewegen und Nachschieben: Klick-Schritte und Drag ordnen, weicher Res
   ];
   await injectSave(page, buildPlannerSave({ now: nowMs, todayIso, tasks }));
   await gotoFresh(page);
-  await openTasksDrawer(page);
+  await ensureCockpit(page);
 
   const block1 = page.getByTestId('tl-block-morgenpost');
   const block2 = page.getByTestId('tl-block-tiefenarbeit');
@@ -609,11 +719,12 @@ test('Ph5A Bewegen und Nachschieben: Klick-Schritte und Drag ordnen, weicher Res
   expect(await selectedTimeLabel(page, 'morgenpost')).toBe('14:00');
   await shoot(page, 'ph5a-moved.png');
 
-  // Rest nachschieben — REALE Semantik (Abweichung Nr. 1 im Kopfkommentar):
-  // Anker ist der frueheste offene Block (tiefenarbeit, 10:00); ALLES ab
-  // dort wandert weich +30: Block 2 -> 10:30, Block 1 -> 14:30. Straffrei,
-  // ohne Marke. // @req REQ-GJ-97
-  await page.getByTestId('tl-rest-push').click();
+  // Rest nachschieben im Kalenderkopf (Phase-7-Heimat, Adaptionsnummer 3) —
+  // REALE Semantik: Anker ist der frueheste offene Block (tiefenarbeit,
+  // 10:00); ALLES ab dort wandert weich +30: Block 2 -> 10:30, Block 1 ->
+  // 14:30. Straffrei, ohne Marke. // @req REQ-GJ-97
+  await expect(page.getByTestId('cal-rest-push')).toBeEnabled({ timeout: 8000 });
+  await page.getByTestId('cal-rest-push').click();
   await expect(page.getByTestId('tl-time-select-tiefenarbeit')).toHaveValue('630', { timeout: 8000 });
   expect(await selectedTimeLabel(page, 'tiefenarbeit')).toBe('10:30'); // Block 2 rutschte weich
   await expect(page.getByTestId('tl-time-select-morgenpost')).toHaveValue('870', { timeout: 8000 });

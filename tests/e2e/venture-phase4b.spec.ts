@@ -1,47 +1,55 @@
 // venture-phase4b.spec.ts — PFLICHT-ABNAHME PHASE 4B des VentureQIDLE-Neubaus
 // (Funken-Speicher / Zerlege-Werkbank / Leitstern / Rueckblick). MICROTICKET
-// E2E-A3 (PHASE-6-ADAPTION): die Abnahme laeuft jetzt gegen die COCKPIT-AERA
-// (Boot = Cockpit-Overview, Reiter cockpit-tab-tag|woche|leitstern|ideen|
-// rueckblick mit Panels cockpit-panel-*). Sie benutzt den MIT VITE_APP_MODE=
-// full gebauten Dist auf dem kanonischen Preview-Port 4173 (playwright.
-// config.ts, webServer npm run preview) — die historischen Temp-Configs
-// tmp_ph4b (Port 4199) sind abgeloest; der Aufruf erfolgt mit EXPLIZITTEN
-// Spec-Pfaden.
+// MIG-B (PHASE-7-MIGRATION): die Abnahme laeuft gegen den PERMANENTEN
+// COCKPIT-TISCH (Phase 7): die fuenf Reiter cockpit-tab-* sind ENTFALLEN;
+// der Header traegt cockpit-header. Ideen haengen INLINE in der Planungs-
+// leiste (plan-rail/IdeenTab — spark-*/Filter/Aktionen wie gehabt, dazu
+// das globale Erfassungsfeld cockpit-spark-input samt cockpit-spark-confir-
+// mation), Leitstern lebt im Header-Dialog (cockpit-goal-bar ->
+// cockpit-goal-modal, innen LeitsternTab-Selektoren unveraendert), Rueck-
+// blick im cockpit-recap-btn -> cockpit-recap-modal (recap-*/chronik-entry/
+// weekly-review-* unveraendert). Dist mit VITE_APP_MODE=full auf Port 4173
+// (playwright.config.ts, webServer npm run preview); AUFRUF MIT EXPLIZIT-
+// TEN Spec-Pfaden.
 //
-// MAPPING ALT -> NEU (Cockpit-Realitaet, verifiziert gegen die Quelldateien):
-//   nav-tab-ideen|leitstern|rueckblick -> cockpit-tab-ideen|leitstern|rueckblick
-//   planner-panel-*                    -> cockpit-panel-*
-//   spark-input                        -> cockpit-spark-input (RightRail,
-//                                          global sichtbar; die Ideenkarte
-//                                          behaelt ihr eigenes spark-input)
-//   planner-new-task / planner-form-*  -> cockpit-new-quest oeffnet denselben
-//                                          TaskFormDialog (planner-form-*)
+// MAPPING PHASE-6 -> PHASE-7 (verifiziert gegen CockpitView/HeaderHub/
+// PlanRail/WeekColumns):
+//   cockpit-header              -> cockpit-header
+//   cockpit-tab-ideen               -> entfallen: IdeenTab inline in
+//                                      plan-rail (immer sichtbar)
+//   cockpit-tab-leitstern           -> cockpit-goal-bar -> cockpit-goal-modal
+//   cockpit-tab-rueckblick          -> cockpit-recap-btn -> cockpit-recap-modal
+//   planner-panel-* / cockpit-panel-* -> entfallen (ein permanenter Tisch)
 //   Leitstern/Ideen/Rueckblick-Innereien (goal-*, spark-*, recap-*,
 //   chronik-entry, weekly-review-*, dialog-breakdown, bd-*) bleiben
 //   UNVERAENDERT (volle Breite, gleiche Kinder).
 //
+// MODAL-INTERAKTIONSREGEL (MIG-B): oeffnen -> INNERHALB agieren -> per Esc
+// schliessen; nach dem Schluss liegt der Fokus auf dem Opener (Fokus-
+// Restore) — Folgeschritte oeffnen bei Bedarf EXPLIZIT neu.
+//
+// VIEWPORT (Flake-Fix, mechanisch begruendet): der historische 920-px-
+// Ausweichgrund (%-Flex-Klemmer im Wide-Modus) ist produkthaft behoben —
+// CockpitView faehrt ab cockpit.stackBelowPx = 960 ein festes 26fr/74fr-
+// Grid (minmax(0,...), FIX-1a-Paritaet). Die Abnahme faehrt darum wie 4A
+// auf ECHTEM Desktop (1440 x 900, Global-Config-Mass); der gestapelte
+// Schmalspur-Pfad ist fuer diese Kampagne obsolet. // @req REQ-GJ-108, REQ-GJ-110c
+//
 // ABWEICHUNGS-/ADAPTDOKUMENTATION (ehrlich, keine Abschwaechung):
-// 1. FUNKNOTE: spark-park-note lebt NUR im IdeenTab (eigener Composer);
-//    Parks ueber die globale RightRail-Leiste zeigen die Kurz-Bestaetigung
-//    cockpit-spark-confirmation. Der Bonos-Nachweis faehrt darum auf den
-//    ressourcenschaferen Kanal (+10 XP GENAU einmal, zweiter Park still) —
-//    gleichstarke Evidenz, andere Oberflaeche. Original-Assertion im
-//    ARCHIV-Kommentar.
-// 2. ZERGELEN FUNKENPFAD: der Task-Einstieg (breakdown-open-<taskId> in
-//    TaskCard/WeekGrid) und die KETTEN-DARSTELLUNG (chain-anchor-card /
-//    chain-step-* via ChainAnchorCard) waren Drawer-intern und haben im
-//    Cockpit keine Haltestelle mehr. Der Funken-Einstieg (breakdown-open-
-//    spark-<id>) lebt. Der Test faehrt auf den Funkenpfad um und beweist:
-//    Dialog-Happy-Path, Funken-Phasenwechsel funke->aktiv (Kettenbindung),
-//    Ressourcen-Neutralitaet bei der Anlage (KEIN vorzeitiger Bonus) und
-//    Persistenz ueber Reload. Die TIEFEN Assertionen (genau 3 sichtbare
-//    Schritte / 2 ruhen, Nachruecken je Abhaken, Automatik-Abschluss,
-//    Ketten-Bonus +5 Staub +1 Material GENAU 1x, Forge-Pool-Pruefung) sind
-//    OHNE Cockpit-Oberflaeche unerreichbar und stehen wortgetreu im
-//    ARCHIV-Kommentar (NICHT geloescht); ihre Engine-Wahrheit ist in den
-//    Unit-Pfaeden abgesichert (venturePhase4bBreakdown.test.ts; Parameter
-//    maxVisibleChainSteps=3, maxStepsPerChain=12, chainBonusStardust=5,
-//    chainBonusMaterialCount=1 — jamParameters.ts:562..568).
+// 1. FUNKNOTE: spark-park-note lebt NUR im IdeenComposer; Parks ueber das
+//    Leisten-Feld zeigen die Kurz-Bestaetigung cockpit-spark-confirmation.
+//    Der Bonos-Nachweis faehrt auf den ressourcenschaferen Kanal (+10 XP
+//    GENAU einmal, zweiter Park still) — gleichstarke Evidenz, andere
+//    Oberflaeche. Original-Assertion im ARCHIV-Kommentar.
+// 2. ZERGELEN FUNKENPFAD: der TASK-Einstieg (breakdown-open-<taskId>) und
+//    die KETTEN-DARSTELLUNG (chain-anchor-card / chain-step-*) sind ohne
+//    Cockpit-Oberflaeche; der FUNKEN-Einstieg (breakdown-open-spark-<id>)
+//    lebt inline in der Leiste. Dialog-Happy-Path, Phasenwechsel
+//    funke->aktiv, Ressourcen-Neutralitaet und Persistenz bleiben bewiesen;
+//    die TIEFEN Assertionen (3 Schritte/2 ruhen, Nachruecken, Automatik-
+//    Abschluss, Ketten-Bonus +5/+1 GENAU 1x, Forge-Pool) stehen wortgetreu
+//    im ARCHIV-Kommentar (NICHT geloescht); Engine-Wahrheit in
+//    venturePhase4bBreakdown.test.ts (Parameter jamParameters.ts:562..568).
 // 3. Tages-Einstieg (REQ-GJ-100): der Seed setzt dayEntranceDismissedISO
 //    auf den Seed-Tag (Muster venture-phase5a/5b) UND jeder Load raeumt
 //    einen etwaigen Einstieg defensiv per clearDayEntrance (Esc-Muster
@@ -85,17 +93,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /**
- * FLAKE-FIX (mechanisch begruendet): im WIDE-Modus (Breite >= cockpit.stack-
- * BelowPx = 960) vergisst CockpitView den Achsenwechsel — section UND aside
- * tragen w-full im flex-ROW, der Flex-Shrink presst das Panel auf ~50 px
- * zusammen und die Seitensaeule legt sich UEBER die Panel-Inhalte (Pointer-
- * Interceptions, unsichtbare Kindflaechen). Unterhalb des Bruchs stapelt
- * sich das Layout korrekt (flex-col). Die Specs fahren darum auf 920 px
- * Breite (ueber dem md-Bruch 768, unter dem Stapel-Bruch 960) — gleiche
- * Assertions, normalisierter Zeichenstisch; der Produktdefekt wird im
- * Bericht gemeldet. // @req REQ-GJ-108, REQ-GJ-110c
+ * VIEWPORT (MIG-B, mechanisch begruendet): der historische 920-px-Ausweich-
+ * grund (%-Flex-Klemmer im Wide-Modus, Pointer-Interceptions) ist produkthaft
+ * behoben — CockpitView faehrt ab cockpit.stackBelowPx = 960 ein festes
+ * 26fr/74fr-fr-Grid (minmax(0,...)) wie 4A dokumentiert. Die Abnahme faehrt
+ * darum auf ECHTEM Desktop (1440 x 900, Global-Config-Mass) ueber den nebe-
+ * einander-Pfad — Paritaet zur 4A-Kampagne, kein normierter Schmalspur-
+ * Zeichentisch mehr. // @req REQ-GJ-108, REQ-GJ-110c
  */
-test.use({ viewport: { width: 920, height: 1200 } });
+test.use({ viewport: { width: 1440, height: 900 } });
 
 const SHOTS_DIR = path.resolve(process.cwd(), 'tests', 'e2e', 'screenshots');
 const TALLY_PATH = path.resolve(process.cwd(), 'tests', 'e2e', '_ph4b-tally.json');
@@ -214,7 +220,7 @@ async function gotoFresh(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
   // Boot = Cockpit-Overview (Phase 6 UI-1). // @req REQ-GJ-108
-  await expect(page.getByTestId('cockpit-header-hub')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('cockpit-header')).toBeVisible({ timeout: 10000 });
 }
 
 /**
@@ -226,10 +232,50 @@ async function clearDayEntrance(page: Page): Promise<void> {
   await page.waitForTimeout(150);
 }
 
+/**
+ * Modal per Esc schliessen (MIG-B-Kanal): ZUVOR den Fokus in die Dialog-
+ * huette pinnen — mutierende Klicks im LeitsternTab (Submit, Etappen-
+ * abhaken, Pause, Wiederaufnahme) unmounten ihren Ausloeser und lassen
+ * document.activeElement auf <body> fallen; der fokushorchende Esc-Kanal
+ * bleibt sonst taub (Messbefund MIG-B-Probe v2: plain Esc tot, Outer-Pin
+ * wirkt). ZWEI Anlaeufe fangen fokusraubende Re-Render-Rennen ab; als
+ * GARANTIETER Rueckfallkanal dient der dedizierte Schliess-Knopf
+ * (cockpit-goal-close, im Modal nachgewiesen), falls der Fokus dennoch
+ * gestohlen wurde — kein Abschwaetzen: der Esc-Kanal wird JEDEN Fall
+ * ZUERST versucht. Danach kehrt der Fokus zum Opener zurueck.
+ */
+async function escCloseModal(
+  page: Page,
+  modalTestId: string,
+  closerTestId?: string,
+): Promise<void> {
+  const modal = page.getByTestId(modalTestId);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await page.evaluate((testid) => {
+      const hut = document.querySelector(`[data-testid="${testid}"]`) as HTMLElement | null;
+      hut?.focus();
+    }, modalTestId);
+    await page.keyboard.press('Escape');
+    try {
+      await expect(modal).toHaveCount(0, { timeout: 2000 });
+      await page.waitForTimeout(150); // Fokus-Restore auf den Opener abwarten
+      return;
+    } catch {
+      // Pin verfehlt oder Fokus gestohlen worden — zweiter Anlauf.
+    }
+  }
+  if (closerTestId !== undefined) {
+    const closer = modal.getByTestId(closerTestId);
+    if ((await closer.count()) > 0) await closer.click();
+  }
+  await expect(modal).toHaveCount(0, { timeout: 5000 });
+  await page.waitForTimeout(150); // Fokus-Restore auf den Opener abwarten
+}
+
 /** Cockpit-Garantie nach jedem Load: Hub sichtbar, Einstieg geraeumt. */
 async function ensureCockpit(page: Page): Promise<void> {
   await clearDayEntrance(page);
-  await expect(page.getByTestId('cockpit-header-hub')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('cockpit-header')).toBeVisible({ timeout: 10000 });
 }
 
 /** Roh-Resources aus der TopBar (Teile/Zellen/Staub/XP-Numerator). */
@@ -323,9 +369,8 @@ test('Ph4B Funken: Park-Bonus +10 XP genau einmal, zweiter Park still, vier Filt
   const afterSecond = await readResources(page);
   expect(afterSecond.xp).toBe(afterFirst.xp); // @req REQ-GJ-90 — still
 
-  // Zwei Funken-Karten liegen im Phasen-Regal (Ideen-Reiter, Filter 'Alle').
-  await page.getByTestId('cockpit-tab-ideen').click();
-  await expect(page.getByTestId('cockpit-panel-ideen')).toBeVisible({ timeout: 10000 });
+  // Zwei Funken-Karten liegen im Phasen-Regal (Ideen haengen INLINE in der
+  // Planungsleiste — kein Reiter mehr, Filter 'Alle' aktiv). // @req REQ-GJ-89
   const cards = page.getByTestId('spark-card');
   await expect(cards).toHaveCount(2);
 
@@ -402,8 +447,8 @@ test('Ph4B Zerlege (Funkenpfad): Dialog Happy-Path, Funke -> aktiv gebunden, res
     .toBe(start.xp + 10);
   const parkedBaseline = await readResources(page);
 
-  // Zerlege-Einstieg am Funke (lebender Pfad; der Task-Pfad ist im Archiv).
-  await page.getByTestId('cockpit-tab-ideen').click();
+  // Zerlege-Einstieg am Funke (lebender Pfad, inline in der Leiste; der
+  // Task-Pfad ist im Archiv).
   const sparkCard = page.locator('[data-testid="spark-card"][data-spark-id]').filter({ hasText: 'Galaxie-Atlas zeichnen' });
   await expect(sparkCard).toBeVisible({ timeout: 5000 });
   const sparkId = await sparkCard.getAttribute('data-spark-id');
@@ -448,7 +493,6 @@ test('Ph4B Zerlege (Funkenpfad): Dialog Happy-Path, Funke -> aktiv gebunden, res
   await page.reload();
   await gotoFresh(page);
   await ensureCockpit(page);
-  await page.getByTestId('cockpit-tab-ideen').click();
   await page.getByTestId('spark-filter-aktiv').click();
   await expect(sparkCard).toBeVisible({ timeout: 5000 }); // Bindung ueberlebt den Load // @req REQ-GJ-91
   const persisted = await readResources(page);
@@ -484,8 +528,20 @@ test('Ph4B Leitstern: 4 Etappen, Kisten-Loot, Hangar-Pause friert 1/4 ein, Volle
   expect(start.parts).toBe(0);
   expect(start.stardust).toBe(0);
 
-  await page.getByTestId('cockpit-tab-leitstern').click();
-  await expect(page.getByTestId('cockpit-panel-leitstern')).toBeVisible({ timeout: 10000 });
+  // Leitstern lebt im HEADER-Dialog: cockpit-goal-bar oeffnet cockpit-
+  // goal-modal; das Innenleben (LeitsternTab) ist Selektor-ident. Modal-
+  // Regel: oeffnen -> innerhalb agieren -> Esc schliessen; der Fokus kehrt
+  // zum Opener zurueck (Restore), jeder neue Akt oeffnt EXPLIZIT neu.
+  // // @req REQ-GJ-87, REQ-GJ-116
+  const openGoalModal = async (): Promise<void> => {
+    await page.getByTestId('cockpit-goal-bar').click();
+    await expect(page.getByTestId('cockpit-goal-modal')).toBeVisible({ timeout: 10000 });
+  };
+  const closeGoalModalViaEsc = async (): Promise<void> => {
+    await escCloseModal(page, 'cockpit-goal-modal', 'cockpit-goal-close');
+  };
+
+  await openGoalModal();
   await expect(page.getByTestId('leitstern-empty')).toBeVisible();
   await page.getByTestId('goal-create-open').click();
   await expect(page.getByTestId('goal-create-title')).toBeVisible();
@@ -512,6 +568,10 @@ test('Ph4B Leitstern: 4 Etappen, Kisten-Loot, Hangar-Pause friert 1/4 ein, Volle
   const looted = await readResources(page);
   expect(looted.parts).toBe(start.parts + 120);
   expect(looted.stardust).toBe(start.stardust + 3);
+  // Forge-Detour: der Modal-Scrim waere dem Dock im Weg — Esc schliesst den
+  // Leitstern-Dialog STRAFFREI (Fokus-Restore auf cockpit-goal-bar), das
+  // Dock oeffnet danach frei. // @req REQ-GJ-116
+  await closeGoalModalViaEsc();
   await openForgeDrawer(page);
   const lootSum = (await paletteStock(page, 'kupferspule'))
     + (await paletteStock(page, 'messingRitzel'))
@@ -519,20 +579,28 @@ test('Ph4B Leitstern: 4 Etappen, Kisten-Loot, Hangar-Pause friert 1/4 ein, Volle
   expect(lootSum).toBe(1);
   await closeAnyDrawer(page);
   // EHRlicher Rueckweg (Messbefund Iteration 1): das Forge-Dock verlaesst
-  // das Cockpit komplett (Ansicht springt auf Werkstatt); der weitere Be-
-  // weislauf kehrt darum ZUERST ins Cockpit und dann auf den Leitstern-
-  // Reiter zurueck, bevor der Kopf weiter gelesen wird.
+  // das Cockpit komplett (Ansicht springt auf Werkstatt); der Rueckweg
+  // ueber view-switch-cockpit montiert den Tisch NEU — Dialogzustand und
+  // Kalenderansicht vergehen, der Modalweg beginnt deshalb WIEDER am
+  // Header-Balken (Explizit-Oeffnen statt Restore-Annahme).
+  // // @req REQ-GJ-116
   await page.getByTestId('view-switch-cockpit').click();
-  await page.getByTestId('cockpit-tab-leitstern').click();
+  await openGoalModal();
   await expect(page.getByTestId('goal-active-head')).toContainText('1/4');
 
-  // Rueckblick ZWISCHENDRIN: Chronik bleibt leer, solange Etappen offen sind.
-  await page.getByTestId('cockpit-tab-rueckblick').click();
+  // Rueckblick ZWISCHENDRIN (Header-Dialog): Chronik bleibt leer, solange
+  // Etappen offen sind. Esc-Kette: Leitstern-Dialog zu -> Recap-Dialog auf
+  // -> Probe -> Recap-Dialog zu (Fokus-Restore jeweils auf dem Opener).
+  await closeGoalModalViaEsc();
+  await page.getByTestId('cockpit-recap-btn').click();
+  await expect(page.getByTestId('cockpit-recap-modal')).toBeVisible({ timeout: 10000 });
   await expect(page.getByTestId('recap-stat-goals')).toContainText('0');
   await expect(page.getByTestId('chronik-entry')).toHaveCount(0);
+  await escCloseModal(page, 'cockpit-recap-modal'); // Esc-Kanal, Fokus-Restore auf cockpit-recap-btn
 
-  // goal-pause: Hangar, Fortschritt 1/4 eingefroren (nichts veraendert sich).
-  await page.getByTestId('cockpit-tab-leitstern').click();
+  // goal-pause: Hangar, Fortschritt 1/4 eingefroren (nichts veraendert sich)
+  // — im frisch geoeffneten Leitstern-Dialog.
+  await openGoalModal();
   await page.getByTestId('goal-pause').click();
   await expect(page.getByTestId('leitstern-empty')).toBeVisible();
   const hangarRow = page.getByTestId('goal-hangar-list').locator('li').first();
@@ -554,10 +622,14 @@ test('Ph4B Leitstern: 4 Etappen, Kisten-Loot, Hangar-Pause friert 1/4 ein, Volle
   await page.getByTestId('goal-stage-complete-2').click();
   await expect(page.getByTestId('goal-active-head')).toContainText('3/4');
 
-  // Chronik weiterhin LEER vor der letzten Etappe.
-  await page.getByTestId('cockpit-tab-rueckblick').click();
+  // Chronik weiterhin LEER vor der letzten Etappe (Recap-Dialog-Kette).
+  await closeGoalModalViaEsc();
+  await page.getByTestId('cockpit-recap-btn').click();
+  await expect(page.getByTestId('cockpit-recap-modal')).toBeVisible({ timeout: 10000 });
   await expect(page.getByTestId('chronik-entry')).toHaveCount(0);
-  await page.getByTestId('cockpit-tab-leitstern').click();
+  await escCloseModal(page, 'cockpit-recap-modal'); // Esc-Kanal, Fokus-Restore auf cockpit-recap-btn
+
+  await openGoalModal();
 
   await page.getByTestId('goal-stage-complete-3').click();
 
@@ -573,8 +645,11 @@ test('Ph4B Leitstern: 4 Etappen, Kisten-Loot, Hangar-Pause friert 1/4 ein, Volle
 
   await shoot(page, 'ph4b-grandgoal.png');
 
-  // Rueckblick: GENAU EIN Chronik-Eintrag mit Titel + positiven Zaehlern.
-  await page.getByTestId('cockpit-tab-rueckblick').click();
+  // Rueckblick: GENAU EIN Chronik-Eintrag mit Titel + positiven Zaehlern —
+  // Leitstern-Dialog per Esc raeumen, Recap-Dialog im Header oeffnen.
+  await closeGoalModalViaEsc();
+  await page.getByTestId('cockpit-recap-btn').click();
+  await expect(page.getByTestId('cockpit-recap-modal')).toBeVisible({ timeout: 10000 });
   const chronik = page.getByTestId('chronik-entry');
   await expect(chronik).toHaveCount(1);
   await expect(chronik.first()).toContainText('Sternkarte Nordhimmel');

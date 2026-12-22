@@ -736,6 +736,15 @@ export const cockpit = {
   stackBelowPx: 960, // @req REQ-GJ-108 Cockpit-Arbeitsbereich: Stapelung unter diesem Viewport
 } as const; // @req REQ-GJ-108
 
+// --- Clarity (Phase 7): Kompass-Takt & Bereit-Zaehler-Cap ---------------------------------
+
+export const clarity = {
+  /** Refresh-Takt des Orientierungs-Kompasses in Millisekunden (1-s-Rhythmus). // @req REQ-GJ-120 */
+  compassRefreshMs: 1000, // @req REQ-GJ-120
+  /** Maximale Zahl im passiven Bereit-Zaehler-Chip (darueber: 'mehrere bereit'). // @req REQ-GJ-120 */
+  altReadyCounterCap: 3, // @req REQ-GJ-120
+} as const; // @req REQ-GJ-120
+
 // --- Save-Format ------------------------------------------------------------------------
 
 export const saveFormat = {

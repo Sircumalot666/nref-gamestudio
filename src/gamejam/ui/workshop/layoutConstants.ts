@@ -245,3 +245,22 @@ export function clampToCorridor(cx: number, _cy: number = OKAFOR_FLOOR_CORRIDOR.
   );
   return { cx: clampedCx, cy: OKAFOR_FLOOR_CORRIDOR.cyFoot };
 }
+
+// ---------------------------------------------------------------------------
+// PHASE 7 W6 — STATIONS-ANKER-CHIPS (REQ-GJ-120). Duemme Rand-Chips ueber
+// den Buehnen-Motiven; Zentren als Anteile der Buehnen-Box (links/top),
+// bewusst RANDNAH und abseits der Diegetic-Hotspot-Zonen (Werkbank-Chip
+// ueber der Lampe, Generator-Chip ueber dem Sockel, Rampe rechts oberhalb
+// der Plattform, Projektor frei oben rechts). Dokumentierte Tuning-Kon-
+// stanten wie oben — keine Magie in der Komponente.
+// ---------------------------------------------------------------------------
+
+export type WorkshopAnchorId = 'generator' | 'workbench' | 'ramp' | 'projector';
+
+/** Chip-Zentren (Anteile der Buehnen-Box) je Anker. // @req REQ-GJ-120 */
+export const ANCHOR_POSITIONS: Readonly<Record<WorkshopAnchorId, { left: number; top: number }>> = {
+  generator: { left: 0.5, top: 0.24 }, // ueber dem Generatorsokkel // @req REQ-GJ-120
+  workbench: { left: 0.12, top: 0.2 }, // neben der Pendelleuchte // @req REQ-GJ-120
+  ramp: { left: 0.86, top: 0.46 }, // rechts oberhalb der Landeplattform // @req REQ-GJ-120
+  projector: { left: 0.93, top: 0.2 }, // freie Wand oben rechts // @req REQ-GJ-120
+};

@@ -1,65 +1,50 @@
 // venture-phase4a.spec.ts — PFLICHT-ABNAHME PHASE 4A des VentureQIDLE-Neubaus
 // (Kadenz-Schicht: Tageslast / Sanft-Entlasten / Wochen-Raster / Fokus /
-// Rueckblick-Perioden). MICROTICKET E2E-A3 (PHASE-6-ADAPTION): die Abnahme
-// laeuft jetzt gegen die COCKPIT-AERA (Boot = Cockpit-Overview, Reiter
-// cockpit-tab-tag|woche|leitstern|ideen|rueckblick mit Panels cockpit-panel-*,
-// Woche = WeekColumns mit 7 echten Spalten). Sie benutzt den MIT VITE_APP_
-// MODE=full gebauten Dist auf dem kanonischen Preview-Port 4173
-// (playwright.config.ts, webServer npm run preview) — die historischen
-// Temp-Configs tmp_ph4a/tmp_ph4b (Ports 4201/4199) sind abgeloest; der
-// Aufruf erfolgt mit EXPLIZITTEN Spec-Pfaden.
+// Rueckblick-Perioden). MICROTICKET MIG-B (PHASE-7-MIGRATION): die Abnahme
+// laeuft gegen den PERMANENTEN COCKPIT-TISCH (Phase 7): die fuenf Reiter
+// cockpit-tab-* sind ENTFALLEN; der Header traegt cockpit-header, der Ka-
+// lendertisch schaltet im cal-head zwischen cal-view-tag (Default, Tag-
+// Strahl in voller Hoehe) und cal-view-woche (WeekColumns). Leitstern lebt
+// im Header-Dialog (cockpit-goal-bar -> cockpit-goal-modal, innen Leitstern-
+// Tab-Selektoren unveraendert), Rueckblick im cockpit-recap-btn ->
+// cockpit-recap-modal (weekly-review-*/erledigt-log-mount unveraendert),
+// Ideen inline in der Planungsleiste (plan-rail/IdeenTab, spark-*/Filter/
+// Aktionen wie gehabt), Vorrat als cockpit-vorrat-toggle am Kalenderende.
+// Dist mit VITE_APP_MODE=full auf Port 4173 (playwright.config.ts, webServer
+// npm run preview); AUFRUF MIT EXPLIZITTEN Spec-Pfaden.
 //
-// MAPPING ALT -> NEU (Cockpit-Realitaet, verifiziert gegen die Quelldateien):
-//   nav-tab-woche|rueckblick      -> cockpit-tab-woche|rueckblick
-//   planner-panel-rueckblick      -> cockpit-panel-rueckblick
-//   week-grid / week-day-<iso>    -> week-columns / wkcol-<iso>
-//   day-load-bar-<iso>            -> wk-load-<iso> (role=progressbar,
-//                                    ganzzahliges Label "load/limit")
-//   week-chip-<taskId>            -> wkseg-<taskId>
-//   day-move-<iso>-<taskId>       -> wkseg-menu-btn-<taskId> oeffnet
-//                                    wkseg-menu-<taskId>, darin je Ziel-
-//                                    tag wkmove-<iso>-btn
-//   day-mode-select-<iso>         -> week-mode-chip-<spaltenIndex> Popover
-//                                    (week-popover-<idx>, Optionen
-//                                    week-mode-opt-<iso>-<modus>)
+// MAPPING PHASE-6 -> PHASE-7 (verifiziert gegen CockpitView/HeaderHub/
+// PlanRail/WeekColumns):
+//   cockpit-header            -> cockpit-header
+//   cockpit-tab-woche             -> cal-view-woche (Toggle im cal-head)
+//   cockpit-tab-tag               -> cal-view-tag (Default — meist gar
+//                                    kein Klick noetig)
+//   cockpit-panel-rueckblick      -> cockpit-recap-modal (Opener
+//                                    cockpit-recap-btn im Header)
+//   cockpit-tab-leitstern         -> cockpit-goal-bar -> cockpit-goal-modal
+//   cockpit-tab-ideen             -> entfallen: IdeenTab haengt inline in
+//                                    plan-rail (immer sichtbar)
+//   cockpit-soften-btn            -> unveraendert, jetzt im ANSICHTSUNAB-
+//                                    HAENGIGEN cal-head-Band (kein Tag-
+//                                    Sprung mehr noetig)
+//   cockpit-focus-launch          -> unveraendert, im cal-head-Band
+//
+// MODAL-INTERAKTIONSREGEL (MIG-B): oeffnen -> INNERHALB agieren -> per Esc
+// schliessen; nach dem Schluss liegt der Fokus auf dem Opener (Fokus-
+// Restore) — Folgeschritte oeffnen bei Bedarf EXPLIZIT neu.
 //
 // ABWEICHUNGS-/ADAPTDOKUMENTATION (ehrlich, keine Abschwaechung):
-// 1. SANFT-ENTLASTEN (REQ-GJ-80-Reliefknopf): SoftenRow war Drawer-intern
-//    (PlannerDrawer.tsx:634) und hat im Cockpit KEINE Haltestelle mehr —
-//    soften-brake-btn ist im ganzen Baum extinct. Der KALIBRIERUNGS-BONUS
-//    (+20 XP, REQ-GJ-84) ist darum UEBER KEINE UI erreichbar; die Zahlung
-//    ist im Engine-Unit-Pfad abgesichert (venturePhase4aIntegration.test.ts).
-//    Der E2E-Beweis faehrt UM auf den SAVE-WIRKKANAL (Zustandsbeweis):
-//    a) die Ueberladungsdarstellung bleibt exakt (violett #A78BFA, NIE rot,
-//       ganzzahlig 14/8), b) Relief passiert STRAFFREI ueber den live
-//       verbliebenen Weg (Klick-Verschiebung des juengsten Brockens auf
-//       morgen via wkmove-Menue — identische Engine-Aktion assignToDay;
-//       MESSBEFUND: der Move zahlt dabei den Kalibrierungs-Bonus GENAU
-//       +20 XP (Hook Weg 1, REQ-GJ-84) — Zuwendung exakt beziffert, nie
-//       ein Abzug), c) der Ledger ist boot-idempotent: ein Seed mit
-//       calibratedDays=[heute] zahlt beim Laden/Reload STILL nichts nach
-//       (Assertions in Test d ueber recap-entlastungen). Die ORIGINAL-
-//       Assertionen (Klick auf soften-brake-btn, +20 XP exakt, Reload-
-//       Idempotenz) bleiben unten im ARCHIV-Kommentar erhalten — NICHT
-//       geloescht, als UNERREICHBAR_IM_COCKPIT markiert.
-//       PARITAETS-RESTAURATION (FIX-1b, Produktnachtrag): der Weg lebt
-//       WIEDER — SoftenControl haelt cockpit-soften-btn im Tag-Tab-Kopf
-//       (nur bei Ueberlast), dieselbe Selection/Action. Test (a) faehrt
-//       seither WIEDER auf dem genuinen Kanal statt aufs Menue auszuweisen.
-// 2. FOKUS (REQ-GJ-82/83): focus-toggle-/focus-card/focus-timer-15/
-//    focus-done waren ebenfalls Drawer-Intern (TaskCard/PlannerDrawer) und
-//    haben im Cockpit keine Haltestelle; enterFocus/exitFocus leben nur
-//    noch als Store-Actions ohne Verbraucher. Der Takt-Bonus (+1 Zelle,
-//    +3 Staub, GENAU 1x je Tag) ist darum e2e-seitig nicht mehr ansteuer-
-//    bar — Engine-Absicherung weiterhin in venturePhase4aIntegration.
-//    Der Test faehrt auf den LIVE-Erben ueber: Rampenlicht-Träger Tag-
-//    strahl (Pool-Chip -> Block, Starten-Knopf vorhanden, Eindeutigkeit
-//    des Laufs verdrahtet) plus Struktur-Probe der extinct Widgets.
-//    ORIGINAL-Assertionen im ARCHIV-Kommentar.
-//    PARITAETS-RESTAURATION (FIX-1b, Produktnachtrag): FocusDock bringt
-//    den Weg ins Cockpit zurueck (Launcher cockpit-focus-launch -> Chooser
-//    -> FocusCard 1:1). Test (c) beweist den LEBENDIGEN Kanal (Waehlen ->
-//    Karte -> Preset -> Straffrei-Exit) statt der extinct-Probe.
+// 1. SANFT-ENTLASTEN (REQ-GJ-80/84): SoftenControl haelt cockpit-soften-btn
+//    im cal-head-Band (nur bei Ueberlast, ansichtsungebunden) — der GENUINE
+//    Kanal zahlt den Kalibrierungs-Bonus GENAU +20 XP (Hook Weg 1, REQ-GJ-84)
+//    im selben assignToDay-Commit; der Ledger ist boot-idempotent
+//    (calibratedDays bewacht die Zahlung je Tag). Darstellung bleibt exakt:
+//    Violett #A78BFA, nie Rot, ganzzahlig 14/8.
+// 2. FOKUS (REQ-GJ-82/83): FocusDock bietet cockpit-focus-launch im cal-
+//    head-Band; Waehlen -> focus-card -> Preset -> straffreier Exit 1:1
+//    (FIX-1b-Kanal, seit Phase 7 permanent am Tisch statt reitergebunden).
+//    Der Takt-Bonus haengt allein am Aufgaben-Abschluss; Abbruch kostet
+//    exakt nichts.
 // 3. Tages-Einstieg (REQ-GJ-100): der Seed setzt dayEntranceDismissedISO
 //    auf den Seed-Tag (Muster venture-phase5a/5b) UND jeder Load raeumt
 //    einen etwaigen Einstieg defensiv per clearDayEntrance (Esc-Muster
@@ -303,7 +288,7 @@ async function gotoFresh(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByTestId('venture-topbar')).toBeVisible({ timeout: 15000 });
   // Boot = Cockpit-Overview (Phase 6 UI-1). // @req REQ-GJ-108
-  await expect(page.getByTestId('cockpit-header-hub')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('cockpit-header')).toBeVisible({ timeout: 10000 });
 }
 
 /**
@@ -315,10 +300,38 @@ async function clearDayEntrance(page: Page): Promise<void> {
   await page.waitForTimeout(150);
 }
 
+/**
+ * Modal per Esc schliessen (MIG-B-Kanal): ZUVOR den Fokus in die Dialog-
+ * huette pinnen — mutierende Klicks im Dialog lassen document.activeEle-
+ * ment auf <body> fallen; der fokushorchende Esc-Kanal bleibt sonst taub
+ * (Messbefund MIG-B-Probe v2: plain Esc tot, Outer-Pin wirkt). ZWEI
+ * Anlaeufe fangen fokusraubende Re-Render-Rennen ab; danach kehrt der
+ * Fokus zum Opener zurueck.
+ */
+async function escCloseModal(page: Page, modalTestId: string): Promise<void> {
+  const modal = page.getByTestId(modalTestId);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await page.evaluate((testid) => {
+      const hut = document.querySelector(`[data-testid="${testid}"]`) as HTMLElement | null;
+      hut?.focus();
+    }, modalTestId);
+    await page.keyboard.press('Escape');
+    try {
+      await expect(modal).toHaveCount(0, { timeout: 2000 });
+      await page.waitForTimeout(150); // Fokus-Restore auf den Opener abwarten
+      return;
+    } catch {
+      // Pin verfehlt oder Fokus gestohlen worden — zweiter Anlauf.
+    }
+  }
+  await expect(modal).toHaveCount(0, { timeout: 5000 });
+  await page.waitForTimeout(150); // Fokus-Restore auf den Opener abwarten
+}
+
 /** Cockpit-Garantie nach jedem Load: Hub sichtbar, Einstieg geraeumt. */
 async function ensureCockpit(page: Page): Promise<void> {
   await clearDayEntrance(page);
-  await expect(page.getByTestId('cockpit-header-hub')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('cockpit-header')).toBeVisible({ timeout: 10000 });
 }
 
 /** Roh-Resources aus der TopBar (Teile/Zellen/Staub/XP-Numerator). */
@@ -462,8 +475,10 @@ test('Ph4A Ueberladung: violett nie rot ganzzahlig 14/8, Relief straffrei via Sa
   await gotoFresh(page);
   await ensureCockpit(page);
 
-  // Ueberladene Woche: violetter Last-Balken, ganzzahlig, NIE rot. // @req REQ-GJ-80
-  await page.getByTestId('cockpit-tab-woche').click();
+  // Ueberladene Woche: violetter Last-Balken, ganzzahlig, NIE rot. Der Ka-
+  // lendertisch bootet auf cal-view-tag; der Wochenbeweis schaltet im cal-
+  // head um. // @req REQ-GJ-80
+  await page.getByTestId('cal-view-woche').click();
   const todayBar = page.getByTestId(`wk-load-${todayIso}`);
   await expect(todayBar).toBeVisible({ timeout: 10000 });
   await expect(todayBar).toHaveAttribute('aria-valuenow', '14');
@@ -474,8 +489,8 @@ test('Ph4A Ueberladung: violett nie rot ganzzahlig 14/8, Relief straffrei via Sa
   expect(labelColor.startsWith('rgb(239')).toBe(false); // kein Alarm-Rot
   expect(labelColor.startsWith('rgb(248')).toBe(false); // kein weiches Rot
 
-  // Relief STRAFFREI auf dem restaurierten GENUINEN Kanal (FIX-1b): Soften-
-  // Control im Tag-Tab-Kopf bietet cockpit-soften-btn (nur bei Ueberlast)
+  // Relief STRAFFREI auf dem GENUINEN Kanal: SoftenControl bietet cockpit-
+  // soften-btn im ANSICHTSUNABHAENGIGEN cal-head-Band (nur bei Ueberlast)
   // und betreibt dieselbe Regel wie der historische Brake — juengster gros-
   // ser Brocken wandert auf den naechsten FREIEN WOCHENTAG (Mo-Fr, Ziel-
   // Last streng unter der Grenze; horizon dlParams.relaxHorizonDays = 14).
@@ -494,7 +509,6 @@ test('Ph4A Ueberladung: violett nie rot ganzzahlig 14/8, Relief straffrei via Sa
     throw new Error('Kein freier Wochentag im Horizont 14 — Seeding-Umfeld falsch');
   };
 
-  await page.getByTestId('cockpit-tab-tag').click();
   const softenBtn = page.getByTestId('cockpit-soften-btn');
   await expect(softenBtn).toBeVisible({ timeout: 10000 }); // 14 > 8 — sichtbar nur bei Ueberlast // @req REQ-GJ-80
   const softenColor = await softenBtn.evaluate((el) => getComputedStyle(el).color);
@@ -504,8 +518,7 @@ test('Ph4A Ueberladung: violett nie rot ganzzahlig 14/8, Relief straffrei via Sa
   const firstTarget = pickFreeWeekday(); // Gamma (juengster Brocken) zieht hierhin
   await softenBtn.click(); // @req REQ-GJ-84 — genuiner Reliefkanal
   await expect(page.locator('[role="status"]').first()).toContainText('Entlastet', { timeout: 5000 });
-  // Gauge-Beweisort: die Last-Balken leben im Wochenraster — Hop hin.
-  await page.getByTestId('cockpit-tab-woche').click();
+  // Gauge-Beweisort: die Wochenansicht ist bereits aktiv — Balken direkt lesen.
   await expect(page.getByTestId(`wk-load-${todayIso}`)).toHaveAttribute('aria-valuenow', '10', { timeout: 10000 });
   await expect(page.getByTestId(`wk-load-${firstTarget}`)).toHaveAttribute('aria-valuenow', String(LOAD_BIG));
   await expect(page.getByTestId(`wkcol-${firstTarget}`).getByTestId('wkseg-brocken-gamma')).toBeVisible({ timeout: 5000 });
@@ -523,7 +536,7 @@ test('Ph4A Ueberladung: violett nie rot ganzzahlig 14/8, Relief straffrei via Sa
   await page.reload();
   await gotoFresh(page);
   await ensureCockpit(page);
-  await page.getByTestId('cockpit-tab-woche').click();
+  await page.getByTestId('cal-view-woche').click(); // Wochenbeweisort nach dem Load wieder aktiv
   await expect(page.getByTestId(`wk-load-${todayIso}`)).toHaveAttribute('aria-valuenow', '10', { timeout: 10000 });
   await expect(page.getByTestId(`wk-load-${firstTarget}`)).toHaveAttribute('aria-valuenow', String(LOAD_BIG));
   const afterReload = await readResources(page);
@@ -535,12 +548,10 @@ test('Ph4A Ueberladung: violett nie rot ganzzahlig 14/8, Relief straffrei via Sa
   // XP identisch, kein Abzug, keine zweite Zuwendung. Danach ist die Last
   // geheilt (Alpha + Delta = 6 <= 8) und der Knopf verschwindet still.
   // // @req REQ-GJ-84
-  await page.getByTestId('cockpit-tab-tag').click();
-  await expect(softenBtn).toBeVisible({ timeout: 10000 }); // 10 > 8 — weiterhin ueberladen
+  await expect(softenBtn).toBeVisible({ timeout: 10000 }); // 10 > 8 — weiterhin ueberladen (cal-head, ansichtsungebunden)
   const secondTarget = pickFreeWeekday(); // erstes Ziel ist belegt (8 waere NICHT < 8)
   await softenBtn.click();
-  // Beweisort Woche: Balken lesen, dann fuer die Verschwinde-Probe zurueck.
-  await page.getByTestId('cockpit-tab-woche').click();
+  // Beweisort Woche: wir stehen bereits in der Ansicht — Balken direkt lesen.
   await expect(page.getByTestId(`wk-load-${todayIso}`)).toHaveAttribute('aria-valuenow', '6', { timeout: 10000 });
   await expect(page.getByTestId(`wk-load-${secondTarget}`)).toHaveAttribute('aria-valuenow', String(LOAD_BIG));
   await expect(page.getByTestId(`wkcol-${secondTarget}`).getByTestId('wkseg-brocken-beta')).toBeVisible({ timeout: 5000 });
@@ -549,7 +560,6 @@ test('Ph4A Ueberladung: violett nie rot ganzzahlig 14/8, Relief straffrei via Sa
   expect(afterSecond.parts).toBe(afterReload.parts);
   expect(afterSecond.cells).toBe(afterReload.cells);
   expect(afterSecond.stardust).toBe(afterReload.stardust);
-  await page.getByTestId('cockpit-tab-tag').click();
   await expect(softenBtn).toHaveCount(0, { timeout: 5000 }); // 6 <= 8 — still verschwunden
 
   bumpTally(cErr, pErr);
@@ -585,7 +595,7 @@ test('Ph4A Woche: 7 Spalten, Klick- und Drag-Verschiebung mit ganzzahligen Last-
   await gotoFresh(page);
   await ensureCockpit(page);
 
-  await page.getByTestId('cockpit-tab-woche').click();
+  await page.getByTestId('cal-view-woche').click(); // @req REQ-GJ-119 — Wochenansicht im cal-head
   await expect(page.getByTestId('week-columns')).toBeVisible({ timeout: 10000 });
   const dayCols = page.locator('[data-testid^="wkcol-"]');
   await expect(dayCols).toHaveCount(7); // @req REQ-GJ-79 — heute + 6 Folgetage
@@ -683,8 +693,8 @@ test('Ph4A Fokus-Erbe: Tag-Strahl Traeger des Rampenlichts (Pool -> Block, Start
   // Lebender Traeger des Rampenlichts: der Tag-Strahl. Kern-Aufgaben ohne
   // Startminute liegen im Pool "Ohne Zeit"; der 1-Klick-Anker holt den
   // ersten Block sanft auf 09:00 (identische Engine-Aktion scheduleQuest-
-  // Block). // @req REQ-GJ-95, REQ-GJ-79
-  await page.getByTestId('cockpit-tab-tag').click();
+  // Block). Die Kalenderflaeche bootet mit cal-view-tag — kein Umschritt
+  // noetig. // @req REQ-GJ-95, REQ-GJ-79, REQ-GJ-119
   const rail = page.getByTestId('timeline-cockpit-tag');
   await expect(rail).toBeVisible({ timeout: 10000 });
   const poolChip = rail.getByTestId('tl-pool-chip-fokus-eins');
@@ -724,14 +734,15 @@ test('Ph4A Fokus-Erbe: Tag-Strahl Traeger des Rampenlichts (Pool -> Block, Start
   expect(afterFocus.xp).toBe(beforeFocus.xp);
   // EHRlicher Nav-Schritt (Messbefund Iteration 1): der Last-Gauge wk-load-*
   // lebt ausschliesslich im Wochenraster; der Beweis "Last unangetastet"
-  // wird darum AM BEWEISORT gefuehrt (Hop auf die Woche, Rueckkehr danach).
-  await page.getByTestId('cockpit-tab-woche').click();
+  // wird darum AM BEWEISORT gefuehrt (Umschritt auf die Woche im cal-head,
+  // Rueckschritt auf den Tag danach).
+  await page.getByTestId('cal-view-woche').click();
   // ARITHMETIK-KORREKTUR (Iteration 2, Kongruenz zu Test a: standard = 2):
   // zwei Kern-Aufgaben à Gewicht 2 ergeben Tageslast 4 — der bisherige
   // Erwartungswert '2' war ein Arithmetikfehler der Drawer-Aera-Adaption,
   // kein Abschwaetzen (die Saettigungsgrenze 8 bleibt fern).
   await expect(page.getByTestId(`wk-load-${todayIso}`)).toHaveAttribute('aria-valuenow', '4', { timeout: 10000 }); // Last unangetastet
-  await page.getByTestId('cockpit-tab-tag').click();
+  await page.getByTestId('cal-view-tag').click(); // Rueckschritt auf den Tag-Strahl
   await expect(rail).toBeVisible({ timeout: 10000 });
 
   // Der zweite Kern-Block bleibt im Pool; ein Start ist NICHT angestoessen
@@ -787,8 +798,11 @@ test('Ph4A Rueckblick: Perioden trennen exakt, Chronik bleibt, Wochenrueckblick 
   await gotoFresh(page);
   await ensureCockpit(page);
 
-  await page.getByTestId('cockpit-tab-rueckblick').click();
-  await expect(page.getByTestId('cockpit-panel-rueckblick')).toBeVisible({ timeout: 10000 });
+  // Rueckblick lebt im Header-Dialog: cockpit-recap-btn oeffnet cockpit-
+  // recap-modal; das Innere (Perioden/DD-Zaehler/Chronik) ist Selektor-
+  // ident. // @req REQ-GJ-117
+  await page.getByTestId('cockpit-recap-btn').click();
+  await expect(page.getByTestId('cockpit-recap-modal')).toBeVisible({ timeout: 10000 });
 
   // Exakte Perioden-Tripel (KW = Montag..Sonntag im dayKey-Raum): // @req REQ-GJ-86
   const weekdayIndex = mondayIndexOf(todayIso); // 0 = Montag
@@ -810,9 +824,8 @@ test('Ph4A Rueckblick: Perioden trennen exakt, Chronik bleibt, Wochenrueckblick 
   await expect(chronik).toHaveCount(1);
   await expect(chronik.first()).toContainText('Atlas der stillen Stunden');
 
-  // Wochenrueckblick: oeffnen, KW-Fortschritt lesen, schliessen. Der Esc-
-  // Kanal hing am frueheren Drawer-Host; im Cockpit schliesst der dedizierte
-  // Schliessen-Knopf (weekly-review-close) — mechanische Adaptionsfix. // @req REQ-GJ-86
+  // Wochenrueckblick: oeffnen, KW-Fortschritt lesen, per dediziertem Knopf
+  // schliessen (Inneres Widget). // @req REQ-GJ-86
   await page.getByTestId('weekly-review-open').click();
   const modal = page.getByTestId('weekly-review-modal');
   await expect(modal).toBeVisible({ timeout: 5000 });
@@ -820,7 +833,18 @@ test('Ph4A Rueckblick: Perioden trennen exakt, Chronik bleibt, Wochenrueckblick 
   await page.getByTestId('weekly-review-close').click();
   await expect(modal).toHaveCount(0, { timeout: 5000 });
 
-  // Reiz-Stufen fur die Abnahme-Screenshots (Cockpit bleibt im Rueckblick).
+  // Aeusseren Recap-Dialog per Esc schliessen (echter Modal-Kanal). Der
+  // Fokus-Pin stellt den nativen Autofokus-Zustand der Dialoghuette her
+  // (nach unmountenden Klicks faellt der Fokus sonst auf <body> und der
+  // fokushorchende Esc-Kanal bleibt taub); danach kehrt der Fokus zum
+  // Opener zurueck. // @req REQ-GJ-117
+  await escCloseModal(page, 'cockpit-recap-modal');
+
+  // Reiz-Stufen fuer die Abnahme-Screenshots — NACH dem Dialogschluss:
+  // der Modal-Scrim blockiert die TopBar-Toggles mechanisch (Messbefund
+  // Iteration 1: force-Klick fraass im Scrim, aria-pressed blieb false);
+  // die Reiz-Beweise ziehen darum auf den freien Tisch, Beweiskraft
+  // unveraendert. // @req REQ-GJ-117
   await setSense(page, 'vivid');
   await shoot(page, 'ph4a-recap-vivid.png');
   await setSense(page, 'calm');

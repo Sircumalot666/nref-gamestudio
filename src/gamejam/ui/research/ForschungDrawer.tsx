@@ -179,6 +179,10 @@ export function ForschungDrawer({
 
   return (
     <DrawerShell open={open} onClose={onClose} title="Forschung & Regal" instant={instant}>
+      {/* Ruhiger Orientierungs-Satz unter dem Titel. // @req REQ-GJ-121 */}
+      <p className="text-sm leading-snug text-[#94A3B8]">
+        Forschung schaltet dauerhafte Boni frei; das Regal birgt Relikte aus Kisten.
+      </p>
       <div className="flex flex-col gap-4">
         {/* Forschungspfade: sechs Knoten, Dep-Graph 1 frei; 2<-1; 3<-1; 4<-(2+3); 5<-4; 6<-5 */}
         <section aria-label="Forschungspfade" data-testid="research-nodes" className="flex flex-col gap-2">

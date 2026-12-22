@@ -70,6 +70,10 @@ export function ExpeditionenDrawer({ open, onClose, gate, onGoToCrate, onLaunch 
 
   return (
     <DrawerShell open={open} onClose={onClose} title="Expeditionen" instant={instant}>
+      {/* Ruhiger Orientierungs-Satz unter dem Titel. // @req REQ-GJ-121 */}
+      <p className="text-sm leading-snug text-[#94A3B8]">
+        Drohne fliegt in Sektoren und bringt Material-Kisten mit — Treibstoff: Energiezellen.
+      </p>
       <div className="flex flex-col gap-3">
         {away && (
           <article

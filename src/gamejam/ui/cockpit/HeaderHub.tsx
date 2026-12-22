@@ -1,24 +1,24 @@
-// HeaderHub — ruhige Kopfzeile des Cockpits (Phase 6 UI-2): Links die
-// Ganzzahl-Chips (Tageslast, gebuchte Minuten ggü. dem Tages-Deckel,
-// Puffer-Zellen mit Einlösen am Leicht-/Ruhe-Tag, Leitstern-Kurzstatus),
-// darunter die bedingt sichtbaren Live-Sprungpunkte und der violette
-// Run-Chip (Debatten-Version: kein Rot, kein Pulsieren, nur ein kurzer
-// Aufhell-Impuls beim Phasenwechsel in balanced/vivid — calm bleibt
-// vollkommen statisch). Rechts der geschützte Neustart und der primaere
-// Weg zur Werkstatt. Keine Panel-in-Panel-Kaesten, keine Emojis; alle
-// sichtbaren Zahlen sind Math.floor-Ganzzahlen. // @req REQ-GJ-109
+// HeaderHub — EINE ruhige Kopfreihe des Cockpits (Phase 7, W3 /
+// STRUKTURENTFERNUNG): Leitstern-Balken, Last-, Zeit- und Puffer-Chips,
+// die bedingt sichtbaren Live-Sprungpunkte sowie Rueckblick, geschuetzter
+// Neustart (KLARTEXT) und der primaere Weg zur Werkstatt — alles in einer
+// Zeile, ohne Panel-in-Panel-Kasten, ohne Emojis, ohne Icon-Raetsel.
+// Alle sichtbaren Zahlen sind Math.floor-Ganzzahlen; calm bleibt
+// vollkommen statisch. // @req REQ-GJ-109, REQ-GJ-116, REQ-GJ-117
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  Activity,
   BatteryCharging,
   Compass,
   FlaskConical,
   Gauge,
   Hammer,
+  History,
   Package,
   Radar,
-  ShieldAlert,
+  RotateCcw,
+  Timer,
+  TrendingUp,
 } from 'lucide-react';
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
@@ -48,6 +48,10 @@ export interface HeaderHubProps {
   gate: SenseGate;
   onViewChange: (view: CockpitViewName) => void;
   onOpenDrawer: (kind: CockpitDrawerKind) => void;
+  /** Oeffnet den Leitstern-Dialog (GoalModal). // @req REQ-GJ-116 */
+  onRequestGoalModal: () => void;
+  /** Oeffnet den Rueckblick-Dialog (RecapModal). // @req REQ-GJ-117 */
+  onRequestRecapModal: () => void;
 }
 
 /** Wirkt heute ein Einloesen? (Leicht- oder Ruhe-Modus des heutigen Tags). */
@@ -82,7 +86,7 @@ function researchOfferOpen(state: VentureState): boolean {
 }
 
 export default function HeaderHub(props: HeaderHubProps) {
-  const { state, actions, gate, onViewChange, onOpenDrawer } = props;
+  const { state, actions, gate, onViewChange, onOpenDrawer, onRequestGoalModal, onRequestRecapModal } = props;
   const instant = gate.transitionMs === 0; // calm: alles statisch // @req REQ-GJ-109
   const press = instant ? 'transition-none' : 'transition-all duration-[250ms]';
 
@@ -132,13 +136,19 @@ export default function HeaderHub(props: HeaderHubProps) {
   };
 
   const chipClass = cn(
-    'inline-flex min-h-7 items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(148,163,184,0.12)] bg-[#121826]/60 px-2 text-[11px] text-[#94A3B8]',
+    'inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(148,163,184,0.12)] bg-[#121826]/60 px-2 text-[11px] text-[#94A3B8]',
   );
 
   const jumpClass = cn(
-    'inline-flex min-h-7 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium',
+    'inline-flex min-h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium',
     'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
     'border-[rgba(56,189,248,0.35)] bg-[rgba(56,189,248,0.10)] text-[#38BDF8] hover:bg-[rgba(56,189,248,0.18)]',
+    press,
+  );
+
+  const sideBtnClass = cn(
+    'flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(148,163,184,0.12)] px-2 text-[11px] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
+    'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
     press,
   );
 
@@ -181,120 +191,144 @@ export default function HeaderHub(props: HeaderHubProps) {
 
   return (
     <header
-      data-testid="cockpit-header-hub"
-      className="flex flex-wrap items-start gap-2 rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/70 px-3 py-2"
+      data-testid="cockpit-header"
+      className="flex items-center gap-2 overflow-x-auto whitespace-nowrap rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/70 px-3 py-2"
     >
-      <div className="flex min-w-0 grow flex-wrap items-center gap-x-2 gap-y-1.5">
-        {/* Linke Chips: Ganzzahlen, ruhig, ohne Alarmfarben. */}
-        <span className={chipClass} title="Heutige Tageslast gegenüber der Tagesgrenze">
-          <Gauge size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
-          <span className="tabular-nums text-[#F1F5F9]">{Math.floor(dayLoad.load)}</span>
-          <span>/</span>
-          <span>{Math.floor(dayLoad.limit)}</span>
-        </span>
-        <span className={chipClass} title={`Gebuchte Minuten gegenüber dem Tages-Deckel (${pacing.dailyFullYieldMinutes})`}>
-          <Activity size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
-          <span className="tabular-nums text-[#F1F5F9]">{bookedQuantMinutes(state, todayIso)}</span>
-          <span>/</span>
-          <span>{Math.floor(pacing.dailyFullYieldMinutes)}</span>
-        </span>
-        <span className={chipClass} title={`Puffer-Zellen (Cap ${cadenceParams.bufferCell.cap})`}>
-          <BatteryCharging size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
-          <span className="tabular-nums text-[#F1F5F9]">{Math.floor(bufferCharges)}</span>
-          <span>/</span>
-          <span>{Math.floor(cadenceParams.bufferCell.cap)}</span>
-          <button
-            type="button"
-            data-testid="cockpit-redeem-buffer"
-            disabled={!redeemEnabled}
-            onClick={() => actions.redeemBuffer()} // @req REQ-GJ-85 — Action wiederverwendet
-            className={cn(
-              'ml-1 flex h-5 items-center rounded border px-1.5 text-[10px]',
-              redeemEnabled
-                ? 'border-[rgba(56,189,248,0.35)] text-[#38BDF8] hover:bg-[rgba(56,189,248,0.12)]'
-                : 'cursor-not-allowed border-[rgba(148,163,184,0.12)] text-[rgba(148,163,184,0.4)]',
-              'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
-              press,
-            )}
-          >
-            Einlösen
-          </button>
-        </span>
+      {/* Leitstern-Balken: ganz links, oeffnet den Leitstern-Dialog. */}
+      <button
+        type="button"
+        data-testid="cockpit-goal-bar"
+        aria-haspopup="dialog"
+        aria-label={
+          goalChip === null
+            ? 'Leitstern setzen — Dialog öffnen'
+            : `Leitstern ${goalChip.title}, Etappe ${Math.floor(goalChip.done)} von ${Math.floor(goalChip.total)} — Dialog öffnen`
+        }
+        onClick={onRequestGoalModal} // @req REQ-GJ-116
+        className={cn(
+          'flex h-7 min-w-[9rem] max-w-[20rem] flex-1 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[11px]',
+          goalChip === null
+            ? 'border-dashed border-[rgba(148,163,184,0.3)] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.06)]'
+            : 'border-[rgba(56,189,248,0.35)] bg-[rgba(56,189,248,0.10)] text-[#F1F5F9] hover:bg-[rgba(56,189,248,0.16)]',
+          'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+          press,
+        )}
+      >
+        <Compass size={12} aria-hidden="true" className={cn('shrink-0', goalChip === null ? 'text-[#94A3B8]' : 'text-[#38BDF8]')} />
         {goalChip === null ? (
-          <span className={chipClass} title="Kein aktiver Leitstern">
-            <Compass size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
-            <span className="text-[#94A3B8]">Kein Leitstern aktiv</span>
-          </span>
+          <span>+ Leitstern setzen</span>
         ) : (
-          <span className={chipClass} title={`Leitstern: ${goalChip.title}`}>
-            <Compass size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
-            <span className="max-w-[16rem] truncate text-[#F1F5F9]">{goalChip.title}</span>
-            <span className="tabular-nums">
+          <>
+            <span className="min-w-0 truncate">{goalChip.title}</span>
+            <span className="shrink-0 tabular-nums text-[#94A3B8]">
               Etappe {Math.floor(goalChip.done)}/{Math.floor(goalChip.total)}
             </span>
-          </span>
+          </>
         )}
+      </button>
 
-        {/* Run-Chip (Debatten-Version): violett,minute-genau, kein Rot/Puls. */}
-        {activeRun !== null && (
-          <button
-            type="button"
-            data-testid="jump-run-active"
-            title="Laufender Mission-Run — Weiter zur Werkstatt"
-            onClick={() => gotoWorkshop(null)} // Drawers zu // @req REQ-GJ-103
-            className={cn(
-              'inline-flex min-h-7 items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(167,139,250,0.45)] px-2 text-[11px] font-medium text-[#A78BFA]',
-              flash ? 'bg-[rgba(167,139,250,0.28)]' : 'bg-[rgba(167,139,250,0.10)]',
-              'hover:bg-[rgba(167,139,250,0.18)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#A78BFA]',
-              press,
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn('h-1.5 w-1.5 rounded-full bg-[#A78BFA]', instant && 'opacity-70')}
-            />
-            <span className="tabular-nums">läuft noch ~{runRemainingMin} min</span>
-          </button>
-        )}
-      </div>
+      {/* Zahl-Chips: Ganzzahlen, ruhig, beschriftet statt raetselig. */}
+      <span className={chipClass} title="Heutige Tageslast gegenüber der Tagesgrenze">
+        <Gauge size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
+        <span>Last</span>
+        <span className="tabular-nums text-[#F1F5F9]">{Math.floor(dayLoad.load)}</span>
+        <span>/</span>
+        <span>{Math.floor(dayLoad.limit)}</span>
+      </span>
+      <span className={chipClass} title={`Gebuchte Minuten gegenüber dem Tages-Deckel (${Math.floor(pacing.dailyFullYieldMinutes)})`}>
+        <Timer size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
+        <span>Zeit</span>
+        <span className="tabular-nums text-[#F1F5F9]">{bookedQuantMinutes(state, todayIso)}</span>
+        <span>/</span>
+        <span>{Math.floor(pacing.dailyFullYieldMinutes)}</span>
+        <span>Min.</span>
+      </span>
+      <span className={chipClass} title={`Puffer-Zellen (Cap ${Math.floor(cadenceParams.bufferCell.cap)})`}>
+        <BatteryCharging size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
+        <span>Puffer</span>
+        <span className="tabular-nums text-[#F1F5F9]">{Math.floor(bufferCharges)}</span>
+        <span>/</span>
+        <span>{Math.floor(cadenceParams.bufferCell.cap)}</span>
+        <button
+          type="button"
+          data-testid="cockpit-redeem-buffer"
+          disabled={!redeemEnabled}
+          onClick={() => actions.redeemBuffer()} // @req REQ-GJ-85 — Action wiederverwendet
+          className={cn(
+            'ml-1 flex h-5 items-center rounded border px-1.5 text-[10px]',
+            redeemEnabled
+              ? 'border-[rgba(56,189,248,0.35)] text-[#38BDF8] hover:bg-[rgba(56,189,248,0.12)]'
+              : 'cursor-not-allowed border-[rgba(148,163,184,0.12)] text-[rgba(148,163,184,0.4)]',
+            'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
+            press,
+          )}
+        >
+          Einlösen
+        </button>
+      </span>
 
-      {(jumps.length > 0 || activeRun !== null) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          {jumps.map((jump) => (
-            <button key={jump.id} type="button" data-testid={jump.id} onClick={jump.go} className={jumpClass}>
-              {jump.icon}
-              {jump.label}
-            </button>
-          ))}
-        </div>
+      {/* Live-Sprungpunkte: unverändert konditional, immer mit Wortlabel. */}
+      {jumps.map((jump) => (
+        <button key={jump.id} type="button" data-testid={jump.id} onClick={jump.go} className={jumpClass}>
+          {jump.icon}
+          {jump.label}
+        </button>
+      ))}
+      {activeRun !== null && (
+        <button
+          type="button"
+          data-testid="jump-run-active"
+          title="Laufender Mission-Run — Weiter zur Werkstatt"
+          onClick={() => gotoWorkshop(null)} // Drawers zu // @req REQ-GJ-103
+          className={cn(
+            'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(167,139,250,0.45)] px-2 text-[11px] font-medium text-[#A78BFA]',
+            flash ? 'bg-[rgba(167,139,250,0.28)]' : 'bg-[rgba(167,139,250,0.10)]',
+            'hover:bg-[rgba(167,139,250,0.18)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#A78BFA]',
+            press,
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn('h-1.5 w-1.5 rounded-full bg-[#A78BFA]', instant && 'opacity-70')}
+          />
+          <span className="tabular-nums">läuft noch ~{runRemainingMin} min</span>
+        </button>
       )}
 
-      {/* Rechter Cluster: geschuetzter Neustart + primaerer Werkstatt-Weg. */}
-      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+      {/* Rechter Cluster: Rueckblick, KLARTEXT-Neustart, Werkstatt-Weg. */}
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+        <button
+          type="button"
+          data-testid="cockpit-recap-btn"
+          aria-haspopup="dialog"
+          onClick={onRequestRecapModal} // @req REQ-GJ-117
+          className={sideBtnClass}
+        >
+          <History size={12} aria-hidden="true" />
+          Rueckblick
+        </button>
         <button
           type="button"
           data-testid="cockpit-reset"
           title="Neustart (Spielstand zurücksetzen)"
           aria-haspopup="dialog"
           onClick={() => setResetOpen(true)} // @req REQ-GJ-113 — geschützt per Dialog
-          className={cn(
-            'flex h-7 w-7 items-center justify-center rounded-md border border-[rgba(148,163,184,0.12)] text-[#94A3B8] hover:bg-[rgba(148,163,184,0.08)] hover:text-[#F1F5F9]',
-            'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
-            press,
-          )}
+          className={sideBtnClass}
         >
-          <ShieldAlert size={14} aria-hidden="true" />
+          <RotateCcw size={12} aria-hidden="true" />
+          Neustart
         </button>
         <button
           type="button"
           data-testid="go-workshop"
           onClick={() => onViewChange('workshop')} // @req REQ-GJ-109
           className={cn(
-            'flex h-7 items-center rounded-md border border-[rgba(56,189,248,0.45)] bg-[rgba(56,189,248,0.14)] px-2.5 text-[11px] font-semibold text-[#38BDF8] hover:bg-[rgba(56,189,248,0.22)]',
+            'flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-[rgba(56,189,248,0.45)] bg-[rgba(56,189,248,0.14)] px-2.5 text-[11px] font-semibold text-[#38BDF8] hover:bg-[rgba(56,189,248,0.22)]',
             'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
             press,
           )}
         >
+          <TrendingUp size={12} aria-hidden="true" />
           Zur Werkstatt
         </button>
       </div>
@@ -308,7 +342,6 @@ export default function HeaderHub(props: HeaderHubProps) {
           setResetOpen(false);
         }}
       />
-
     </header>
   );
 }

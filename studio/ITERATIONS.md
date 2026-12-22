@@ -2262,3 +2262,55 @@ Grundlage: GAME_VISION.md §9 (Z.128-142) + PLAYTEST.md Runde 2. Alles in `src/g
 tsc 0 · Vitest GESAMT (gamejam + src-core) 100% grün · Production-Build grün · Glyphen-Audit 0/0 · Konsole/PageErrors 0/0 · Thesis-Gate 15/15 via dist-thesis (eigener Port, .env.local SHA byte-identisch 6DBC1DBD941D3A6E...) · Deploy :4173 mit SHA-Beweis · HANDOFF-Update (Phase 6 komplett).
 
 ---
+---
+## Phase 7 — Ein-Seiten-Cockpit & selbsterklärende Werkstatt (SPEC, REQ-GJ-115..121, beschlossen 21.12.2026)
+Grundlage: GAME_VISION.md §10 (Z.144-164) + PLAYTEST.md Runde 3 (Layout-Bruch, 5-Tab-Bruch, Werkstatt-Unklarheit). Alles in src/gamejam/; Save v4 additiv (KEINE neuen Save-Felder nötig); 0 Emojis; Math.floor-Ganzzahlen; SensoryContext calm/balanced/vivid überall. Debatten-Konsens (Kompass-Disambiguierung) integriert in REQ-GJ-120.
+
+### REQ-GJ-115 — computeNextWorkshopStep (Pure Engine)
+- NEU src/gamejam/engine/venture/nextStep.ts: deterministisch `computeNextWorkshopStep(state, nowMs)` -> Deskriptor `{ stepId, kind: 'action'|'running', label, targetKind?, altReadyCount }`. Priorität EXAKT: (1) fertiger Über-Nacht-Ausbau (hasClaimableConstruction) -> 'Ausbau abnehmen' (target stations-claim); (2) wartende Kiste auf Rampe (crateReady) -> 'Kiste öffnen'; (3) laufende Mission (activeRun) -> kind 'running', Label 'Mission läuft' + Restminuten-Fenster (prozessbasiert, Minute-genau, NIE Enduhrzeit); (4) genug Material für ein NOCH NICHT hergestelltes Modul bei freiem Slot/passender Werkbank-Stufe -> 'Modul schmieden'; (5) genug Energiezellen für verfügbare Expedition bei freier Drohne -> 'Drohne starten'; (6) genug Bauteile für Station-Ausbau ODER kaufbare Forschung (kein Bau laufend) -> 'Ausbauen / Forschen'; (7) Fallback -> 'Quest im Cockpit starten (liefert Energie & Bauteile)'.
+- altReadyCount = Anzahl zusätzlicher Bereitschaften jenseits des höchstprioritären (informative Zählung, keine Bewertung). Keine Side-Effects, keine Zufälle; Signalsuche NUR über bestehende Selektoren/State-Felder (crateReady, hasClaimableConstruction, activeRun, inventar/Rezepte-Bedingungen, expeditionsCost/idle-Drohne, Kosten-Tabellen).
+- Unit-Tests venturePhase7NextStep.test.ts: ALLE 7 Prioritätsstufen (Fixture je Stufe, höhere Priorität dominiert nachweisbar), altReadyCount korrekt, running-Fenster ganzzahlig, Fallback bei jungfräulischem State.
+
+### REQ-GJ-116 — Ein-Seiten-Raster (volle Breite & Höhe)
+- CockpitView ersetzt 5-Tab-Struktur durch PERMANENTES 2-Spalten-Raster: links ~26% PLANUNGS-LEISTE (fest verankert, rutscht NIE nach unten, eigene Scroll-Region), rechts ~74% KALENDER-FLÄCHE (volle Höhe). Desktop 1280..2560px: Raster nutzt verfügbare Breite proportional (kein max-w-Kasten im leeren Schwarz); <960px sauber gestapelt (Kalender unter Leiste). Kein doppeltes Funke/Idee-parken-Feld im ganzen Cockpit; 06:00-Zeile unangeschnitten (Padding-/Clip-Fix).
+- Alte Reiter-Komponenten werden NICHT gelöscht: Leitstern/Ideen/Rueckblick-Inhalte wandern in Modals/Left-Rail (REQ-GJ-117/118); TagTab/WeekColumns bleiben Kalender-Kerne (REQ-GJ-119).
+
+### REQ-GJ-117 — Kopfzeile (1 ruhige Zeile, Klartext)
+- Links: Kompakter Leitstern-Balken (testid cockpit-goal-bar): aktives Großziel + Etappenstand 'Etappe x/y'; leer-Zustand '+ Leitstern setzen'; KLICK öffnet Leitstern-Modal (testid cockpit-goal-modal, Esc+Fokus-Falle+Fokus-Restore) mit VOLLUMFANG aus LeitsternTab (SVG-Relais-Fortschritt, Etappen-Editor, Zieldatum, Pausieren/Wechseln, Archiv/Chronik-Ehre) — bestehende Komponenten wiederverwendet, kein Fachumbau.
+- Mitte: Klartext-Chips 'Last X/Y', 'Zeit X/240 Min.', 'Puffer X/2' (Einlösen-Button bei Leicht/Ruhe unverändert); KEINE nackten Icon-Zahlen.
+- Rechts: Live-Werkstatt-Chips (nur wenn wahr: Kiste bereit/Ausbau fertig/Expedition läuft/Forschung offen — bestehende jump-*-Logik); Button 'Rueckblick' (testid cockpit-recap-btn) öffnet RUHIGES Esc-Modal (testid cockpit-recap-modal) mit Erfolgs-Recap (Heute/Woche/Gesamt) + Wochen-Rückblick-Karte + Durchgezogen-Chronik + Erledigt-Log — Aggregat aus RueckblickTab+ErledigtLog+WeeklyReview, 1:1 wiederverwendet; Button 'Neustart' als KLARTEXT (kein Schild-Icon allein; bestehendes ResetDialog unverändert); Primaer-Button 'Zur Werkstatt'.
+
+### REQ-GJ-118 — Linke Planungs-Leiste (~26%)
+1. Prominenter Button '+ Neue Quest' (bestehender Pfad).
+2. Quest-Brett (bestehende Komponente, Drag&Dual-Channel + Einplanen + + Routine unverändert).
+3. Ideen-Parkplatz: GENAU EIN Eingabefeld 'Idee parken...' (testid cockpit-spark-input — EINMALIG im DOM; das zweite Feld aus Phase-6-Rechtsschiene entfällt), darunter kompakte Funken-Liste mit Status-Filter (Funke/Reifung/Aktiv/Verabschiedet) und 1-Klick-Aktionen je Funke: 'Zerlegen' (BreakdownDialog-Pfad), 'Als Leitstern' (sparkToGoal-Pfad), 'Verabschiedet' (Statuswechsel) — bestehende Actions, keine neue Logik.
+
+### REQ-GJ-119 — Kalender-Fläche (~74%, volle Höhe)
+- Kalender-Kopf: schlichter Tag|Woche-Umschalter (testid cal-view-tag/cal-view-woche, aria-pressed) + 'Rest nachschieben' + BEDINGT 'Sanft entlasten' (bei Überladung, bestehende SoftenControl-Logik) + 'Nur 1 Ding jetzt' (bestehender Fokus-Dock-Pfad).
+- Tag: volle Höhe für 06:00-22:00 (uneschnittene Uhrzeile, pxPerMinute skaliert auf verfügbare Höhe), Blöcke mit Starten/Teilen/Verschieben + Unterpunkt-Expansion (BESTAND).
+- Woche: 7 BREITE Spalten Mo-So (WeekColumns, kompakte Modus-Chips, keine offenen Dropdowns; Popover/Menü-Isolation BESTAND).
+- 'Vorrat / Ungeplant' einklappbar am unteren Kalenderende (bestehender Vorrat-Pfad umgezogen, testid bleibt cockpit-vorrat-toggle).
+
+### REQ-GJ-120 — Naechster-Schritt-Kompass + Spielprinzip + Stations-Anker (Werkstatt)
+- Kompass: dezente 1-Zeilen-Pill am oberen Bühnenrand (unter TopBar, blockiert Bühne nicht; testid ws-compass), Inhalt = Deskriptor aus REQ-GJ-115; kind 'action': Label + 1-Klick-Sprung zum Ziel (Drawer/Aktion/View-Wechsel); kind 'running': 'läuft noch ~X Min.' + Link zur Missionsleiste; altReadyCount>0: passiver Zähler-Chip '+N weitere bereit' (STRIKT passiv: kein Puls, keine Count-Up-Animation, neutrale Formulierung). SALIENZ-REGEL: Genau EIN Anker trägt Rolle 'kompass-ziel' (golden pulse + juice in balanced/vivid); ALLE anderen Anker statischer goldener DOT ohne Handlungssignal. calm: Pill, Chips, Anker, Zähler komplett statisch.
+- '? Spielprinzip'-Button an der Pill öffnet 4-Schritte-Kreislauf-Modal (testid ws-principle-modal, Esc+Fokus-Falle): 1) Quest-Zeit liefern 2) Bauteile & Energiezellen entstehen 3) Drohne holt Material/Kisten 4) Schmieden & Über-Nacht-Ausbau — ruhige Karte, Klartext, keine Fachsprache.
+- Stations-Anker: dezente Beschriftungs-Chips direkt an Generator, Werkbank, Rampe(Landeplattform), Sternenprojektor (testid anchor-generator/-workbench/-ramp/-projector): Name + 'Stufe N' + goldener Aktionspunkt bei fertigem Ausbau/Kiste/Upgrade-Möglichkeit; Klick öffnet passenden Drawer bzw. Aktion (Rampe->Expeditionen, Generator/Werkbank->Stationen, Projektor->Forschung); Positionen aus layoutConstants (kein Okafor-Korridor-Verstoß); Bühne bleibt >=75% frei (Pill+Anker dünn, randnah).
+
+### REQ-GJ-121 — Klartext-Hygiene (TopBar & Drawer)
+- TopBar-Ressourcen: native title/aria-label mit Funktionserklärung (Bauteile='Bauteile: Hauptwährung für Ausbau & Schmiede...', Energiezellen='Treibstoff für Drohnen & Schmiede...', Sternenstaub='Forschungswährung aus Expeditionen & Kisten...', Rang/XP, Leichter-Tag, Reiz-Modus); Layout/Höhen unverändert (<=52px, 1 Audio-Button).
+- Jeder der 4 Drawer (Stationen, Expeditionen, Schmiede, Forschung & Regal) erhält EINE ruhige 1-Zeilen-Unterzeile unter seinem Titel (z.B. Schmiede: 'Kombiniere Expeditions-Materialien zu festen Werkstatt-Boni.') — reine Textzeile, keine Fachprosa, Drawer-Funktionen unverändert.
+
+### Parameter (jamParameters.ts)
+- Neuer Block `clarity` (// @req REQ-GJ-120): `{ compassRefreshMs: 1000, altReadyCounterCap: 3 }` — Kompass folgt dem bestehenden 1s-Tick-Rhythmus; Zähler-Chip zeigt max. Cap ('+3+ weitere bereit' vermeiden: bei >Cap Text '>3 weitere bereit'... Entscheidung: Anzeige 'mehrere bereit' ab Cap OHNE Zahl). Sonst KEINE neuen Thresholds.
+
+### W-Fenster
+W1 nextStep+Tests · W2 Params · W3 Cockpit-Raster+Kopfzeile+Modals (116/117) · W4 Left-Rail (118) · W5 Kalender-Fläche (119) · W6 Werkstatt Kompass/Anker/Spielprinzip (120) · W7 Hygiene (121) · W8 E2E-Migration ALLE Specs (inkl. 5a/5b/6) + ph7-Spec · W9 QA-Batterie+RECERT · W10 Deploy+HANDOFF.
+
+### E2E-Matrix (tests/e2e/venture-phase7-clarity.spec.ts, tmp-Config Port 4209)
+1. Ein-Seiten-Cockpit 1920x1080 & 1440x900 & 390x844: keine cockpit-tab-* im DOM; Brett+EIN spark-input stabil links (Bounding-Boxes), Tag-Strahl 06:00 ungeschnitten, Woche 7 breite Spalten ohne offene Dropdowns; Leitstern-Modal & Rueckblick-Modal öffnen/schließen per Esc; Screenshots ph7-cockpit-1920/-1440/-mobile.png.
+2. Werkstatt-Kompass: Tag-1-Reset -> Fallback 'Quest im Cockpit starten'; nach Starten/Mission -> 'läuft noch ~X Min.'; nach Abschluss+Ausbau-Seed -> 'Ausbau abnehmen' (Priorität 1 dominiert); Klick springt ans Ziel; Spielprinzip-Modal öffnet/Esc; Stations-Anker sichtbar+klickbar (Drawer öffnet), Bühne >=75%; Screenshots ph7-compass.png, ph7-anchor.png, ph7-principle.png.
+- BESTEHENDE SPECS: ALLE nachführen (5a/5b/4a/4b/1/2/3/6) — cockpit-tab-* Selektoren auf neue Struktur (Modals/Left-Rail/Cal-Toggle), KEINE fachliche Assertion streichen.
+
+### Abnahme (Pflicht)
+tsc 0 · Vitest GESAMT 100% grün · Build grün · Glyphen 0/0 · Konsole/PageErrors 0/0 · Thesis-Gate 15/15 via ENV-Pin dist-thesis (Hash-Divergenz + .env.local SHA 6DBC1DBD941D3A6E... byte-identisch) · Deploy :4173 mit SHA-Beweis · HANDOFF-Update (Phase 7 komplett).
+---

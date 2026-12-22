@@ -153,7 +153,7 @@ async function bridgeAdvanceMinutes(page: Page, deltaMin: number): Promise<void>
 /** Cockpit-Heimkehr (Phase 6): Dock-Fach 1 ('Cockpit') ist die Overview selbst. */
 async function openCockpit(page: Page): Promise<void> {
   await page.getByTestId('venture-dock-tasks').click();
-  await expect(page.getByTestId('cockpit-panel-tag')).toBeVisible({ timeout: 5000 });
+  await expect(page.getByTestId('cal-pane')).toBeVisible({ timeout: 5000 });
 }
 
 /**

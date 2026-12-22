@@ -1,60 +1,68 @@
 // venture-phase5b.spec.ts — PFLICHT-ABNAHME PHASE 5B des VentureQIDLE-Neubaus
 // (Zeit-Oekonomie: Mission-Run-Lifecycle / Frueh-Cut mit Rest-Nachschiebung /
 // Tages-Ausbeute-Deckel mit Puffer-Umleitung / Ueber-Nacht-Ausbau mit Brue-
-// cken-Abnahme). Laeuft gegen einen mit VITE_APP_MODE=full gebauten Dist auf
-// EIGENEM Port (Temp-Config tmp_ph5b.config.ts, Port 4205) — playwright.full.
-// config.ts bleibt unberuehrt.
+// cken-Abnahme). Phase-7-Migration: der Planer-Drawer ist entfallen — der
+// Run-Start brueckt JETZT als ganzer View-Wechsel ins Werkstatt-Buehnenbild
+// (das Cockpit weicht komplett); nach jedem Reload landet die Session im
+// Cockpit, weswegen Buehnen-Anker (Missions-Leiste, Abhol-Knopf) erst nach
+// view-switch-workshop lesbar sind. Laeuft gegen einen mit VITE_APP_MODE=
+// full gebauten Dist auf Port 4173 (playwright.config.ts).
 //
 // Szenarien:
 // a) Frueh-Cut: eine geplante 60-Minuten-Quest (09:00) startet als Mission-
-//    Run — der Planer-Drawer minimiert sich selbst (MISSION_RUN_ACCEPTED_
-//    EVENT), die Missions-Leiste uebernimmt unten am Buehnenrand, die Buehne
-//    bleibt frei (kein Scrim). Nach dem echten ersten Laufminute-Tick wird
-//    per Inline-Dialog "30 gearbeitete Minuten, Rest auf morgen" geschnit-
-//    ten: die TopBar zahlt DANACH dynamisch vermessene Proportional-Ertraege
-//    (Basis 75: floor(75*30/60)=37 Bauteile), die Rest-Quest "<Titel> (Rest)"
-//    (Id "<Eltern>-r") erscheint als Segment im morgigen Wochenstreifen und
-//    ueberlebt den Reload (REQ-GJ-101, REQ-GJ-103, REQ-GJ-104, REQ-GJ-107).
+//    Run — das Cockpit weicht (kalenderfrei), die Missions-Leiste uebernimmt
+//    unten am Buehnenrand, die Buehne bleibt frei (kein Scrim). Nach dem
+//    echten ersten Laufminute-Tick wird per Inline-Dialog "30 gearbeitete
+//    Minuten, Rest auf morgen" geschnitten: die TopBar zahlt DANACH dyna-
+//    misch vermessene Proportional-Ertraege (Basis 75: floor(75*30/60)=37
+//    Bauteile), die Rest-Quest "<Titel> (Rest)" (Id "<Eltern>-r") erscheint
+//    als Segment in der morgigen Wochenspalte und ueberlebt den Reload
+//    (REQ-GJ-101, REQ-GJ-103, REQ-GJ-104, REQ-GJ-107).
 // b) Tagesdeckel: Vortrags-Ledger 230 Minuten + 30-Minuten-Run: das Finish
-//    nach Bruecken-Reifung zahlt nur den Vollraum (10 Min) und redirectiert
-//    den Ueberschuss (20 Min = 1 Viertelstunden-Einheit) ruhig in GENAU EINE
-//    Puffer-Ladung (+5 Bonus-XP) — KEIN Verbot, KEINE Nullung, KEINE Warn-
-//    flaeche; die Ausbeute-Zeile zeichnet "260 / 240 ... Puffer-Ladung aktiv"
-//    und haelt das nach dem Reload fest (REQ-GJ-102, REQ-GJ-104, REQ-GJ-107).
-// c) Ueber-Nacht-Ausbau: Generator Stufe 1 erfolgt SOFORT (Effekttext springt
-//    auf 12 Bauteile/min), Stufe 2 reift friedlich als Baustelle (building-
-//    badge-generator, Ausbau-Knopf gesperrt, Effekttext BLEIBT Stufe 1); der
-//    autorisierte Brueckenweg (Save-Manipulation: simClockIso auf morgen
-//    vormittags, dann Reload) macht den reifen Posten als Abhol-Knopf sicht-
-//    bar; Abnehmen schaltet Stufe 2 scharf (30 Bauteile/min, Badge weg) und
-//    ein zweiter Reload beweist Persistenz (REQ-GJ-105, REQ-GJ-106, REQ-GJ-107).
+//    nach Bruecken-Reifung zahlt nur den Vollraum und redirectiert den
+//    Ueberschuss (20 Min = 1 Viertelstunden-Einheit) ruhig in GENAU EINE
+//    Puffer-Ladung — KEIN Verbot, KEINE Nullung, KEINE Warnflaeche; der
+//    Kopf-Chip zaichert Puffer 0/2 -> 1/2, nach dem Reload haelt der
+//    Speicher bufferCharges=1 und den Ledger 260 fest (REQ-GJ-102,
+//    REQ-GJ-104, REQ-GJ-107).
+// c) Ueber-Nacht-Ausbau: Generator Stufe 1 erfolgt SOFORT (Effekttext
+//    springt auf 12 Bauteile/min), Stufe 2 reift friedlich als Baustelle
+//    (building-badge-generator, Ausbau-Knopf gesperrt, Effekttext BLEIBT
+//    Stufe 1); der autorisierte Brueckenweg (Save-Manipulation: simClockIso
+//    auf morgen vormittags, dann Reload) macht den reifen Posten als Abhol-
+//    Knopf auf der WERKSTATT-Buehne sichtbar; Abnehmen schaltet Stufe 2
+//    scharf (30 Bauteile/min, Badge weg) und ein zweiter Reload beweist
+//    Persistenz (REQ-GJ-105, REQ-GJ-106, REQ-GJ-107).
 //
-// ABWEICHUNGSDOKUMENTATION (reale Engine-/UI-Geometrie statt Ticket-Ideal):
+// PHASE-7-INSTRUMENTELLER WANDEL (dokumentiert, keine Abschwaechung):
 // 1. Okafor-Aktivnaht: OkaforThought waehlt Denkpoole ausschliesslich nach
-//    {warm=Generator>=1, expeditionAway, crateReady} (OkaforThought.tsx,
-//    okaforThoughtPool) — eine Run-Achse existiert NICHT; der mandatierte
-//    "Okafor-Aktiv-Marker" ist daher nach Quellenlage nicht belegbar und
-//    wird WEICH UEBERSPRUNGEN. Indirekter Aktivnachweis stattdessen: Missions-
-//    Leiste sichtbar WAEHREND der Planer-Drawer geschlossen ist (Buehnen-
-//    Freiheit) und der Rail-Startknopf des zweiten Blocks via runBusy
-//    deaktiviert (genau EIN Lauf, REQ-GJ-103).
+//    {warm=Generator>=1, expeditionAway, crateReady} — eine Run-Achse
+//    existiert NICHT; der mandatierte "Okafor-Aktiv-Marker" ist nach
+//    Quellenlage nicht belegbar und wird WEICH UEBERSPRUNGEN. Indirekter
+//    Aktivnachweis stattdessen: Missions-Leiste sichtbar WAEHREND das
+//    Cockpit-Kalenderfeld abwesend ist (Buehnen-Freiheit) und der Rail-
+//    Startknopf des zweiten Blocks via runBusy deaktiviert (genau EIN
+//    Lauf, REQ-GJ-103).
 // 2. Physik des Ticks: ohne simClockIso-Bridge fliesst mission-minutes auf
-//    der EHRLICHEN Echtzeituhr (resolveNowMs faellt auf Date.now zuruck,
+//    der EHRLICHEN Echtzeituhr (resolveNowMs faellt auf Date.now zurueck,
 //    tempo.ts) — die erste ganzzahlige Laufminute braucht physisch 60 s.
-//    Das 8-s-Elementbudget gilt fuer UI-Aufklapp-Wartezeiten; der Tick wird
-//    datengetrieben per expect.poll mit 75-s-Physikfenster abgewartet (ein-
-//    ziges langsameres Fenster der Kampagne, bewusst dokumentiert).
-// 3. Puffer-Zaehler-UI: die LoadBar-Badge (buffer-cell-badge) rendert NUR an
-//    Leichten/Ruhe-Tagen (redeemAllowed-Gatter) — an unserem Normaltag bleibt
-//    sie design-bewusst weg. Der Ladungs-Nachweis faehrt darum auf die
-//    universelle Ausbeute-Zeile (yield-meter, PlannerDrawer): Ledger-Prae-
-//    fix 230 -> 260 IM Text + Suffix "— Puffer-Ladung aktiv" sind der reale,
-//    modusunabhaengige Zaehler-Beweis; die Badge-Abwesenheit am Normaltag
-//    wird positiv als Strukturbeweis ("keine Verbots-/Verwalter-UI") mitge-
-//    prueft. Die EINZIGKEIT der Ladung folgt analytisch aus applyDailyYield-
+//    Der Tick wird datengetrieben per expect.poll mit 75-s-Physikfenster
+//    abgewartet (einziges langsames Fenster der Kampagne, bewusst dokumen-
+//    tiert).
+// 3. Puffer-Zaehler-Beweis (Nachfolger der Ausbeute-Zeile): die alte
+//    yield-meter-Zeile des Planer-Drawers lebt nicht mehr; der universelle
+//    Zaehler ist jetzt der Kopf-Chip (cockpit-header, "Puffer n/2") plus
+//    der persistierte Speicher (bufferCharges/dailyWorkedMinutesByDate im
+//    Origin-Key). Beweiskette: Chip 0/2 vor dem Lauf -> 1/2 nach dem
+//    Finish (GENAU EINE Ladung, live) -> nach dem Reload haelt der
+//    Speicher 1 und den Ledger 260 (Flush-Semantik: der pagehide-Flush
+//    traegt den Stand, darum ist die Speicherlesung NACH dem Reload der
+//    Persistenz-Ort). Die Einzigkeit folgt analytisch aus applyDailyYield-
 //    Ceiling (Grant = Einheiten * chargePerOverflowUnit = 1, Cap 2, genutzt
 //    0) — der Legacy-Ueberlast-Pfad (REQ-GJ-85) ruht, denn die Aufgabenlast
-//    (30 Min) liegt fern unter der Tagesgrenze.
+//    (30 Min) liegt fern unter der Tagesgrenze. Strukturbeweis "keine
+//    Verbots-UI": der Kopf-Einloese-Knopf bleibt am NORMALTAG disablet
+//    (Einloesen ist Leicht-/Ruhe-Tagen vorbehalten) — positiv geprueft.
 // 4. Finish-Ökonomie: completeTaskInState bucht im Run-Pfad die REAL ver-
 //    strichenen Minuten (geclippt auf geplant) — ein Sofort-Finish zahlt 0
 //    und laedt NICHT. Szenario b nutzt darum den autorisierten Brueckenweg
@@ -74,10 +82,14 @@
 //    auf die gebrickte Gegenwart (Offline-Modal blockiert bis zur Abholung
 //    und wuerde alles essen) und schiebt nextSignalAtMs eine Woche hinter
 //    die Bruecke (Signal-Fenster bleiben still).
-// 7. run-start doppelt gemountet: TaskCard (startsToday) UND TimelineRail-
+// 7. run-start doppelt gemountet: TaskCard (falls Kontext) UND TimelineRail-
 //    Block tragen denselben Testid — Strict-Mode-sicher wird IMMER der im
 //    Rail-Block verschachtelte Knopf geklickt (getByTestId('tl-block-...')
 //    .getByTestId('run-start-...')).
+// 8. View-Nach-dem-Reload: die Session startet IMMER im Cockpit (Shells-
+//    Zustand, nicht persistiert); jeder Buehnen-Beweis nach einem Reload
+//    schaltet deshalb ZUERST view-switch-workshop. Dies ist keine Abschwa-
+//    chung: die Bruecke selbst (Start-Klick) bleibt der echte Nutzerpfad.
 //
 // Save-Seeding: legitime Injektion ueber den bestehenden Origin-Key
 // ('gamejam.venture.v4', Muster venture-phase4a/5a); dayEntranceDismissedISO
@@ -97,6 +109,7 @@ const SAVE_KEY = 'gamejam.venture.v4';
 
 /** Feste Oekonomie-Anker aus src/gamejam/config/jamParameters.ts (Phase 5B). */
 const DAILY_FULL_YIELD_MIN = 240; // pacing.dailyFullYieldMinutes // @req REQ-GJ-102
+const BUFFER_CAP = 2; // cadence.bufferCell.cap // @req REQ-GJ-102
 const STD_PARTS = 75; // taskWeights.standard.parts // @req REQ-GJ-55
 const GENERATOR_LEVEL_TEXTS: Record<number, string> = {
   0: 'Produziert noch keine Bauteile', // StationCard.stationEffectText, level <= 0
@@ -249,7 +262,7 @@ function buildPlannerSave(input: {
 }
 
 /**
- * Bootstrap-Seed mit Schreibschutz (Abweichung Nr. 5): das Init-Script
+ * Bootstrap-Seed mit Schreibschutz (Adaption Nr. 5): das Init-Script
  * schreibt den Seed NUR, wenn der Save-Key FEHLT — jeder produktgeschrie-
  * bene Stand ueberlebt jeden Reload unveraenderlich.
  */
@@ -264,11 +277,11 @@ function injectBootstrapSave(page: Page, save: Record<string, unknown>): void {
 }
 
 /**
- * Felder fur den Naechsten Boot patchen (Abweichungen Nr. 4/5/6): laeuft
+ * Felder fuer den Naechsten Boot patchen (Adaptionen Nr. 4/5/6): laeuft
  * NACH dem Bootstrap (Registrationsordnung) und NACH dem pagehide-Flush der
  * alten Seite — der Patch liest also garantiert den flush-frischen Stand
- * (enthält einen evtl. laufenden Run) und stanzt die Bruecken-Felder stil-
- * lidempotent hinein.
+ * (enthaelt einen evtl. laufenden Run) und stanzt die Bruecken-Felder stil-
+* lidempotent hinein.
  */
 interface BootPatch {
   simClockIso?: string;
@@ -295,7 +308,7 @@ function registerBootPatch(page: Page, patch: BootPatch): void {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Navigation / Lesung (Hausstil aus venture-phase4a/5a.spec.ts)               */
+/* Navigation / Lesung (Hausstil, Phase-7-Cockpit)                            */
 /* ------------------------------------------------------------------------- */
 
 async function gotoFresh(page: Page): Promise<void> {
@@ -331,28 +344,26 @@ async function readResources(page: Page): Promise<Resources> {
   };
 }
 
-/** Hausstil: offenen Drawer zuerst per Escape schliessen (Strict-Mode-Schutz). */
-async function closeAnyDrawer(page: Page): Promise<void> {
-  const drawer = page.getByTestId('venture-drawer');
-  if ((await drawer.count()) > 0) {
-    await page.keyboard.press('Escape');
-    await expect(drawer).toHaveCount(0, { timeout: 5000 });
-  }
+/** Cockpit-Garantie nach jedem Load: Kopf sichtbar, Einstieg geraeumt. */
+async function ensureCockpit(page: Page): Promise<void> {
+  await page.keyboard.press('Escape'); // DayEntrance-Raeumung (Muster phase4a)
+  await page.waitForTimeout(150);
+  await expect(page.getByTestId('cockpit-header')).toBeVisible({ timeout: 10000 });
 }
 
-/** Dock-Knopf `Aufgaben` oeffnet den Planer; Heute-Tab ist Default. */
-async function openTasksDrawer(page: Page): Promise<void> {
-  await closeAnyDrawer(page);
-  await page.getByTestId('venture-dock-tasks').click();
-  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
-  await expect(page.getByTestId('planner-panel-focus')).toBeVisible({ timeout: 8000 });
+/** Buehnen-Garantie nach einem Reload: erst View-Wechsel, dann Leisten. */
+async function ensureWorkshopAfterReload(page: Page): Promise<void> {
+  await reloadFresh(page);
+  await ensureCockpit(page);
+  await page.getByTestId('view-switch-workshop').click();
+  await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 8000 });
 }
 
 /** Dock-Knopf `Stationen` oeffnet den Ausbau; die Generator-Karte steht zuerst. */
 async function openStationsDrawer(page: Page): Promise<void> {
-  await closeAnyDrawer(page);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
   await page.getByTestId('venture-dock-stations').click();
-  await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 5000 });
   await expect(page.getByTestId('station-card-generator')).toBeVisible({ timeout: 8000 });
 }
 
@@ -371,7 +382,32 @@ async function missionMinutes(page: Page): Promise<number> {
   return match === null ? -1 : parseInt(match[1] ?? '-1', 10);
 }
 
-/** Rail-verankerter Run-Start (Abweichung Nr. 7: verschachtelt, strict-sicher). */
+/** Puffer-Zahl aus dem Kopf-Chip ("Puffer n/<cap>", fehlt der Chip: -1). */
+async function headerBufferCharges(page: Page): Promise<number> {
+  const text = await page.getByTestId('cockpit-header').innerText();
+  const match = /Puffer\s*(\d+)\s*\/\s*(\d+)/.exec(text.replace(/\n/g, ' '));
+  if (match === null) return -1;
+  return parseInt(match[1] ?? '-1', 10);
+}
+
+/** Persistierte Speicherwahrheit (bufferCharges + Ledger) aus dem Origin-Key. */
+async function readStoredEconomy(page: Page): Promise<{ bufferCharges: number; ledger: Record<string, number> }> {
+  return page.evaluate((key: string) => {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return { bufferCharges: -1, ledger: {} };
+    try {
+      const parsed = JSON.parse(raw) as {
+        bufferCharges?: number;
+        dailyWorkedMinutesByDate?: Record<string, number>;
+      };
+      return { bufferCharges: parsed.bufferCharges ?? -1, ledger: parsed.dailyWorkedMinutesByDate ?? {} };
+    } catch {
+      return { bufferCharges: -1, ledger: {} };
+    }
+  }, SAVE_KEY);
+}
+
+/** Rail-verankerter Run-Start (Adaption Nr. 7: verschachtelt, strict-sicher). */
 async function startRunFromRail(page: Page, taskId: string): Promise<void> {
   await page
     .getByTestId(`tl-block-${taskId}`)
@@ -424,21 +460,23 @@ test('Ph5B Frueh-Cut: 60-Min-Run startet Buehnen-leer, 30 Min zahlen 37 Bauteile
     }),
   );
   await gotoFresh(page);
-  await openTasksDrawer(page);
+  await ensureCockpit(page);
 
-  // Run-Start aus dem Rail-Block: der Drawer minimiert sich SELBST (Accept-
-  // Event), die Missions-Leiste uebernimmt am Buehnenrand. // @req REQ-GJ-107
+  // Run-Start aus dem Rail-Block: das Cockpit weicht ALS GANZES (Bruecke,
+  // Adaption Nr. 8), die Missions-Leiste uebernimmt am Buehnenrand.
+  // // @req REQ-GJ-107
   await startRunFromRail(page, taskId);
-  await expect(page.getByTestId('venture-drawer')).toHaveCount(0, { timeout: 8000 }); // Buehne frei
+  await expect(page.getByTestId('cal-pane')).toHaveCount(0, { timeout: 8000 }); // Kalenderfeld abwesend
+  await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId('mission-bar-title')).toHaveText('Brueckenarchiv sichten', { timeout: 8000 });
-  // Okafor-Aktivmarker: soft-skip (Abweichung Nr. 1) — der Denkpool kennt
-  // keine Run-Achse; der indirekte Aktivnachweis ist die leistenfreie Buehne
-  // plus der deaktivierte Zweit-Start (genau EIN Lauf). // @req REQ-GJ-103
+  // Okafor-Aktivmarker: soft-skip (Adaption Nr. 1) — der Denkpool kennt
+  // keine Run-Achse; der indirekte Aktivnachweis ist die kalenderfreie
+  // Buehne plus der deaktivierte Zweit-Start (genau EIN Lauf). // @req REQ-GJ-103
   await expect(page.getByTestId('mission-bar').getByText('Fertig')).toBeVisible({ timeout: 8000 });
 
-  // Erster ganzzahliger Laufminute-Tick: ehrliche Echtzeit-Physik (Abwei-
-  // chung Nr. 2) — datengetrieben gepolt, kein Schlaf. // @req REQ-GJ-107
+  // Erster ganzzahliger Laufminute-Tick: ehrliche Echtzeit-Physik (Adap-
+  // tion Nr. 2) — datengetrieben gepolt, kein Schlaf. // @req REQ-GJ-107
   await expect.poll(async () => missionMinutes(page), { timeout: 75000, intervals: [1000] }).toBeGreaterThanOrEqual(1);
   await shoot(page, 'ph5b-run-active.png');
 
@@ -462,34 +500,33 @@ test('Ph5B Frueh-Cut: 60-Min-Run startet Buehnen-leer, 30 Min zahlen 37 Bauteile
   await expect.poll(async () => (await readResources(page)).parts, { timeout: 10000 }).toBe(before.parts + expectedParts);
   await shoot(page, 'ph5b-cut-booked.png');
 
-  // Rest-Quest auf morgen: Segment im morgigen Wochenstreifen (Id
-  // "<Eltern>-r", Startminute erbte 09:00 — streifen-renderbar, da der
-  // WeekMiniStrip nur startminutenlose Ruheketten ausfiltert). Beweisweg:
-  // verschachteltes wk-seg im wk-strip von morgen.
-  // // @req REQ-GJ-103
+  // Rest-Quest auf morgen: Segment in der morgigen Wochenspalte (Id
+  // "<Eltern>-r", Startminute erbte 09:00). Beweisweg: verschachteltes
+  // wkseg in wkcol von morgen. // @req REQ-GJ-103
   const restId = `${taskId}-r`;
-  await openTasksDrawer(page);
-  await page.getByTestId('nav-tab-woche').click();
-  await expect(page.getByTestId('week-grid')).toBeVisible({ timeout: 8000 });
-  const tomorrowStrip = page.getByTestId(`wk-strip-${tomorrowIso}`);
-  await expect(tomorrowStrip).toBeVisible({ timeout: 8000 });
-  const restSeg = tomorrowStrip.getByTestId(`wk-seg-${restId}`);
+  await page.getByTestId('view-switch-cockpit').click();
+  await expect(page.getByTestId('cal-pane')).toBeVisible({ timeout: 8000 });
+  await page.getByTestId('cal-view-woche').click();
+  await expect(page.getByTestId('week-columns')).toBeVisible({ timeout: 8000 });
+  const tomorrowCol = page.getByTestId(`wkcol-${tomorrowIso}`);
+  await expect(tomorrowCol).toBeVisible({ timeout: 8000 });
+  const restSeg = tomorrowCol.getByTestId(`wkseg-${restId}`);
   try {
-    await tomorrowStrip.scrollIntoViewIfNeeded({ timeout: 5000 });
+    await tomorrowCol.scrollIntoViewIfNeeded({ timeout: 5000 });
   } catch {
-    // Streifen bereits im Viewport oder Geometrie-zahm — Beweis folgt gleich.
+    // Spalte bereits im Viewport oder Geometrie-zahm — Beweis folgt gleich.
   }
   await expect(restSeg).toBeVisible({ timeout: 8000 });
-  // Negativseite: der HEUTIGE Streifen traegt den Eltern-Block, nie den Rest.
-  await expect(page.getByTestId(`wk-strip-${todayIso}`).getByTestId(`wk-seg-${restId}`)).toHaveCount(0, { timeout: 8000 });
+  // Negativseite: der HEUTIGE Spaltenartikel traegt den Eltern-Block, nie den Rest.
+  await expect(page.getByTestId(`wkcol-${todayIso}`).getByTestId(`wkseg-${restId}`)).toHaveCount(0, { timeout: 8000 });
   await shoot(page, 'ph5b-rest-nextday.png');
 
-  // Persistenz: Reload, wieder Woche-Tab — der Rest-Block steht fest.
+  // Persistenz: Reload, wieder Woche-Ansicht — der Rest-Block steht fest.
   await reloadFresh(page);
-  await openTasksDrawer(page);
-  await page.getByTestId('nav-tab-woche').click();
-  await expect(page.getByTestId('week-grid')).toBeVisible({ timeout: 8000 });
-  await expect(page.getByTestId(`wk-strip-${tomorrowIso}`).getByTestId(`wk-seg-${restId}`)).toBeVisible({ timeout: 8000 }); // @req REQ-GJ-103 — Reload-fest
+  await ensureCockpit(page);
+  await page.getByTestId('cal-view-woche').click();
+  await expect(page.getByTestId('week-columns')).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId(`wkcol-${tomorrowIso}`).getByTestId(`wkseg-${restId}`)).toBeVisible({ timeout: 8000 }); // @req REQ-GJ-103 — Reload-fest
 
   bumpTally(cErr, pErr);
   expect(sink, sink.join(' | ')).toHaveLength(0);
@@ -499,7 +536,7 @@ test('Ph5B Frueh-Cut: 60-Min-Run startet Buehnen-leer, 30 Min zahlen 37 Bauteile
 /* b) Tagesdeckel mit Puffer-Umleitung                                       */
 /* ------------------------------------------------------------------------- */
 
-test('Ph5B Tagesdeckel: 230-Min-Vortag plus Run-Finish laedt genau eine Puffer-Ladung, Ausbeute zeichnet 260/240, ohne Verbots-UI', async ({ page }) => {
+test('Ph5B Tagesdeckel: 230-Min-Vortag plus Run-Finish laedt genau eine Puffer-Ladung (Chip 0->1, Speicher haelt 260/240), ohne Verbots-UI', async ({ page }) => {
   test.setTimeout(150000);
   const sink: string[] = [];
   let cErr = 0;
@@ -540,19 +577,22 @@ test('Ph5B Tagesdeckel: 230-Min-Vortag plus Run-Finish laedt genau eine Puffer-L
     }),
   );
   await gotoFresh(page);
-  await openTasksDrawer(page);
+  await ensureCockpit(page);
 
-  // Run-Start (ungebrickt — startedAtMs = Echtzeit), Drawer minimiert sich.
+  // Baseline: Kopf-Chip zeigt GENAU NULL Ladungen (Einzigkeits-Anker). // @req REQ-GJ-102
+  expect(await headerBufferCharges(page)).toBe(0);
+
+  // Run-Start (ungebrickt — startedAtMs = Echtzeit), Cockpit weicht.
   // Wanduhr-Anker VOR dem Klick: die Bruecke zielt auf Anker+31 Min, der
   // Handler registriert startedAtMs knapp danach (delta > 0) — elapsed
   // bleibt dadurch strikt unter 31 ganz Minuten und der Ticker zeigt exakt
   // 30 (Floornachweis empirisch: Anker nach dem Klick ergab 31).
   const startWallMs = Date.now();
   await startRunFromRail(page, taskId);
-  await expect(page.getByTestId('venture-drawer')).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByTestId('cal-pane')).toHaveCount(0, { timeout: 8000 });
   await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 8000 });
 
-  // Bruecken-Patch (Abweichungen Nr. 4/5/6): simClockIso auf Start+31 Min —
+  // Bruecken-Patch (Adaptionen Nr. 4/5/6): simClockIso auf Start+31 Min —
   // das Finish clippt auf exakt 30 gearbeitete Minuten; lastSeenMs/Signal
   // wandern mit, damit Offline-Modal und Dachfenster still bleiben.
   const bridgeMs = startWallMs + 31 * 60 * 1000;
@@ -561,7 +601,7 @@ test('Ph5B Tagesdeckel: 230-Min-Vortag plus Run-Finish laedt genau eine Puffer-L
     lastSeenMs: bridgeMs,
     nextSignalAtMs: bridgeMs + 7 * 24 * 60 * 60_000,
   });
-  await reloadFresh(page);
+  await ensureWorkshopAfterReload(page); // Adaption Nr. 8 — View nach dem Reload
   await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 8000 }); // Run rehydriert
   await expect.poll(async () => missionMinutes(page), { timeout: 8000 }).toBe(30); // geclippte Reifung
 
@@ -571,25 +611,26 @@ test('Ph5B Tagesdeckel: 230-Min-Vortag plus Run-Finish laedt genau eine Puffer-L
   await page.getByTestId('run-finish').click();
   await expect(page.getByTestId('mission-bar')).toHaveCount(0, { timeout: 8000 });
 
-  // Ausbeute-Zeile (universeller Zaehler-Beweis, Abweichung Nr. 3): Praefix
-  // 260/240 im Klartext + Suffix "Puffer-Ladung aktiv".
-  await openTasksDrawer(page);
-  const meter = page.getByTestId('yield-meter');
-  await expect(meter).toBeVisible({ timeout: 8000 });
-  await expect(meter).toContainText(`${seededWorked + plannedMinutes} / ${DAILY_FULL_YIELD_MIN} Min. volle Ausbeute`, { timeout: 8000 }); // 260 / 240 // @req REQ-GJ-104
-  await expect(meter).toContainText('— Puffer-Ladung aktiv', { timeout: 8000 }); // @req REQ-GJ-102 — Ueberschuss laedt
-  // Strukturbeweis "keine Verbots-/Warn-UI": Normaltag-Chip unveraendert,
-  // kein Einloese-Gatter (existsiert nur an leicht/ruhe), kein Blocker.
-  await expect(page.getByTestId('day-mode-chip')).toHaveText('Normal', { timeout: 8000 });
-  await expect(page.getByTestId('buffer-redeem-btn')).toHaveCount(0, { timeout: 8000 });
+  // Kopf-Chip als universeller Zaehler-Beweis (Adaption Nr. 3): 0 -> 1.
+  await page.getByTestId('view-switch-cockpit').click();
+  await expect(page.getByTestId('cal-pane')).toBeVisible({ timeout: 8000 });
+  await expect.poll(async () => headerBufferCharges(page), { timeout: 10000 }).toBe(1); // @req REQ-GJ-102 — GENAU EINE Ladung
+  expect(await headerBufferCharges(page)).toBeLessThanOrEqual(BUFFER_CAP); // Cap unangetastet
+  // Strukturbeweis "keine Verbots-/Warn-UI": am Normaltag bleibt der
+  // Einloese-Knopf friedlich disablet (Einloesen ist Leicht/Ruhe vorbehalten).
+  await expect(page.getByTestId('cockpit-redeem-buffer')).toBeDisabled({ timeout: 8000 }); // @req REQ-GJ-85 — Gatter, kein Verbot
   await shoot(page, 'ph5b-cap-buffer.png');
 
-  // Persistenz: Reload — Zaehler-Bild bleibt stabil (Suffix + Praefix).
+  // Persistenz (Flush-Semantik, Adaption Nr. 3): nach dem Reload haelt der
+  // Speicher die Ladung UND den transparenten Ledger 260 fest.
   await reloadFresh(page);
-  await openTasksDrawer(page);
-  const meterAgain = page.getByTestId('yield-meter');
-  await expect(meterAgain).toContainText(`${seededWorked + plannedMinutes} / ${DAILY_FULL_YIELD_MIN} Min. volle Ausbeute`, { timeout: 8000 });
-  await expect(meterAgain).toContainText('— Puffer-Ladung aktiv', { timeout: 8000 }); // @req REQ-GJ-102 — Reload-fest
+  await ensureCockpit(page);
+  await expect
+    .poll(async () => (await readStoredEconomy(page)).bufferCharges, { timeout: 10000 })
+    .toBe(1); // @req REQ-GJ-102 — Reload-fest im Speicher
+  const stored = await readStoredEconomy(page);
+  expect(stored.ledger[todayIso]).toBe(seededWorked + plannedMinutes); // @req REQ-GJ-104 — 260 im Tracker
+  expect(await headerBufferCharges(page)).toBe(1); // Chip und Speicher luegen nicht gegeneinander
 
   bumpTally(cErr, pErr);
   expect(sink, sink.join(' | ')).toHaveLength(0);
@@ -626,6 +667,7 @@ test('Ph5B Ueber-Nacht-Ausbau: Generator Stufe 1 sofort, Stufe 2 reift als Baust
     }),
   );
   await gotoFresh(page);
+  await ensureCockpit(page);
   await openStationsDrawer(page);
 
   // Baseline Stufe 0: kalter Ofen, Ausbau-Knopf offen.
@@ -649,9 +691,10 @@ test('Ph5B Ueber-Nacht-Ausbau: Generator Stufe 1 sofort, Stufe 2 reift als Baust
   await expect(page.getByTestId('station-effect-generator')).toHaveText(GENERATOR_LEVEL_TEXTS[1] ?? '', { timeout: 8000 }); // kein Sprung
   await expect(page.getByTestId('station-upgrade-generator')).toBeDisabled({ timeout: 8000 }); // friedliche Sperre
   await shoot(page, 'ph5b-building-badge.png');
-  await closeAnyDrawer(page);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
 
-  // Autorisierte Bruecke (Abweichungen Nr. 4/5/6): Save-Patch setzt simClock-
+  // Autorisierte Bruecke (Adaptionen Nr. 4/5/6): Save-Patch setzt simClock-
   // Iso auf morgen vormittags (09:00 UTC — sichere Tagesmitte fuer die UTC-
   // dayKey-Domaene), lastSeenMs/Signal wandern mit; der Bootstrap schreibt
   // bei vorhandenem Key NICHT, der Patch liest den flush-frischen Stand.
@@ -661,7 +704,7 @@ test('Ph5B Ueber-Nacht-Ausbau: Generator Stufe 1 sofort, Stufe 2 reift als Baust
     lastSeenMs: bridgeMs,
     nextSignalAtMs: bridgeMs + 7 * 24 * 60 * 60_000,
   });
-  await reloadFresh(page);
+  await ensureWorkshopAfterReload(page); // Adaption Nr. 8 — Abhol-Anker lebt auf der Buehne
 
   // Morgen-Abhol-Anker: der reife Posten wartet als ruhiger Knopf unten
   // rechts (kein Scrim, kein Popup). // @req REQ-GJ-107, REQ-GJ-105
@@ -680,6 +723,7 @@ test('Ph5B Ueber-Nacht-Ausbau: Generator Stufe 1 sofort, Stufe 2 reift als Baust
   // Persistenz: erneuter Reload — Stufe 2 bleibt live (Patch idempotent,
   // Produkt-Flush traegt die Abnahme).
   await reloadFresh(page);
+  await ensureCockpit(page);
   await openStationsDrawer(page);
   await expect(page.getByTestId('station-effect-generator')).toHaveText(GENERATOR_LEVEL_TEXTS[2] ?? '', { timeout: 8000 }); // Reload-fest
   await expect(page.getByTestId('building-badge-generator')).toHaveCount(0, { timeout: 8000 });

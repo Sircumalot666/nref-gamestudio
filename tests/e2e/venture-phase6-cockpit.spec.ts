@@ -1,61 +1,62 @@
 // venture-phase6-cockpit.spec.ts — PFLICHT-ABNAHME PHASE 6 des VentureQIDLE-
-// Neubaus (Cockpit-Aera II: Vollflaechigkeit / Wochen-Spalten / Start-Bruecke
-// mit Rueckkehr-Chip). Laeuft gegen einen mit VITE_APP_MODE=full gebauten
-// Dist auf EIGENEM Port (Temp-Config tmp_ph6.config.ts, Port 4207) —
-// playwright.full.config.ts bleibt unberuehrt.
+// Neubaus (Cockpit-Aera III: Vollflaechigkeit / Wochen-Spalten / Start-Bruecke
+// mit Rueckkehr-Chip). Phase-7-Migration: die fuenf cockpit-tab-* Reiter sind
+// ENTFALLEN — der permanente Tisch trennt Tag|Woche im cal-head (cal-view-*),
+// die Planungsleiste (Brett/Ideen) lebt LINKS (plan-rail), der Kalender
+// RECHTS (cal-pane, 26/74-fr-Raster). Leitstern/Rueckblick sind Modals
+// (cockpit-goal-bar/-modal, cockpit-recap-btn/-modal), der Hub ist cockpit-
+// header. Laeuft gegen einen mit VITE_APP_MODE=full gebauten Dist auf Port
+// 4173 (playwright.config.ts).
 //
 // Szenarien:
-// S1 'Cockpit startet vollflaechig': Desktop 1440x900 — cockpit-panel-tag
-//    sichtbar, RightRail (cockpit-new-quest, cockpit-spark-input) sichtbar,
-//    GEOMETRIE: Saeule liegt SPALTENFREMDT rechts neben dem Hauptfeld
-//    (rightRail.x >= sectionMain.x + sectionMain.width). Mobil 390x844 —
-//    gestapelt: rightRail.y ragt unter die untere Haelfte des Hauptfelds.
-//    // @req REQ-GJ-108, REQ-GJ-109, REQ-GJ-111
+// S1 'Cockpit startet vollflaechig': Desktop 1440x900 — plan-rail LINKS,
+//    cal-pane RECHTS, cockpit-new-quest/cockpit-spark-input in der Leiste;
+//    GEOMETRIE: Kalender liegt SPALTENFREMD rechts neben der Leiste
+//    (calPane.x >= rail.x + rail.width) und das Fractions-Verhaeltnis ist
+//    26/74 (railBreite/Gesamt = 0.26 +/- 0.03 — fr-Tracks machen das
+//    Verhaeltnis gap-unabhaengig exakt). NEGATIV+SINNGEMASS: keine
+//    cockpit-tab-* mehr UND der cal-Toggle (cal-view-tag/cal-view-woche)
+//    ist vorhanden. Mobil 390x844 — gestapelt: der Kalender beginnt unter
+//    der unteren Haelfte der Planungsleiste (Leiste OBEN, Kalender darunter,
+//    Stapelfluss W5).
+//    // @req REQ-GJ-108, REQ-GJ-109, REQ-GJ-111, REQ-GJ-119
 // S2 'Woche 7 Spalten + Verschieben': 7 echte Spalten (wkcol-*, x-aufstei-
 //    gend), HTML5-Dual-Channel-Drag des Segments auf Mittwoch, dann Klick-Weg
 //    ueber wkseg-menu-btn-*/wkmove-*-btn auf Donnerstag; Reload haelt den
 //    Stand im Save fest. // @req REQ-GJ-110b, REQ-GJ-79, REQ-GJ-97
 // S3 'Starten-Bruecke + Rueckkehr': Rail-Startknopf brueckt in die Werkstatt
-//    (cockpit-panel-tag ABWESENT, mission-bar sichtbar, Buehne >= 75 % frei),
-//    Rueckkehr ueber venture-dock-tasks zeigt den violetten Run-Chip
+//    (cal-pane ABWESENT, mission-bar sichtbar, Buehne >= 75 % frei),
+//    Rueckkehr ueber view-switch-cockpit zeigt den violetten Run-Chip
 //    (jump-run-active, #A78BFA). // @req REQ-GJ-110a, REQ-GJ-107, REQ-GJ-103
-// S4a 'Bauposten-Sprungpunkt': Seed mit pendingConstruction (Shape laut
-//    ventureTypes.ts:531, Validator ventureSave.ts:853 — alle fuenf Felder),
-//    readyAtDate = HEUTE (todayKeyOf = UTC-ISO, tempo.ts:49) — Chip
-//    jump-construction-ready (HeaderHub.tsx:156), Klick brueckt auf die
-//    Buehne, construction-claim (JamRoot.tsx:461) wartet, Drawer zu.
+// S4a 'Bauposten-Sprungpunkt': Seed mit pendingConstruction (alle fuenf Fel-
+//    der, readyAtDate = HEUTE) — Chip jump-construction-ready, Klick brueckt
+//    auf die Buehne, construction-claim wartet, Drawer zu.
 //    // @req REQ-GJ-105, REQ-GJ-106, REQ-GJ-109
-// S4b 'Kisten-Sprungpunkt': ECHTER 20-s-Flug (Sektor s1, jamParameters.ts:194
-//    — dockLevel 0, 1 Zelle, 20 s), StartKnopf sector-start-s1
-//    (SectorCard.tsx:137), Warten auf venture-dock-crate-dot
-//    (BottomDock.tsx:117, globaler Indikator), Rueckkehr, Chip
-//    jump-crate-ready (HeaderHub.tsx:148) oeffnet Expeditions-Drawer
-//    (Container venture-drawer, DrawerShell.tsx:122; Kistenkarte
-//    expedition-crate-card, ExpeditionenDrawer.tsx:116).
+// S4b 'Kisten-Sprungpunkt': ECHTER 20-s-Flug (Sektor s1 — dockLevel 0,
+//    1 Zelle, 20 s), Warten auf venture-dock-crate-dot, Rueckkehr, Chip
+//    jump-crate-ready oeffnet Expeditions-Drawer mit Kistenkarte.
 //    // @req REQ-GJ-65, REQ-GJ-109
 // S5 'Geschuetzter Neustart': jungfraeulicher Kontext liest Baseline
-//    (resources.parts; Fabrik-Startwert 0 Bauteile, ventureTypes.ts:573ff —
-//    fehlender Key liest als 0), Re-Seed +500, cockpit-reset
-//    (HeaderHub.tsx:276) oeffnet cockpit-reset-dialog (ResetDialog.tsx:78),
-//    cockpit-reset-confirm (:113) schreibt Fabrikblob atomar
-//    (resetVentureSave, ventureSave.ts:1414) — Teile wieder Baseline,
-//    reloadfest. // @req REQ-GJ-113
+//    (resources.parts; fehlender Key liest als 0), Re-Seed +500, cockpit-
+//    reset oeffnet cockpit-reset-dialog, cockpit-reset-confirm schreibt
+//    Fabrikblob atomar — Teile wieder Baseline, reloadfest. // @req REQ-GJ-113
 // S6 'Okafor auf freiem Boden': Werkstatt-Buehne mit Canvas und Actor-Layer
-//    okafor-actor (OkaforActor.tsx:163); der GEOMETRIE-Beweis (Korridor
-//    cx .41-.46 gegen OKAFOR_FORBIDDEN_RECTS) liegt im Unit
-//    venturePhase6OkaforFloor.test.ts — dieses E2E liefert den visuellen
-//    Nachweis. // @req REQ-GJ-114
+//    okafor-actor; Phase-7-W6-Kompass sichtbar (ws-compass, ws-principle-btn)
+//    und die vier Stations-Anker-Chips (anchor-generator/workbench/ramp/
+//    projector). Der GEOMETRIE-Beweis (Korridor cx .41-.46 gegen
+//    OKAFOR_FORBIDDEN_RECTS) liegt im Unit venturePhase6OkaforFloor.test.ts
+//    — dieses E2E liefert den visuellen Nachweis. // @req REQ-GJ-114, REQ-GJ-120
 //
-// QUELLGETREUE ADAPTIONEN (verifiziert gegen die Quelldateien, keine Abschwaechung):
-// 1. clearDayEntrance folgt dem phase4a-Muster EXAKT: Esc + 150 ms (die im
-//    Deputat genoemnten 400 ms sind in keiner Quelle belegt).
+// QUELLGETREUE ADAPTIONEN (verifiziert gegen CockpitView/HeaderHub/PlanRail/
+// WeekColumns/JamRoot, keine Abschwaechung):
+// 1. clearDayEntrance folgt dem phase4a-Muster EXAKT: Esc + 150 ms.
 // 2. Segment-Menue: OEFFNER ist wkseg-menu-btn-<taskId>; wkseg-menu-<taskId>
 //    ist der geoeffnete Menuecontainer (darin wkmove-<iso>-btn je Ziel-Tag).
 // 3. Drag-MIME: WeekColumns setzt/liest 'text/plain' (= Task-Id, WeekGrid-
-//    Idiom); 'application/x-quest' existiert in keiner Quelle. Der interne
-//    Fallback-Kanal (dragTaskId-State) bleibt unberuehrt mitfahren.
-// 4. Seed-Status: TaskStatus ist focus|backlog|done (ventureTypes.ts) —
-//    'todo' existiert nicht; der Seed verwendet 'focus'.
+//    Idiom); der interne Fallback-Kanal (dragTaskId-State) bleibt unberuehrt
+//    mitfahren.
+// 4. Seed-Status: TaskStatus ist focus|backlog|done — der Seed verwendet
+//    'focus'.
 // 5. Run-Start: verschachtelt im Rail-Block geklickt (tl-block-<id> ->
 //    run-start-<id>, Strict-Mode-Idiom aus venture-phase5b).
 // 6. Run-Chip-Farbe: berechnet aus der Klassenehre text-[#A78BFA] via
@@ -64,10 +65,12 @@
 // 7. injectSave traegt den EINMAL-GUARD (sessionStorage-Marker, Muster
 //    venture-phase4a) — Reloads kappen den Seed nicht, ueberschreiben aber
 //    auch keinen produktgeschriebenen Stand.
-// 8. Virgin-Baseline: jungfraeuliche Boots persistieren NICHT proaktiv
-//    (Erstschreib nur bei initDirty/Offline-Gewinn, useVentureSnapshot.ts:993)
-//    — daher liest S5 die Baseline tolerant: vorhandener Key -> resources.
-//    parts, fehlender Key -> Fabrikwert 0 (Quelldruck ventureTypes.ts:573ff).
+// 8. Virgin-Baseline: jungfraeuliche Boots persistieren NICHT proaktiv —
+//    daher liest S5 die Baseline tolerant: vorhandener Key -> resources.
+//    parts, fehlender Key -> Fabrikwert 0.
+// 9. Dokumenten-Geometrie: boundingBox ist viewport-relativ; die Beweise
+//    rechnen auf DOKUMENTKOORDINATEN um (rect + scrollX/Y), damit Stapel-
+//    fluessigkeit die Relation nicht verfaelscht.
 //
 // Save-Seeding: legitime Injektion ueber den bestehenden Origin-Key
 // ('gamejam.venture.v4', Muster venture-phase4a/5a/5b); der Produktcode
@@ -87,6 +90,8 @@ const SAVE_KEY = 'gamejam.venture.v4';
 /** Feste Oekonomie-Anker aus src/gamejam/config/jamParameters.ts. */
 const SHELL_TOPBAR_PX = 52; // JamRoot-Geruest (Kopfkommentar)
 const SHELL_DOCK_PX = 56; // JamRoot-Geruest (Kopfkommentar)
+const RAIL_FRACTION = 0.26; // CockpitView deskStyle: 26fr/74fr // @req REQ-GJ-108
+const RATIO_TOLERANCE = 0.03; // Rundungs-Spielraum der Pixelmesse
 
 /* ------------------------------------------------------------------ */
 /* Tally: Einzelnachweis je Test, Flush nach der Kampagne              */
@@ -301,7 +306,7 @@ test.beforeEach(async ({ page }) => {
 /** Cockpit-Garantie nach jedem Load: Hub sichtbar, Einstieg geraeumt. */
 async function ensureCockpit(page: Page): Promise<void> {
   await clearDayEntrance(page);
-  await expect(page.getByTestId('cockpit-header-hub')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('cockpit-header')).toBeVisible({ timeout: 10000 });
 }
 
 /** Reload mit Hausgarantie (fuer Save-Injektionen NACH dem beforeEach-Boot). */
@@ -313,6 +318,28 @@ async function reloadFresh(page: Page): Promise<void> {
 async function shoot(page: Page, name: string): Promise<void> {
   fs.mkdirSync(SHOTS_DIR, { recursive: true });
   await page.screenshot({ path: path.join(SHOTS_DIR, name) }); // fullPage: false (Default)
+}
+
+/** Dokumentkoordinaten eines Testid-Elements (Adaption Nr. 9). */
+interface DocBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+async function docBoxOf(page: Page, testid: string): Promise<DocBox | null> {
+  return page.evaluate((tid: string) => {
+    const el = document.querySelector(`[data-testid="${tid}"]`);
+    if (el === null) return null;
+    const rect = el.getBoundingClientRect();
+    return {
+      x: rect.left + window.scrollX,
+      y: rect.top + window.scrollY,
+      width: rect.width,
+      height: rect.height,
+    };
+  }, testid);
 }
 
 /** Save-Rohlesung direkt aus dem Origin-Key (Persistenz-Beweisort). */
@@ -374,33 +401,45 @@ async function dispatchDrag(
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /* ------------------------------------------------------------------ */
-/* S1a — Desktop: Vollflaechigkeit, 70/30 nebeneinander                */
+/* S1a — Desktop: Vollflaechigkeit, 26/74 nebeneinander                */
 /* ------------------------------------------------------------------ */
 
-test('Ph6 S1 Desktop: Cockpit startet vollflaechig, RightRail spaltenfremdt rechts neben dem Hauptfeld', async ({ page }) => {
+test('Ph6 S1 Desktop: Cockpit startet vollflaechig, Kalender spaltenfremdt rechts neben der Planungsleiste (26/74)', async ({ page }) => {
   test.setTimeout(150000);
 
   await ensureCockpit(page);
 
-  // Hauptfeld: Tag-Panel des Cockpits (Boot-Reiter). // @req REQ-GJ-108
-  const sectionMain = page.getByTestId('cockpit-panel-tag');
-  await expect(sectionMain).toBeVisible({ timeout: 10000 });
-
-  // Rechte Saeule: prominente Wege lebendig. // @req REQ-GJ-111
-  const rightRail = page.getByTestId('cockpit-right-rail');
-  await expect(rightRail).toBeVisible({ timeout: 10000 });
+  // Linke Planungsleiste: prominente Wege lebendig. // @req REQ-GJ-111
+  const rail = page.getByTestId('plan-rail');
+  await expect(rail).toBeVisible({ timeout: 10000 });
   await expect(page.getByTestId('cockpit-new-quest')).toBeVisible({ timeout: 10000 });
   await expect(page.getByTestId('cockpit-spark-input')).toBeVisible({ timeout: 10000 });
 
-  // GEOMETRIE: Saeule liegt RECHTS neben dem Hauptfeld (kein Ueberlapp,
-  // kein Klemmen — FIX-1a-Nachfolger, festes 7fr/3fr-fr-Grid).
-  const mainBox = await sectionMain.boundingBox();
-  const railBox = await rightRail.boundingBox();
-  expect(mainBox, 'Hauptfeld ohne Bounding-Box').not.toBeNull();
-  expect(railBox, 'Seitensaeule ohne Bounding-Box').not.toBeNull();
-  if (mainBox === null || railBox === null) return; // Type-Garde fuer TS
-  expect(railBox.x).toBeGreaterThan(mainBox.x); // @req REQ-GJ-108 — rechts davon
-  expect(railBox.x).toBeGreaterThanOrEqual(mainBox.x + mainBox.width); // @req REQ-GJ-108 — spaltenfremdt
+  // Rechter Kalender: Tag-Ansicht ist Boot-Default. // @req REQ-GJ-119
+  const calPane = page.getByTestId('cal-pane');
+  await expect(calPane).toBeVisible({ timeout: 10000 });
+
+  // SINNGEMASSEN Tab-Nachruf: KEINE cockpit-tab-* mehr, DER cal-Toggle da.
+  // // @req REQ-GJ-119
+  await expect(page.locator('[data-testid^="cockpit-tab-"]')).toHaveCount(0, { timeout: 5000 });
+  const viewTag = page.getByTestId('cal-view-tag');
+  const viewWoche = page.getByTestId('cal-view-woche');
+  await expect(viewTag).toBeVisible({ timeout: 5000 });
+  await expect(viewWoche).toBeVisible({ timeout: 5000 });
+  await expect(viewTag).toHaveAttribute('aria-pressed', 'true', { timeout: 5000 });
+  await expect(viewWoche).toHaveAttribute('aria-pressed', 'false', { timeout: 5000 });
+
+  // GEOMETRIE: Kalender liegt RECHTS neben der Leiste (kein Ueberlapp) und
+  // das Fraction-Verhaeltnis ist 26/74 (gap-unabhaengig exakt, Toleration
+  // fuer Pixelrundung). // @req REQ-GJ-108
+  const railBox = await docBoxOf(page, 'plan-rail');
+  const calBox = await docBoxOf(page, 'cal-pane');
+  expect(railBox, 'Planungsleiste ohne Bounding-Box').not.toBeNull();
+  expect(calBox, 'Kalender ohne Bounding-Box').not.toBeNull();
+  if (railBox === null || calBox === null) return; // Type-Garde fuer TS
+  expect(calBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width - 0.5); // @req REQ-GJ-108 — spaltenfremdt
+  const fraction = railBox.width / (railBox.width + calBox.width);
+  expect(Math.abs(fraction - RAIL_FRACTION)).toBeLessThanOrEqual(RATIO_TOLERANCE); // @req REQ-GJ-108 — 26/74
 
   await shoot(page, 'ph6-desktop.png');
 
@@ -408,32 +447,32 @@ test('Ph6 S1 Desktop: Cockpit startet vollflaechig, RightRail spaltenfremdt rech
 });
 
 /* ------------------------------------------------------------------ */
-/* S1b — Mobil 390x844: ruhige Stapelung unter dem Hauptfeld           */
+/* S1b — Mobil 390x844: ruhige Stapelung (Leiste oben, Kalender unten) */
 /* ------------------------------------------------------------------ */
 
 test.describe('Ph6 S1 Mobil (eigener Viewport)', () => {
   test.use({ viewport: { width: 390, height: 844 } }); // @req REQ-GJ-108 — Stapel-Bruch
 
-  test('Ph6 S1 Mobil: RightRail stapelt sich unter das Hauptfeld (untere Haelfte begonnen)', async ({ page }) => {
+  test('Ph6 S1 Mobil: Kalender stapelt sich unter die untere Haelfte der Planungsleiste', async ({ page }) => {
     test.setTimeout(150000);
 
     await ensureCockpit(page);
 
-    const sectionMain = page.getByTestId('cockpit-panel-tag');
-    await expect(sectionMain).toBeVisible({ timeout: 10000 });
-    const rightRail = page.getByTestId('cockpit-right-rail');
-    await expect(rightRail).toBeVisible({ timeout: 10000 });
+    const rail = page.getByTestId('plan-rail');
+    await expect(rail).toBeVisible({ timeout: 10000 });
+    const calPane = page.getByTestId('cal-pane');
+    await expect(calPane).toBeVisible({ timeout: 10000 });
 
-    // STAPELTHEIT: die Saeule beginnt sicher unterhalb der Mitte des
-    // Hauptfelds (unter stackBelowPx = 960 einspaltige Stapelung).
-    const mainBox = await sectionMain.boundingBox();
-    const railBox = await rightRail.boundingBox();
-    expect(mainBox, 'Hauptfeld ohne Bounding-Box').not.toBeNull();
-    expect(railBox, 'Seitensaeule ohne Bounding-Box').not.toBeNull();
-    if (mainBox === null || railBox === null) return; // Type-Garde fuer TS
+    // STAPELTHEIT: der Kalender beginnt sicher unterhalb der Mitte der
+    // Leiste (unter cockpit.stackBelowPx einspaltige Stapelung, Leiste OBEN).
+    const railBox = await docBoxOf(page, 'plan-rail');
+    const calBox = await docBoxOf(page, 'cal-pane');
+    expect(railBox, 'Planungsleiste ohne Bounding-Box').not.toBeNull();
+    expect(calBox, 'Kalender ohne Bounding-Box').not.toBeNull();
+    if (railBox === null || calBox === null) return; // Type-Garde fuer TS
     const viewportHeight = page.viewportSize()?.height ?? 844;
     expect(viewportHeight).toBeLessThan(960); // Selbstcheck: wir fahren unterm Bruch
-    expect(railBox.y).toBeGreaterThan(mainBox.y + mainBox.height * 0.5); // @req REQ-GJ-108
+    expect(calBox.y).toBeGreaterThan(railBox.y + railBox.height * 0.5); // @req REQ-GJ-108
 
     await shoot(page, 'ph6-mobile.png');
 
@@ -477,7 +516,7 @@ test('Ph6 S2 Woche: 7 Spalten x-aufsteigend, Dual-Channel-Drag auf Mittwoch, Kli
   await reloadFresh(page);
   await ensureCockpit(page);
 
-  await page.getByTestId('cockpit-tab-woche').click();
+  await page.getByTestId('cal-view-woche').click();
   await expect(page.getByTestId('week-columns')).toBeVisible({ timeout: 10000 });
 
   // Genau 7 echte Spalten. // @req REQ-GJ-110b
@@ -536,7 +575,7 @@ test('Ph6 S2 Woche: 7 Spalten x-aufsteigend, Dual-Channel-Drag auf Mittwoch, Kli
   // // @req REQ-GJ-110b
   await reloadFresh(page);
   await ensureCockpit(page);
-  await page.getByTestId('cockpit-tab-woche').click();
+  await page.getByTestId('cal-view-woche').click();
   await expect(page.getByTestId(`wkcol-${thursdayIso}`).getByTestId('wkseg-probe')).toBeVisible({ timeout: 10000 });
   const savedDate = await readSavedScheduledDate(page, 'probe');
   expect(savedDate).toBe(thursdayIso); // @req REQ-GJ-110b — Save-Wirksamkeit
@@ -579,7 +618,6 @@ test('Ph6 S3 Starten-Bruecke: Rail-Start brueckt auf die Buehne (>= 75 % frei), 
 
   // Rail-Start: verschachtelt im Block geklickt (Adaption Nr. 5,
   // Strict-Mode-Idiom aus venture-phase5b). // @req REQ-GJ-110a
-  await page.getByTestId('cockpit-tab-tag').click();
   const rail = page.getByTestId('timeline-cockpit-tag');
   await expect(rail).toBeVisible({ timeout: 10000 });
   const block = rail.getByTestId('tl-block-q-probe');
@@ -589,9 +627,9 @@ test('Ph6 S3 Starten-Bruecke: Rail-Start brueckt auf die Buehne (>= 75 % frei), 
   await expect(startBtn).toBeEnabled();
   await startBtn.click();
 
-  // Bruecke: Werkstatt-Buehne aktiv, Cockpit-Panel ABWESENT, Missions-
-  // Leiste uebernimmt am Buehnenrand. // @req REQ-GJ-110a, REQ-GJ-107
-  await expect(page.getByTestId('cockpit-panel-tag')).toHaveCount(0, { timeout: 8000 });
+  // Bruecke: Werkstatt-Buehne aktiv, Cockpit-Kalenderfeld ABWESENT,
+  // Missions-Leiste uebernimmt am Buehnenrand. // @req REQ-GJ-110a, REQ-GJ-107
+  await expect(page.getByTestId('cal-pane')).toHaveCount(0, { timeout: 8000 });
   await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId('mission-bar')).toBeVisible({ timeout: 8000 });
 
@@ -606,11 +644,11 @@ test('Ph6 S3 Starten-Bruecke: Rail-Start brueckt auf die Buehne (>= 75 % frei), 
 
   await shoot(page, 'ph6-run-active.png');
 
-  // Rueckkehr ueber den Dock-Eintrag Cockpit: Overview lebt wieder, der
-  // violette Run-Chip (jump-run-active) meldet den laufenden Lauf.
+  // Rueckkehr ueber den View-Wechsler: Overview lebt wieder, der violette
+  // Run-Chip (jump-run-active) meldet den laufenden Lauf.
   // // @req REQ-GJ-108, REQ-GJ-110c, REQ-GJ-103
-  await page.getByTestId('venture-dock-tasks').click();
-  await expect(page.getByTestId('cockpit-panel-tag')).toBeVisible({ timeout: 8000 });
+  await page.getByTestId('view-switch-cockpit').click();
+  await expect(page.getByTestId('cal-pane')).toBeVisible({ timeout: 8000 });
   const runChip = page.getByTestId('jump-run-active');
   await expect(runChip).toBeVisible({ timeout: 8000 });
 
@@ -646,12 +684,12 @@ test('Ph6 S4a Sprungpunkt Bauposten: reifer Ausbau wartet hinter dem Chip, Abhol
   test.setTimeout(150000);
 
   const nowMs = Date.now();
-  const todayIso = isoOf(nowMs); // UTC-ISO wie todayKeyOf (tempo.ts:49)
+  const todayIso = isoOf(nowMs); // UTC-ISO wie todayKeyOf (tempo.ts)
   const base = buildQuietSave({ now: nowMs, todayIso, tasks: [] });
   await injectSave(page, {
     ...base,
-    // Shape exakt nach ventureTypes.ts:531 / Validator ventureSave.ts:853 —
-    // ALLE fuenf Felder; readyAtDate = heute => hasClaimableComposition wahr.
+    // Shape exakt nach ventureTypes/Validator — ALLE fuenf Felder;
+    // readyAtDate = heute => hasClaimableComposition wahr.
     pendingConstruction: {
       kind: 'station',
       refId: 'generator',
@@ -669,11 +707,11 @@ test('Ph6 S4a Sprungpunkt Bauposten: reifer Ausbau wartet hinter dem Chip, Abhol
   await expect(jump).toBeVisible({ timeout: 10000 });
   await jump.click();
 
-  // Bruecke: Buehne aktiv, Cockpit-Panel ABWESENT, Abhol-Anker unten rechts,
-  // KEIN Drawer offen (Expeditionen/Stationen teilen den venture-drawer-Con-
-  // tainer — Count 0 deckt beide ab). // @req REQ-GJ-109, REQ-GJ-105
+  // Bruecke: Buehne aktiv, Cockpit-Kalenderfeld ABWESENT, Abhol-Anker unten
+  // rechts, KEIN Drawer offen (Expeditionen/Stationen teilen den venture-
+  // drawer-Container — Count 0 deckt beide ab). // @req REQ-GJ-109, REQ-GJ-105
   await expect(page.getByTestId('venture-stage')).toBeVisible({ timeout: 8000 });
-  await expect(page.getByTestId('cockpit-panel-tag')).toHaveCount(0, { timeout: 8000 });
+  await expect(page.getByTestId('cal-pane')).toHaveCount(0, { timeout: 8000 });
   await expect(page.getByTestId('construction-claim')).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId('venture-drawer')).toHaveCount(0, { timeout: 8000 });
 
@@ -698,8 +736,8 @@ test('Ph6 S4b Sprungpunkt Kiste: echter Sektor-1-Flug landet, Rueckkehr-Chip bru
   const drawer = page.getByTestId('venture-drawer');
   await expect(drawer).toBeVisible({ timeout: 8000 });
 
-  // Sektor 1: ohne Vorbedingung, 1 Zelle, 20 s (jamParameters.ts:194) —
-  // Jungfrauenkontext (3 Zellen, Dock 0) startet frei. // @req REQ-GJ-65
+  // Sektor 1: ohne Vorbedingung, 1 Zelle, 20 s — Jungfrauenkontext
+  // (3 Zellen, Dock 0) startet frei. // @req REQ-GJ-65
   const startBtn = page.getByTestId('sector-start-s1');
   await expect(startBtn).toBeVisible({ timeout: 8000 });
   await expect(startBtn).toBeEnabled();
@@ -707,28 +745,26 @@ test('Ph6 S4b Sprungpunkt Kiste: echter Sektor-1-Flug landet, Rueckkehr-Chip bru
   await expect(page.getByTestId('expedition-live-card')).toBeVisible({ timeout: 8000 });
 
   // Echter Flug: der globale Bernstein-Punkt am Dock-Tab meldet die lan-
-  //dende Kiste (BottomDock.tsx:117) — expect.poll bis er auftaucht. Die
-  // 20-s-Flugzeit bekommt 15 s Aufschlag (Tick-Kadenz + Render).
-  // // @req REQ-GJ-65
+  // dende Kiste — expect.poll bis er auftaucht. Die 20-s-Flugzeit bekommt
+  // 15 s Aufschlag (Tick-Kadenz + Render). // @req REQ-GJ-65
   const crateDot = page.getByTestId('venture-dock-crate-dot');
   await expect
     .poll(async () => crateDot.isVisible(), { timeout: 35000, intervals: [1000, 2000, 5000] })
     .toBe(true);
-  // Produktpathos-Gesetz (JamRoot.tsx:286-288): springt crateReady WAEHREND
-  // des offenen Drawers, schliesst die Schublade selbst — die gelandete
-  // Kiste tritt am Pad auf (crate-on-pad, CrateOnPad.tsx:42). // @req REQ-GJ-65
+  // Produktpathos-Gesetz: springt crateReady WAEHREND des offenen Drawers,
+  // schliesst die Schublade selbst — die gelandete Kiste tritt am Pad auf
+  // (crate-on-pad). // @req REQ-GJ-65
   await expect(page.getByTestId('crate-on-pad')).toBeVisible({ timeout: 8000 });
 
   // Rueckweg ins Cockpit, dort wartet der Kisten-Sprungpunkt. // @req REQ-GJ-109
-  await page.getByTestId('venture-dock-tasks').click();
-  await expect(page.getByTestId('cockpit-panel-tag')).toBeVisible({ timeout: 8000 });
+  await page.getByTestId('view-switch-cockpit').click();
+  await expect(page.getByTestId('cal-pane')).toBeVisible({ timeout: 8000 });
   const jump = page.getByTestId('jump-crate-ready');
   await expect(jump).toBeVisible({ timeout: 8000 });
   await jump.click();
 
-  // Der Chip brueckt WEG+FACH: Expeditions-Drawer offen (Container
-  // venture-drawer, DrawerShell.tsx:122) mit seiner Kistenkarte.
-  // // @req REQ-GJ-65
+  // Der Chip brueckt WEG+FACH: Expeditions-Drawer offen mit seiner
+  // Kistenkarte. // @req REQ-GJ-65
   await expect(page.getByTestId('venture-drawer')).toBeVisible({ timeout: 8000 });
   await expect(page.getByTestId('expedition-crate-card')).toBeVisible({ timeout: 8000 });
 
@@ -745,8 +781,7 @@ test('Ph6 S5 Neustart: Dialog bewacht den Reset, Fabrikteile kehren zur Baseline
   test.setTimeout(150000);
 
   // Jungfraeulicher Kontext (KEIN Seed): Baseline lesen. Fehlender Key
-  // gilt als Fabrikwert 0 (Adaption Nr. 8 — ventureTypes.ts:573ff).
-  // // @req REQ-GJ-113
+  // gilt als Fabrikwert 0 (Adaption Nr. 8). // @req REQ-GJ-113
   const baseline = (await readSavedParts(page)) ?? 0;
 
   // Seite neu seeden: Baseline + 500 Bauteile (gleicher Origin-Key).
@@ -769,7 +804,7 @@ test('Ph6 S5 Neustart: Dialog bewacht den Reset, Fabrikteile kehren zur Baseline
   await expect(page.getByTestId('cockpit-reset-dialog')).toBeVisible({ timeout: 8000 });
   await page.getByTestId('cockpit-reset-confirm').click();
 
-  // Fabrikblob atomar geschrieben (ventureSave.ts:1414): Teile = Baseline.
+  // Fabrikblob atomar geschrieben: Teile = Baseline.
   await expect
     .poll(async () => readSavedParts(page), { timeout: 10000 })
     .toBe(baseline); // @req REQ-GJ-113 — Reset-Wirksamkeit
@@ -789,10 +824,10 @@ test('Ph6 S5 Neustart: Dialog bewacht den Reset, Fabrikteile kehren zur Baseline
 });
 
 /* ------------------------------------------------------------------ */
-/* S6 — Okafor auf freiem Boden (visueller Nachweis)                   */
+/* S6 — Okafor auf freiem Boden (visueller Nachweis) + W6-Anker        */
 /* ------------------------------------------------------------------ */
 
-test('Ph6 S6 Okafor auf freiem Boden: Buehne mit Canvas und Actor-Layer sichtbar', async ({ page }) => {
+test('Ph6 S6 Okafor auf freiem Boden: Buehne mit Canvas, Actor-Layer, Kompass und Stations-Ankern sichtbar', async ({ page }) => {
   test.setTimeout(150000);
 
   await ensureCockpit(page);
@@ -803,9 +838,18 @@ test('Ph6 S6 Okafor auf freiem Boden: Buehne mit Canvas und Actor-Layer sichtbar
   await expect(stage).toBeVisible({ timeout: 8000 });
 
   // Buehnen-Canvas zeichnet (Szene lebt), Okafor-Actor-Layer vorhanden
-  // (stabiler Anker, OkaforActor.tsx:163).
+  // (stabiler Anker).
   await expect(stage.locator('canvas').first()).toBeVisible({ timeout: 10000 });
   await expect(page.getByTestId('okafor-actor')).toBeVisible({ timeout: 10000 });
+
+  // Phase-7-W6: Werkstatt-Kompass + Prinzip-Zugang + die VIER Stations-
+  // Anker-Chips sind ruhige Overlays derselben Buehne. // @req REQ-GJ-120
+  await expect(page.getByTestId('ws-compass')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('ws-principle-btn')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('anchor-generator')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('anchor-workbench')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('anchor-ramp')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByTestId('anchor-projector')).toBeVisible({ timeout: 10000 });
 
   // GEOMETRIE-Beweis: der Korridor-Nachweis (cx .41-.46 gegen OKAFOR_
   // FORBIDDEN_RECTS aus layoutConstants.ts) liegt im Unit-Test

@@ -88,6 +88,10 @@ export function StationenDrawer({
 
   return (
     <DrawerShell open={open} onClose={onClose} title="Stationen" instant={instant}>
+      {/* Ruhiger Orientierungs-Satz unter dem Titel. // @req REQ-GJ-121 */}
+      <p className="text-sm leading-snug text-[#94A3B8]">
+        Stationskerne ausbauen — Generator produziert, Dock fliegt, Werkbank schmiedet, Projektor forscht.
+      </p>
       <div className="flex flex-col gap-3">
         {STATION_ORDER.map((station) => (
           <StationCard

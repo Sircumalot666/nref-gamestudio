@@ -522,6 +522,10 @@ export function SchmiedeDrawer({
 
   return (
     <DrawerShell open={open} onClose={handleClose} title="Schmiede" instant={instant}>
+      {/* Ruhiger Orientierungs-Satz unter dem Titel. // @req REQ-GJ-121 */}
+      <p className="text-sm leading-snug text-[#94A3B8]">
+        Kombiniere Expeditions-Materialien zu Modulen mit festen Werkstatt-Boni.
+      </p>
       <div className="flex flex-col gap-4">
         {/* Materiallager */}
         <section aria-label="Materiallager" className={CARD_CLASS} data-testid="forge-inventory">

@@ -27,12 +27,14 @@ import type { Sense, StationId } from './engine/ventureTypes.ts';
 import {
   selectChapterActive,
   selectChapterProgress,
+  selectCrateReady, // @req REQ-GJ-120 — Rampen-Bereitschaft (Bestands-Selektor)
   selectGeneratorRatePerMin,
   selectGoalChip,
   selectLighterDay,
   selectMuted,
   selectRankProgress,
   selectResourceBundle,
+  selectStationCost, // @req REQ-GJ-120 — Affordable-Upgrade-Pruefung (Bestands-Selektor)
   selectStations,
   hasClaimableConstruction, // @req REQ-GJ-107 — Morgen-Abhol-Anker
   useForeignWriteConflict,
@@ -60,6 +62,14 @@ import { OfflineModal } from './ui/offline/OfflineModal.tsx';
 import { DayEntrance } from './ui/planner/DayEntrance.tsx';
 import { MissionBar, MISSION_RUN_ACCEPTED_EVENT } from './ui/stage/MissionBar.tsx'; // @req REQ-GJ-107
 import { MissionPayoffFx } from './ui/stage/MissionPayoffFx.tsx'; // @req REQ-GJ-107
+import {
+  computeNextWorkshopStep,
+  type NextStepTargetKind,
+} from './engine/venture/nextStep.ts'; // @req REQ-GJ-120
+import { clarity } from './config/jamParameters.ts'; // @req REQ-GJ-120
+import { CompassPill } from './ui/workshop/CompassPill.tsx'; // @req REQ-GJ-120
+import { StationAnchors } from './ui/workshop/StationAnchors.tsx'; // @req REQ-GJ-120
+import type { WorkshopAnchorId } from './ui/workshop/layoutConstants.ts'; // @req REQ-GJ-120
 
 /**
  * Reiz-Audio-Profil des zentralen Gain-Knotens (an senseGate gebundene
@@ -343,6 +353,99 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     }
   }, [audio, effectiveSense]);
 
+  // Phase 7 W6 — Werkstatt-Kompass (REQ-GJ-120): EIN Deskriptor, EINE
+  // computeNextWorkshopStep-Quelle; der clarity-Takt (1 s) frischt nur die
+  // Zeit-Ableitung auf (Restminuten, Reifekanten), der Store-Notify deckt
+  // alle Buchungs-Kanten. // @req REQ-GJ-120
+  const [compassTick, setCompassTick] = useState(0); // @req REQ-GJ-120
+  useEffect(() => {
+    const timer = window.setInterval(
+      () => setCompassTick((n) => n + 1),
+      clarity.compassRefreshMs, // @req REQ-GJ-120 — Takt allein aus jamParameters
+    );
+    return () => window.clearInterval(timer);
+  }, []); // @req REQ-GJ-120
+  const compassDesc = useMemo(
+    () => computeNextWorkshopStep(state, Date.now()),
+    [state, compassTick], // @req REQ-GJ-120
+  );
+
+  // Ziel-Aktionen des Kompasses (REQ-GJ-120): Mapping Deskriptor -> echte
+  // Naehstellen; 'mission-bar' behandelt die Pill selbst (Ring-Hinweis).
+  // // @req REQ-GJ-120
+  const handleCompassNavigate = useCallback(
+    (targetKind: NextStepTargetKind): void => {
+      if (targetKind === 'stations-claim') {
+        actions.claimFinishedConstruction(); // @req REQ-GJ-120 — idempotente Abnahme
+        return;
+      }
+      if (targetKind === 'crate' || targetKind === 'expeditions') {
+        openExpeditions(); // @req REQ-GJ-120
+        return;
+      }
+      if (targetKind === 'forge') {
+        openForge(); // @req REQ-GJ-120
+        return;
+      }
+      if (targetKind === 'upgrade-or-research') {
+        openStations(null); // @req REQ-GJ-120 — Ausbau/Forschung im Stationen-Drawer
+        return;
+      }
+      // cockpit-quest: ruhiger Fallback — View-Wechsel mit Ziel-Reiter.
+      setPlannerJumpTab('tag'); // @req REQ-GJ-120
+      setActiveView('cockpit'); // @req REQ-GJ-120
+    },
+    [actions, openExpeditions, openForge, openStations],
+  ); // @req REQ-GJ-120
+
+  // Anker-Bereitschaften (REQ-GJ-120): reine Konsumption vorhandener Selek-
+  // toren bzw. DES Kompass-Deskriptors — keine zweite Berechnungspfad-Kopie.
+  const claimableConstruction = hasClaimableConstruction(state); // @req REQ-GJ-120
+  const affordableUpgradeOf = useCallback(
+    (stationId: StationId): boolean => {
+      const cost = selectStationCost(state, stationId); // @req REQ-GJ-120
+      return cost > 0 && resources.parts >= cost; // @req REQ-GJ-120
+    },
+    [state, resources.parts],
+  ); // @req REQ-GJ-120
+  const anchorLevels = useMemo<Record<WorkshopAnchorId, number>>(
+    () => ({
+      generator: stations.generator.level,
+      workbench: stations.workbench.level,
+      ramp: stations.droneDock.level,
+      projector: stations.starProjector.level,
+    }), // @req REQ-GJ-120 — Rampe = Drohnen-Dock-Level
+    [stations],
+  ); // @req REQ-GJ-120
+  const anchorReady = useMemo<Record<WorkshopAnchorId, boolean>>(
+    () => ({
+      generator: claimableConstruction || affordableUpgradeOf('generator'), // @req REQ-GJ-120
+      workbench: claimableConstruction || affordableUpgradeOf('workbench'), // @req REQ-GJ-120
+      ramp: selectCrateReady(state), // @req REQ-GJ-120
+      projector:
+        compassDesc.targetKind === 'upgrade-or-research' &&
+        compassDesc.label === 'Forschung offen', // @req REQ-GJ-120 — nur nextStep konsumieren
+    }),
+    [claimableConstruction, affordableUpgradeOf, state, compassDesc],
+  ); // @req REQ-GJ-120
+  const pulseAnchor = useMemo<WorkshopAnchorId | null>(() => {
+    if (compassDesc.targetKind === 'stations-claim') return 'generator'; // @req REQ-GJ-120
+    if (compassDesc.targetKind === 'crate') return 'ramp'; // @req REQ-GJ-120
+    if (compassDesc.targetKind === 'forge') return 'workbench'; // @req REQ-GJ-120
+    if (compassDesc.targetKind === 'upgrade-or-research') {
+      return compassDesc.label === 'Forschung offen' ? 'projector' : 'generator'; // @req REQ-GJ-120
+    }
+    return null; // @req REQ-GJ-120 — mission-bar/expeditions/cockpit-quest: kein Anker
+  }, [compassDesc]); // @req REQ-GJ-120
+  const handleAnchorSelect = useCallback(
+    (id: WorkshopAnchorId): void => {
+      if (id === 'generator' || id === 'workbench') openStations(null); // @req REQ-GJ-120
+      else if (id === 'ramp') openExpeditions(); // @req REQ-GJ-120
+      else openResearch(); // @req REQ-GJ-120 — Projektor => Forschung
+    },
+    [openStations, openExpeditions, openResearch],
+  ); // @req REQ-GJ-120
+
   // Werkbank-Hotspot-Bridge (Phase 3): die tiefsitzende Hotspot-Schicht
   // fragt den Schmiede-Drawer fensterweit an — JamRoot hoert zu und oeffnet
   // den echten Drawer (kein Platzhalter mehr). // @req REQ-GJ-63
@@ -477,6 +580,19 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
             Ganzzahl-Floats und Okafor-Satz ruhig aus — unabhaengig davon, ob
             die Missions-Leiste gerade sichtbar ist. // @req REQ-GJ-107 */}
         <MissionPayoffFx gate={gate} onMissionPaid={celebrateMissionPaid} />
+        {/* Phase 7 W6 — Werkstatt-Kompass (REQ-GJ-120): einsilbige Pill am
+            oberen Buehnenrand plus vier duenne Stations-Anker-Chips; beide
+            sind absolute Overlays mit Pointer-Events nur auf den eigenen
+            Flaechen — die Buehne bleibt >= 75 % frei (kein Scrim, keine
+            Panel-Boxen). // @req REQ-GJ-120 */}
+        <CompassPill gate={gate} desc={compassDesc} onNavigate={handleCompassNavigate} />{' '}
+        <StationAnchors
+          gate={gate}
+          levels={anchorLevels}
+          ready={anchorReady}
+          pulseId={pulseAnchor}
+          onSelect={handleAnchorSelect}
+        />{' '}
           </>
         ) : (
           <CockpitView
