@@ -79,6 +79,7 @@ export function MerchantView(props: MerchantViewProps) {
             <div
               key={offer.cardId}
               data-testid="tcg-merchant-offer"
+              data-card-id={offer.cardId} // @req REQ-TCG-05 — stabile Test-Anker
               className="flex items-center gap-3 rounded-xl border border-[rgba(148,163,184,0.15)] bg-[#121826]/80 p-3"
             >
               <CardFrame card={card} size="sm" ownedCount={ownedCopies(tcgState, card.id)} animate={!instant} />

@@ -2367,3 +2367,57 @@ Quelle: studio/GAME_VISION.md §§2,3,4,6 (Stufe 1). Alle Spielwerte ausschliess
 
 ### Abnahme (Pflicht)
 tsc 0 -> Vitest gesamt gruen (inkl. neue TCG-Suiten: Anti-Arbitrage, Pity, Duplikatschutz, Zero-Reset, Roundtrip, Merchant-Rotation) -> Build gruen -> Glyphen 0/0 -> E2E `tcg-stage1.spec.ts` (60-Min-Quest -> Marken -> Pack #1 Epic-garantiert -> Alle aufdecken -> 55-M-Leichttag-Limit -> Haendlerkauf -> Reload-Persistenz -> calm/vivid Shots) + `cockpit-core.spec.ts` intakt -> Thesis 15/15 via dist-thesis (ENV-Pin, Hash-Divergenz, .env.local-SHA byte-identisch) -> Deploy :4173 mit SHA-Beweis -> HANDOFF-Update.
+
+---
+
+# Sprint TCG Stufe 2 — Deckbuilder, 3-Slot-Kampf-Engine & Boss 1-4 (REQ-TCG-09..16)
+
+Quelle: studio/GAME_VISION.md §§5,6 (Stufe 2). Alle Spielwerte ausschliesslich in `src/gamejam/config/jamParameters.ts` (Block `tcg.combat`/`tcg.bosses`, je Key `// @req REQ-TCG-...`). Stufe-1-Vertraege bleiben unangetastet; Save weiterhin additiv (Version 4).
+
+### REQ-TCG-09 — Deckbuilder-Domaene
+- Deck = exakt 15 Karten; max. 2 Kopien je C/R/E, max. 1 Kopie je Legendary, max. 2 Legendaries gesamt, bis zu 2 Fraktionen + Neutral.
+- Bis zu 3 gespeicherte Decks (Name + Kartenliste), 1-Klick-Aktivierung/Wechsel; das Starter-Deck bleibt als Slot-0-Vorlage unverletzlich.
+- Kurven-Anzeige: Kartenanzahl je Kosten-Stufe 1..7 als Balken; Live-Validierung mit klaren Verletzungsmeldungen (Klartext, keine Fachprosa).
+- Deckbau konsumiert SAMMLUNGS-Bestand (Kopien begrenzen Deck-Instanzen); Foils sind kosmetisch und zaehlen als normale Kopie.
+
+### REQ-TCG-10 — Kampffluss (deterministisch)
+- 4 Startkarten + GENAU EIN selektiver Mulligan (beliebige Teilmenge tauschen, einmalig, vor Zug 1).
+- Kein Extrazug in Zug 1; ab Zug 2 +1 Karte/Zug (Hand-Cap 8, Ueberlauf verfällt ehrlich).
+- Energie startet 2, +1/Zug bis max. 7; ungebrauchte Energie wandert am Zugende in bis zu 2 RESERVE-Kristalle (Cap 2, kein Verfall innerhalb des Kampfs).
+- Reserve finanziert Zauber UND Überladung (+2 ATK dauerhaft auf eigene Kreatur, je 1 Reserve).
+- Zugstruktur: Ziehen (ab Z2) -> Spielen (Kreaturen auf freien Slot, Zauber mit Ziel) -> Angriffsphase (je Kreatur 1 Angriff) -> Boss-Zug -> Reserve-Bankung. Siege: Boss-HP <= 0; Niederlage: Spieler-HP <= 0 (0 Strafe, 2-Zeilen-Tipp).
+- RNG: Seed+Nonce aus dem Save-Journal-Idiom (eigener `battleSeed`/`battleSeq`); gleicher Stand + gleiche Sequenz => gleiche Kaende/Boss-Zuege.
+
+### REQ-TCG-11 — Board & Schluesselwoerter
+- 3 Slots pro Seite (Links/Mitte/Rechts); Spieler 25 HP + stapelbare Ruestung.
+- `Waechter`: feindliche Waechter fangen Einzelangriffe ab, die Boss oder Nicht-Waechter zielen (links-erster Interceptor).
+- `Durchschlag`: ignoriert Ruestung UND trifft den Boss vorbei an Intercept (nur bei Boss-Ziel).
+- `Kaskade`: ab der 2. Karte im selben Zug erhält jede weitere gespielte Karte +1 STAERKE (Wesen +1 ATK, Zauber +1 Magnitude).
+- `Aura`: kontinuierlicher Nachbar-Buffs (ATK oder HP laut Kartentext) auf Links/Rechts-Nachbarn.
+- `Echo`: Effekt loest bei Zerstoerung der eigenen Kreatur aus (Tod durch Angriff ODER Opfer-kein-Pfad in Stufe 2).
+
+### REQ-TCG-12 — Boss-KI & Telegraphing (Boss 1-4)
+- 100 % sichtbare Intent-Anzeige (naechste Boss-Aktion als Klartext-Chip VOR dem Spielerzug).
+- 1 `Schrott-Waechter` 24 HP: Zyklus Angriff 4 / Angriff 4; mit Starter-Deck schlagbar (5-8 Zuege).
+- 2 `Schwarm-Mutter` 30 HP: beschwoert Flanken-Drohnen (2/2) in freie Slots, Angriff 5, Drohnen-Buff +1 ATK.
+- 3 `Aegis-Koloss` 36 HP: alle 2 Runden +4 Ruestung (stapelbar), Angriff 6.
+- 4 `Chrono-Stoerer` 42 HP: permanente Eskalation +1 ATK je Runde (Start 3), Angriff jede Runde.
+- Boss-Zuege deterministisch aus dem Battle-Stream; Niederlagen-Analyse = je Boss 2 Zeilen Kontertipp (Konstanten in jamParameters).
+
+### REQ-TCG-13 — Erst-Sieg-Belohnungen & Geschenk-Packs
+- Erst-Sieg-Belohnungen (exakt einmal, Ledger `boss:<id>`): Boss1 = 1 Standard-Booster + 40 Staub; Boss2 = 1 Fraktions-Booster (Kaskade) + Kartenruecken I; Boss3 = 1 Fraktions-Booster (Bastion) + 80 Staub; Boss4 = 1 Prismatic-Booster.
+- Geschenk-Packs landen als Token-Stock (`giftPacks {standard,fraction,prismatic}`) und werden im Booster-Ritual VOR bezahlten Packs angeboten (gratis, gleiche Engine).
+- Wiederholungssiege zahlen NICHT erneut (ehrliche Praxis-Modus-Kennzeichnung).
+
+### REQ-TCG-14 — Arena-UI
+- `ArenaView` ersetzt den Platzhalter: Boss-Leiter 1-4 (sequentielles Entsperren), 3-Slot-Spielfeld beidseitig, Intent-Chips ueber dem Boss, Energie-Orbs + Reserve-Kristalle, Handfane mit Klick-Ziel-/Slot-Wahl, Kampf-Log-Zeile.
+- Sieg-Modal mit Belohnungs-Klartext; Niederlagen-Screen straffrei mit 2-Zeilen-Tipp + Direkt-Knopf `Zum Deckbuilder`.
+- Audio-Cues ueber zentrales JamAudio (`tcg.hit/win/loss`); calm bleibt stil (keine Bewegung/Partikel/Sound).
+
+### REQ-TCG-15 — Deckbuilder-UI
+- `Deck & Album` bekommt Segmente `Album | Deckbau`: Deck-Liste (15 Slots), Sammlungs-Picker (nur besessene Karten, Playset-respektierend), Kurven-Balken, Legalitaets-Check (Fraktionen/Legendaries/Kopien), Speichern/Aktivieren/Wechseln 1-Klick.
+- Arena startet mit dem AKTIVEN Deck; ohne aktives Deck gilt das Starter-Deck (ehrlicher Hinweis).
+
+### REQ-TCG-16 — Save-Additiva & Abnahme
+- Neue tcg-Felder: `savedDecks[<=3]`, `activeDeckId`, `bossVictories[]`, `giftPacks`, `cardBacks[]`, `battleSeed`/`battleSeq`. Version bleibt 4; Neutral-Load = leere Decks (Starter aktiv), korrupte Felder verwerfen den Gesamtstand.
+- Abnahme: tsc 0 -> Vitest gesamt gruen (inkl. Deck-Matrix, 10.000-Haende-Brick-Rate < 2 %, Starter besiegt Boss 1, je Schluesselwort, Boss-Determinismus, Reward-Ledger) -> Build gruen -> Glyphen 0/0 -> E2E `tcg-stage2.spec.ts` (Deck umbauen & speichern -> Boss 1 mit Starter-Deck -> Intent sichtbar -> Sieg & Belohnung -> Reload-Persistenz -> Screenshots) + `tcg-stage1.spec.ts` + Legacy-Batterie gruen -> Thesis 15/15 via dist-thesis (ENV-Pin, Hash-Divergenz, SHA) -> Deploy :4173 SHA-bewiesen -> HANDOFF-Update.

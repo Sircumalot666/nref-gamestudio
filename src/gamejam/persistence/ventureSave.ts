@@ -396,6 +396,21 @@ export function serializeVentureState(state: VentureState): string {
             splitDays: [...state.tcg.splitDays], // @req REQ-TCG-04
             introPackDays: [...state.tcg.introPackDays], // @req REQ-TCG-04
             merchantSoldKeys: [...state.tcg.merchantSoldKeys], // @req REQ-TCG-04
+            savedDecks: state.tcg.savedDecks.map((deck) => ({
+              id: deck.id, // @req REQ-TCG-16
+              name: deck.name, // @req REQ-TCG-16
+              cards: [...deck.cards], // @req REQ-TCG-16
+            })), // @req REQ-TCG-16
+            activeDeckId: state.tcg.activeDeckId, // @req REQ-TCG-16
+            bossVictories: [...state.tcg.bossVictories], // @req REQ-TCG-16
+            giftPacks: {
+              standard: state.tcg.giftPacks.standard, // @req REQ-TCG-16
+              fraction: state.tcg.giftPacks.fraction, // @req REQ-TCG-16
+              prismatic: state.tcg.giftPacks.prismatic, // @req REQ-TCG-16
+            }, // @req REQ-TCG-16
+            cardBacks: [...state.tcg.cardBacks], // @req REQ-TCG-16
+            battleSeed: state.tcg.battleSeed, // @req REQ-TCG-16
+            battleSeq: state.tcg.battleSeq, // @req REQ-TCG-16
           },
         }
       : {}),
@@ -964,6 +979,33 @@ function validateTcgState(u: unknown): TcgState | null {
   if (introPackDays === null) return null; // @req REQ-TCG-04
   const merchantSoldKeys = validateFreeStringList(u.merchantSoldKeys); // @req REQ-TCG-04
   if (merchantSoldKeys === null) return null; // @req REQ-TCG-04
+  // Stufe 2: Decks, Arena-Fortschritt, Geschenk-Packs, Kartenruecken, Kampf-RNG.
+  // // @req REQ-TCG-16
+  if (!Array.isArray(u.savedDecks)) return null; // @req REQ-TCG-16
+  const savedDecks: { id: string; name: string; cards: string[] }[] = []; // @req REQ-TCG-16
+  for (const rawDeck of u.savedDecks) {
+    if (!isObj(rawDeck) || !isStr(rawDeck.id) || rawDeck.id.length === 0 || !isStr(rawDeck.name) || rawDeck.name.length === 0) return null; // @req REQ-TCG-16
+    if (!Array.isArray(rawDeck.cards) || rawDeck.cards.length !== tcgParams.deckRules.size) return null; // @req REQ-TCG-16
+    const cards: string[] = []; // @req REQ-TCG-16
+    for (const rawCard of rawDeck.cards) {
+      if (!isStr(rawCard) || !validCardIds.has(rawCard)) return null; // @req REQ-TCG-16
+      cards.push(rawCard); // @req REQ-TCG-16
+    }
+    savedDecks.push({ id: rawDeck.id, name: rawDeck.name, cards }); // @req REQ-TCG-16
+  }
+  if (savedDecks.length > tcgParams.deckRules.savedDeckCap) return null; // @req REQ-TCG-16
+  let activeDeckId: string | null = null; // @req REQ-TCG-16
+  if (u.activeDeckId !== undefined && u.activeDeckId !== null) {
+    if (!isStr(u.activeDeckId) || !savedDecks.some((deck) => deck.id === u.activeDeckId)) return null; // @req REQ-TCG-16
+    activeDeckId = u.activeDeckId; // @req REQ-TCG-16
+  }
+  const bossVictories = validateFreeStringList(u.bossVictories); // @req REQ-TCG-16
+  if (bossVictories === null) return null; // @req REQ-TCG-16
+  if (!isObj(u.giftPacks) || !isInt(u.giftPacks.standard, 0, Number.MAX_SAFE_INTEGER) || !isInt(u.giftPacks.fraction, 0, Number.MAX_SAFE_INTEGER) || !isInt(u.giftPacks.prismatic, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-16
+  const cardBacks = validateFreeStringList(u.cardBacks); // @req REQ-TCG-16
+  if (cardBacks === null) return null; // @req REQ-TCG-16
+  if (!isInt(u.battleSeed, 0, 4294967295)) return null; // @req REQ-TCG-16
+  if (!isInt(u.battleSeq, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-16
   return {
     marks: u.marks, // @req REQ-TCG-04
     dust: u.dust, // @req REQ-TCG-04
@@ -984,6 +1026,13 @@ function validateTcgState(u: unknown): TcgState | null {
     splitDays, // @req REQ-TCG-04
     introPackDays, // @req REQ-TCG-04
     merchantSoldKeys, // @req REQ-TCG-04
+    savedDecks, // @req REQ-TCG-16
+    activeDeckId, // @req REQ-TCG-16
+    bossVictories, // @req REQ-TCG-16
+    giftPacks: { standard: u.giftPacks.standard, fraction: u.giftPacks.fraction, prismatic: u.giftPacks.prismatic }, // @req REQ-TCG-16
+    cardBacks, // @req REQ-TCG-16
+    battleSeed: u.battleSeed, // @req REQ-TCG-16
+    battleSeq: u.battleSeq, // @req REQ-TCG-16
   }; // @req REQ-TCG-04
 }
 
@@ -1449,6 +1498,21 @@ export function validateVentureState(u: unknown): VentureState | null {
     const validatedTcg = validateTcgState(u.tcg); // @req REQ-TCG-04
     if (validatedTcg === null) return null; // @req REQ-TCG-04
     tcgBranch = validatedTcg; // @req REQ-TCG-04
+  }
+  // Stufe-2-Felder neutral nachfuellen (Alt-v4-Staende ohne die Felder):
+  // leere Decks (Starter aktiv), keine Siege, keine Gifts, keine Ruecken.
+  // // @req REQ-TCG-16
+  if (tcgBranch.savedDecks === undefined) {
+    tcgBranch = {
+      ...tcgBranch, // @req REQ-TCG-16
+      savedDecks: [], // @req REQ-TCG-16
+      activeDeckId: null, // @req REQ-TCG-16
+      bossVictories: [], // @req REQ-TCG-16
+      giftPacks: { standard: 0, fraction: 0, prismatic: 0 }, // @req REQ-TCG-16
+      cardBacks: [], // @req REQ-TCG-16
+      battleSeed: 0, // @req REQ-TCG-16
+      battleSeq: 0, // @req REQ-TCG-16
+    };
   }
 
   return {

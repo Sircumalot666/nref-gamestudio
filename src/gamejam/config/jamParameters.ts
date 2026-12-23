@@ -806,7 +806,7 @@ const KASKADE_CARDS: readonly TcgCardConfig[] = [
   { id: 'kaskade-gezeitenspeer', name: 'Gezeitenspeer', faction: 'kaskade', rarity: 'rare', kind: 'spell', cost: 3, attack: 7, health: 0, keywords: [], text: 'Verursacht 7 Schaden.' },
   { id: 'kaskade-strudelrufer', name: 'Strudelrufer', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 4, attack: 4, health: 5, keywords: ['kaskade'], text: 'Kaskade: Bonus ab der 2. Karte im Zug.' },
   { id: 'kaskade-monsoonpriesterin', name: 'Monsoon-Priesterin Yara', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 5, attack: 5, health: 6, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 ATK.' },
-  { id: 'kaskade-echoschleier', name: 'Echoschleier', faction: 'kaskade', rarity: 'rare', kind: 'spell', cost: 2, attack: 5, health: 0, keywords: [], text: 'Dein naechster Echo-Effekt loest 1 zusaetzliches Mal aus.' },
+  { id: 'kaskade-echoschleier', name: 'Echoschleier', faction: 'kaskade', rarity: 'rare', kind: 'spell', cost: 2, attack: 5, health: 0, keywords: [], text: 'Verursacht 5 Schaden.' },
   { id: 'kaskade-glaciargauntlet', name: 'Glaciaer-Gauntlet', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 6, attack: 6, health: 7, keywords: ['durchschlag'], text: 'Durchschlag.' },
   { id: 'kaskade-tsunaedikt', name: 'Tsunami-Edikt', faction: 'kaskade', rarity: 'epic', kind: 'spell', cost: 5, attack: 10, health: 0, keywords: [], text: 'Verursacht 10 Schaden auf allen gegnerischen Kreaturen.' },
   { id: 'kaskade-tiefseekolonie', name: 'Tiefsee-Kolonie', faction: 'kaskade', rarity: 'epic', kind: 'creature', cost: 6, attack: 6, health: 8, keywords: ['echo'], text: 'Echo: Zieht 2 Karten.' },
@@ -908,6 +908,75 @@ export const tcg = {
     offersPerDay: 3, // 1 je Seltenheit R/E/L // @req REQ-TCG-05
     priceByRarity: { common: 0, rare: 90, epic: 180, legendary: 300 } as const, // @req REQ-TCG-05
   }, // @req REQ-TCG-05
+  /** Deckbau-Regeln (Stufe 2). // @req REQ-TCG-09 */
+  deckRules: {
+    size: 15, // exakt 15 Karten // @req REQ-TCG-09
+    maxCopies: { common: 2, rare: 2, epic: 2, legendary: 1 } as const, // je Karte // @req REQ-TCG-09
+    maxLegendariesTotal: 2, // @req REQ-TCG-09
+    maxFactions: 2, // Fraktionen neben Neutral // @req REQ-TCG-09
+    savedDeckCap: 3, // Speicher-Slots // @req REQ-TCG-09
+  }, // @req REQ-TCG-09
+  /** Kampf-Konstanten (Stufe 2). // @req REQ-TCG-10, REQ-TCG-11 */
+  combat: {
+    playerHp: 25, // @req REQ-TCG-10
+    slotsPerSide: 3, // Links/Mitte/Rechts // @req REQ-TCG-11
+    openingHand: 4, // @req REQ-TCG-10
+    mulligans: 1, // selektiv, einmalig // @req REQ-TCG-10
+    energyStart: 2, // @req REQ-TCG-10
+    energyPerTurn: 1, // @req REQ-TCG-10
+    energyMax: 7, // @req REQ-TCG-10
+    reserveCap: 2, // Reserve-Kristalle // @req REQ-TCG-10
+    overchargeAtk: 2, // +2 ATK je 1 Reserve // @req REQ-TCG-10
+    handCap: 8, // Ueberlauf verfaellt ehrlich // @req REQ-TCG-10
+    firstTurnDraw: false, // kein Extrazug in Zug 1 // @req REQ-TCG-10
+    cascadeBonus: 1, // ab 2. Karte im Zug // @req REQ-TCG-11
+    brickRatePermilleCap: 20, // Turn-1-Brick-Rate < 2 % // @req REQ-TCG-10
+  }, // @req REQ-TCG-10, REQ-TCG-11
+  /** Boss-Leiter 1-4 (Stufe 2): HP, Muster, Tips, Erst-Sieg-Belohnungen. // @req REQ-TCG-12, REQ-TCG-13 */
+  bosses: [
+    {
+      id: 'boss1', name: 'Schrott-Waechter', hp: 24, // @req REQ-TCG-12
+      cycle: ['attack4', 'attack4'] as const, // @req REQ-TCG-12
+      intentLabels: { attack4: 'Schlaegt zu: 4 Schaden' } as const, // @req REQ-TCG-12
+      tip: 'Waechter-Kreaturen absorbieren die Schlaege — erst tanken, dann kontern.', // @req REQ-TCG-12
+      tip2: 'Mit dem Starter-Deck reichen 5-8 Zuege: Kreaturen breit spielen, Boss fokussieren.', // @req REQ-TCG-12
+      reward: { standardPacks: 1, fractionPacks: 0, prismaticPacks: 0, dust: 40, cardBack: null } as const, // @req REQ-TCG-13
+    },
+    {
+      id: 'boss2', name: 'Schwarm-Mutter', hp: 30, // @req REQ-TCG-12
+      cycle: ['summonDrone', 'attack5', 'buffDrones', 'attack5'] as const, // @req REQ-TCG-12
+      intentLabels: {
+        summonDrone: 'Ruft eine Flanken-Drohne (2/2)',
+        attack5: 'Schlaegt zu: 5 Schaden',
+        buffDrones: 'Staerkt ihre Drohnen: +1 ATK',
+      } as const, // @req REQ-TCG-12
+      tip: 'Die Flanken-Drohnen zuerst entfernen — sie blocken deine Angriffslinien.', // @req REQ-TCG-12
+      tip2: 'Durchschlag-Karten schlagen direkt zum Boss durch, egal was davor steht.', // @req REQ-TCG-12
+      reward: { standardPacks: 0, fractionPacks: 1, prismaticPacks: 0, dust: 0, cardBack: 'ruecken1' } as const, // @req REQ-TCG-13
+    },
+    {
+      id: 'boss3', name: 'Aegis-Koloss', hp: 36, // @req REQ-TCG-12
+      cycle: ['armor4', 'attack6', 'armor4', 'attack6'] as const, // @req REQ-TCG-12
+      intentLabels: {
+        armor4: 'Härtet: +4 Rüstung (stapelbar)',
+        attack6: 'Schmettert: 6 Schaden',
+      } as const, // @req REQ-TCG-12
+      tip: 'Ruestung stapelt sich — Durchschlag und hohe ATK schlagen durch den Panzer.', // @req REQ-TCG-12
+      tip2: 'Zaehe Kreaturen (Waechter) halten die 6er-Schlaege, während dein Board wächst.', // @req REQ-TCG-12
+      reward: { standardPacks: 0, fractionPacks: 1, prismaticPacks: 0, dust: 80, cardBack: null } as const, // @req REQ-TCG-12
+    },
+    {
+      id: 'boss4', name: 'Chrono-Stoerer', hp: 42, // @req REQ-TCG-12
+      cycle: ['escalate', 'attack'] as const, // @req REQ-TCG-12
+      intentLabels: {
+        escalate: 'Verdreht die Zeit: +1 ATK dauerhaft',
+        attack: 'Schlaegt zu mit eskalierender Staerke',
+      } as const, // @req REQ-TCG-12
+      tip: 'Je laenger der Kampf dauert, desto härter trifft er — schnell gewinnen!', // @req REQ-TCG-12
+      tip2: 'Reserve-Energie fuer Ueberladung nutzen: +2 ATK entscheiden die kurzen Kämpfe.', // @req REQ-TCG-12
+      reward: { standardPacks: 0, fractionPacks: 0, prismaticPacks: 1, dust: 0, cardBack: null } as const, // @req REQ-TCG-12
+    },
+  ] as const, // @req REQ-TCG-12
 } as const; // @req REQ-TCG-01, REQ-TCG-02, REQ-TCG-03, REQ-TCG-05
 
 // --- Save-Format ------------------------------------------------------------------------

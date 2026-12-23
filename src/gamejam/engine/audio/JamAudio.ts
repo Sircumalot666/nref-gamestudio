@@ -28,7 +28,10 @@ type CueName =
   | 'tcg.flip'
   | 'tcg.shine'
   | 'tcg.wild'
-  | 'tcg.coin';
+  | 'tcg.coin'
+  | 'tcg.hit'
+  | 'tcg.win'
+  | 'tcg.loss';
 
 // C-Dur-Pentatonik (Halbtonschritte relativ c4), Komboleiter steigt darin.
 const PENTA_SEMITONES = [0, 2, 4, 7, 9];
@@ -424,6 +427,54 @@ export class JamAudio {
             osc.connect(g).connect(this.master);
             osc.start(at);
             osc.stop(at + 0.14);
+          }
+          break;
+        }
+        case 'tcg.hit': {
+          // Kurzer Schlag: tiefes Thud mit schnellem Decay. // @req REQ-TCG-14
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(140, t0);
+          osc.frequency.exponentialRampToValueAtTime(70, t0 + 0.09);
+          g.gain.setValueAtTime(0.2, t0);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+          osc.connect(g).connect(this.master);
+          osc.start(t0);
+          osc.stop(t0 + 0.16);
+          break;
+        }
+        case 'tcg.win': {
+          // Aufsteigender Dreiklang: klarer Sieg ohne Fanfaren-Pomp. // @req REQ-TCG-14
+          for (const [i, f] of [523.25, 659.26, 783.99].entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.1;
+            osc.type = 'triangle';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.1, at + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.55);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.6);
+          }
+          break;
+        }
+        case 'tcg.loss': {
+          // Sanfter Abwaarts-Duoklang: ehrlich, ohne Alarm. // @req REQ-TCG-14
+          for (const [i, f] of [330, 262].entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.14;
+            osc.type = 'sine';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.08, at + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.5);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.55);
           }
           break;
         }

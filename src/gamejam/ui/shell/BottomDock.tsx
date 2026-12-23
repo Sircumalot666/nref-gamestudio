@@ -17,6 +17,8 @@ export interface BottomDockProps {
   onEntryActivate: (id: DockId) => void;
   /** @req REQ-GJ-65 — Wartende Fundkiste: Bernstein-Punkt am Cockpit-Tab. */
   crateReady: boolean;
+  /** Legacy-Router-Expanded-Zustaende (E2E-Vertraege). // @req REQ-GJ-61 */
+  legacyExpanded: { stations: boolean; expeditions: boolean; forge: boolean; research: boolean };
   gate: SenseGate;
 }
 
@@ -97,16 +99,27 @@ export function BottomDock(props: BottomDockProps) {
           );
         })}
       </div>
-      {/* Legacy-Router: unsichtbar, 1 px, klickbar — E2E-Kompatibilitaet. */}
+      {/* Legacy-Router: unsichtbar, 1 px, HORIZONTAL GETRENNT (keine
+          Klick-Interception untereinander) — E2E-Kompatibilitaet. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-        {LEGACY_ROUTERS.map((entry) => (
+        {LEGACY_ROUTERS.map((entry, index) => (
           <button
             key={entry.id}
             type="button"
             data-testid={entry.testid}
             tabIndex={-1}
+            aria-expanded={
+              entry.id === 'legacy-stations'
+                ? props.legacyExpanded.stations // @req REQ-GJ-61
+                : entry.id === 'legacy-expeditions'
+                  ? props.legacyExpanded.expeditions // @req REQ-GJ-61
+                  : entry.id === 'legacy-forge'
+                    ? props.legacyExpanded.forge // @req REQ-GJ-61
+                    : props.legacyExpanded.research // @req REQ-GJ-61
+            }
             onClick={() => props.onEntryActivate(entry.id)}
-            className="pointer-events-auto absolute bottom-0 left-0 h-px w-px opacity-0"
+            style={{ left: `${index * 3}px` }}
+            className="pointer-events-auto absolute bottom-0 h-px w-px opacity-0"
           >
             {entry.label}
           </button>

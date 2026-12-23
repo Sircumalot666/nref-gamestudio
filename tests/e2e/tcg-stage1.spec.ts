@@ -122,6 +122,7 @@ test.describe('Aether-Chronik Stufe 1', () => {
     await page.getByTestId('venture-dock-merchant').click();
     await expect(page.getByTestId('tcg-merchant')).toBeVisible();
     const firstOffer = page.locator('[data-testid^="tcg-buy-"]').first();
+    const boughtId = await firstOffer.getAttribute('data-testid'); // @req REQ-TCG-05 — Karten-Id merken
     await firstOffer.click();
     await expect(page.getByTestId('tcg-merchant-notice')).toContainText('gekauft');
 
@@ -131,7 +132,9 @@ test.describe('Aether-Chronik Stufe 1', () => {
     await expect(page.getByTestId('venture-topbar')).toBeVisible();
     expect(await page.getByTestId('venture-tcg-marks').locator('.tabular-nums').innerText()).toBe(marksPersistent);
     await page.getByTestId('venture-dock-merchant').click();
-    await expect(page.locator('[data-testid="tcg-merchant-offer"]').first()).toContainText('Heute verkauft');
+    const boughtCardId = (boughtId ?? '').replace('tcg-buy-', ''); // @req REQ-TCG-05
+    const soldRow = page.locator(`[data-card-id="${boughtCardId}"]`); // @req REQ-TCG-05 — idempotente Verkaufsanzeige
+    await expect(soldRow).toContainText('Heute verkauft');
 
     // 6) Reiz-Vergleich: vivid vs calm Screenshots der Booster-Ansicht.
     await page.getByTestId('venture-dock-booster').click();
@@ -143,4 +146,5 @@ test.describe('Aether-Chronik Stufe 1', () => {
     await page.screenshot({ path: 'tests/e2e/screenshots/tcg-stage1-calm.png', fullPage: false });
   });
 });
+
 

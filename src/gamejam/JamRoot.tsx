@@ -66,13 +66,15 @@ import {
   computeNextWorkshopStep,
   type NextStepTargetKind,
 } from './engine/venture/nextStep.ts'; // @req REQ-GJ-120
-import { clarity } from './config/jamParameters.ts'; // @req REQ-GJ-120
+import { clarity, tcg as tcgParams } from './config/jamParameters.ts'; // @req REQ-GJ-120, REQ-TCG-15
 import { CompassPill } from './ui/workshop/CompassPill.tsx'; // @req REQ-GJ-120
 import { StationAnchors } from './ui/workshop/StationAnchors.tsx'; // @req REQ-GJ-120
 import type { WorkshopAnchorId } from './ui/workshop/layoutConstants.ts'; // @req REQ-GJ-120
 import { BoosterView } from './ui/tcg/BoosterView.tsx'; // @req REQ-TCG-07
 import { MerchantView } from './ui/tcg/MerchantView.tsx'; // @req REQ-TCG-05
 import { AlbumView } from './ui/tcg/AlbumView.tsx'; // @req REQ-TCG-08
+import { DeckBuilderView } from './ui/tcg/DeckBuilderView.tsx'; // @req REQ-TCG-15
+import { ArenaView } from './ui/tcg/ArenaView.tsx'; // @req REQ-TCG-14
 import {
   selectTcgCollectionProgress,
   selectTcgMerchantOffers,
@@ -108,6 +110,8 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const [activeView, setActiveView] = useState<CockpitViewName>('cockpit'); // @req REQ-GJ-108
   // Aether-Chronik (Stufe 1): aktiver Spiel-Reiter hinter dem 'game'-View. // @req REQ-TCG-06
   const [gameTab, setGameTab] = useState<'booster' | 'deck-album' | 'arena' | 'merchant'>('booster'); // @req REQ-TCG-06
+  // Stufe 2: Segment im Deck-&-Album-Reiter. // @req REQ-TCG-15
+  const [deckSegment, setDeckSegment] = useState<'album' | 'builder'>('album'); // @req REQ-TCG-15
   const [stationsFocus, setStationsFocus] = useState<StationId | null>(null);
   // UI-B W3/W4: „Zur Kiste"-Puls-Sequenz + geöffnete Zeremonie (Loot ist
   // reines Transaktions-Ergebnis, nicht im Store). // @req REQ-GJ-65, REQ-GJ-66
@@ -381,7 +385,7 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   // JamAudio-Gate — calm bleibt strukturell stumm, Mute blockt sowieso.
   // // @req REQ-TCG-07
   const tcgCue = useCallback(
-    (cue: 'tear' | 'flip' | 'shine' | 'wild' | 'coin'): void => {
+    (cue: 'tear' | 'flip' | 'shine' | 'wild' | 'coin' | 'hit' | 'win' | 'loss'): void => {
       if (effectiveSense === 'calm') return; // @req REQ-TCG-07 — Ruhig bleibt still
       const map: Record<typeof cue, Parameters<JamAudio['cue']>[0]> = {
         tear: 'tcg.tear',
@@ -389,6 +393,9 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         shine: 'tcg.shine',
         wild: 'tcg.wild',
         coin: 'tcg.coin',
+        hit: 'tcg.hit',
+        win: 'tcg.win',
+        loss: 'tcg.loss',
       };
       audio.cue(map[cue]);
     },
@@ -695,12 +702,70 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
               />
             )}
             {gameTab === 'deck-album' && (
-              <AlbumView
-                tcgState={state.tcg}
+              <div className="mx-auto flex w-full max-w-5xl flex-col gap-2 px-4 pt-3">
+                <div className="flex items-center gap-1 self-start rounded-md border border-[rgba(148,163,184,0.12)] p-0.5" role="group" aria-label="Deck-Albm-Segment">
+                  <button
+                    type="button"
+                    data-testid="tcg-segment-album"
+                    aria-pressed={deckSegment === 'album'}
+                    onClick={() => setDeckSegment('album')}
+                    className={cn(
+                      'rounded px-2.5 py-1 text-[11px]',
+                      instant ? 'transition-none' : 'transition-colors duration-200',
+                      deckSegment === 'album' ? 'bg-[rgba(56,189,248,0.15)] text-[#38BDF8]' : 'text-[#94A3B8]',
+                    )}
+                  >
+                    Album
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tcg-segment-builder"
+                    aria-pressed={deckSegment === 'builder'}
+                    onClick={() => setDeckSegment('builder')}
+                    className={cn(
+                      'rounded px-2.5 py-1 text-[11px]',
+                      instant ? 'transition-none' : 'transition-colors duration-200',
+                      deckSegment === 'builder' ? 'bg-[rgba(56,189,248,0.15)] text-[#38BDF8]' : 'text-[#94A3B8]',
+                    )}
+                  >
+                    Deckbau
+                  </button>
+                </div>
+                {deckSegment === 'album' ? (
+                  <AlbumView
+                    tcgState={state.tcg}
+                    gate={gate}
+                    uniqueOwned={selectTcgCollectionProgress(state).unique}
+                    totalCount={selectTcgCollectionProgress(state).total}
+                    onRedeemWildcard={handleRedeemWildcard}
+                  />
+                ) : (
+                  <DeckBuilderView
+                    tcgState={state.tcg}
+                    gate={gate}
+                    onSaveDeck={(name, cards) => {
+                      const outcome = actions.saveTcgDeck(name, cards); // @req REQ-TCG-09
+                      return { accepted: outcome.accepted, refusal: outcome.refusal }; // @req REQ-TCG-15
+                    }}
+                    onActivateDeck={(deckId) => actions.activateTcgDeck(deckId)} // @req REQ-TCG-09
+                    onDeleteDeck={(deckId) => actions.deleteTcgDeck(deckId)} // @req REQ-TCG-09
+                  />
+                )}
+              </div>
+            )}
+            {gameTab === 'arena' && (
+              <ArenaView
+                activeDeckCards={
+                  state.tcg.activeDeckId !== null
+                    ? (state.tcg.savedDecks.find((deck) => deck.id === state.tcg.activeDeckId)?.cards ?? (tcgParams.starterDeck as readonly string[])) // @req REQ-TCG-15
+                    : (tcgParams.starterDeck as readonly string[]) // @req REQ-TCG-15
+                }
+                defeatedBosses={state.tcg.bossVictories.map((key) => key.replace(/^boss:/, ''))} // @req REQ-TCG-13
                 gate={gate}
-                uniqueOwned={selectTcgCollectionProgress(state).unique}
-                totalCount={selectTcgCollectionProgress(state).total}
-                onRedeemWildcard={handleRedeemWildcard}
+                onStartBattle={() => actions.drawBattleNonce()} // @req REQ-TCG-10
+                onClaimVictory={(bossId) => actions.claimBossVictory(bossId)} // @req REQ-TCG-13
+                onSound={tcgCue}
+                onGoDeckbuilder={() => { setGameTab('deck-album'); setDeckSegment('builder'); }} // @req REQ-TCG-14
               />
             )}
             {gameTab === 'arena' && (
@@ -754,6 +819,12 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         }
         onEntryActivate={activateDockEntry}
         crateReady={state.expedition.status === 'crateReady'}
+        legacyExpanded={{
+          stations: drawer === 'stations', // @req REQ-GJ-61
+          expeditions: drawer === 'expeditions', // @req REQ-GJ-61
+          forge: drawer === 'forge', // @req REQ-GJ-61
+          research: drawer === 'research', // @req REQ-GJ-61
+        }}
         gate={gate}
       />
       {/* Cockpit-Vorschau (Stufe 1): dezente Marken/Booster-Chip-Zeile, klickbar

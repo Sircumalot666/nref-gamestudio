@@ -91,6 +91,21 @@ export interface TcgState {
   splitDays: string[]; // Ledger-Keys `split:<gid>` mit bezahltem Split-Abschluss // @req REQ-TCG-04
   introPackDays: string[]; // dayKeys mit gekauftem 55-M-Einstiegs-Pack // @req REQ-TCG-04
   merchantSoldKeys: string[]; // Ledger-Keys `<dayKey>:<cardId>` verkaufter Angebote // @req REQ-TCG-04
+  /** Stufe 2: gespeicherte Decks (max. 3, exakt 15 Karten). // @req REQ-TCG-09, REQ-TCG-16 */
+  savedDecks: readonly TcgSavedDeck[]; // @req REQ-TCG-16
+  activeDeckId: string | null; // null = Starter-Deck aktiv // @req REQ-TCG-16
+  bossVictories: string[]; // Ledger-Keys `boss:<id>` der Erst-Siege // @req REQ-TCG-16
+  giftPacks: { standard: number; fraction: number; prismatic: number }; // Gratis-Pack-Token // @req REQ-TCG-16
+  cardBacks: string[]; // kosmetische Kartenruecken (Ids) // @req REQ-TCG-16
+  battleSeed: number; // Kampf-RNG-Saat // @req REQ-TCG-16
+  battleSeq: number; // Kampf-Nonce (Journal-Idiom) // @req REQ-TCG-16
+}
+
+/** Ein gespeichertes Deck (15 Karten-Ids mit Wiederholungen). // @req REQ-TCG-09 */
+export interface TcgSavedDeck {
+  id: string; // stabile Id // @req REQ-TCG-09
+  name: string; // Klartext-Name // @req REQ-TCG-09
+  cards: readonly string[]; // exakt 15 // @req REQ-TCG-09
 }
 
 /** Frischer TCG-Zweig: Starter-Deck initialisiert, alle Zaehler 0. // @req REQ-TCG-04 */
@@ -119,5 +134,12 @@ export function createFreshTcgState(seed: number, starterCardIds: readonly strin
     splitDays: [], // @req REQ-TCG-04
     introPackDays: [], // @req REQ-TCG-04
     merchantSoldKeys: [], // @req REQ-TCG-04
+    savedDecks: [], // @req REQ-TCG-16
+    activeDeckId: null, // @req REQ-TCG-16
+    bossVictories: [], // @req REQ-TCG-16
+    giftPacks: { standard: 0, fraction: 0, prismatic: 0 }, // @req REQ-TCG-16
+    cardBacks: [], // @req REQ-TCG-16
+    battleSeed: seed >>> 0, // @req REQ-TCG-16
+    battleSeq: 0, // req REQ-TCG-16
   };
 }

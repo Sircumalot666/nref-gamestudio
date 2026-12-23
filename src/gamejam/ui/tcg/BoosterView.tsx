@@ -181,6 +181,19 @@ export function BoosterView(props: BoosterViewProps) {
                 <Sparkles size={12} aria-hidden="true" />
                 {Math.floor(tile.price)} Marken
               </span>
+              {(() => {
+                const stock = tile.kind === 'standard'
+                  ? tcgState.giftPacks.standard // @req REQ-TCG-13
+                  : tile.kind === 'fraction'
+                    ? tcgState.giftPacks.fraction // @req REQ-TCG-13
+                    : tcgState.giftPacks.prismatic; // @req REQ-TCG-13
+                if (stock <= 0) return null; // @req REQ-TCG-13
+                return (
+                  <span data-testid={`tcg-gift-badge-${tile.kind}`} className="absolute right-2 top-2 rounded-full border border-[rgba(245,158,11,0.6)] bg-[rgba(245,158,11,0.15)] px-1.5 py-0.5 text-[9px] font-semibold text-[#F59E0B]">
+                    Gratis x{Math.floor(stock)}
+                  </span>
+                );
+              })()}
             </button>
           );
         })}

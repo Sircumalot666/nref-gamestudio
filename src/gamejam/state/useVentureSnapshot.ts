@@ -202,6 +202,8 @@ import {
   copyLimitOf,
   ownedCopies as tcgOwnedCopies,
 } from '../engine/tcg/collection.ts'; // @req REQ-TCG-02, REQ-TCG-03
+import { validateDeck } from '../engine/tcg/deck.ts'; // @req REQ-TCG-09
+import { bossConfig as tcgBossConfig } from '../engine/tcg/combat.ts'; // @req REQ-TCG-12
 import {
   buyMerchantOffer as buyMerchantOfferInState,
   craftCardDirect as craftCardInState,
@@ -903,6 +905,17 @@ export interface VentureStoreActions {
   buyTcgMerchantOffer(cardId: string): MerchantBuyVerdict; // @req REQ-TCG-05
   /** Karte direkt aus Staub craften. // @req REQ-TCG-05 */
   craftTcgCard(cardId: string): CraftVerdict; // @req REQ-TCG-05
+  // --- Aether-Chronik Stufe 2 -------------------------------------------------
+  /** Deck speichern (Legalitaet + Cap bewacht). // @req REQ-TCG-09 */
+  saveTcgDeck(name: string, cards: readonly string[]): { accepted: boolean; refusal: 'illegal' | 'full' | 'emptyName' | null; deckId: string | null }; // @req REQ-TCG-09
+  /** Deck aktivieren (null = Starter-Deck). // @req REQ-TCG-09 */
+  activateTcgDeck(deckId: string | null): void; // @req REQ-TCG-09
+  /** Deck loeschen (aktives Deck faellt auf Starter zurueck). // @req REQ-TCG-09 */
+  deleteTcgDeck(deckId: string): void; // @req REQ-TCG-09
+  /** Erst-Sieg verbuchen (Ledger `boss:<id>`, Belohnung exactly-once). // @req REQ-TCG-13 */
+  claimBossVictory(bossId: string): { accepted: boolean; firstWin: boolean }; // @req REQ-TCG-13
+  /** Kampf-Nonce ziehen (Journal-Idiom, deterministische Seeds). // @req REQ-TCG-10 */
+  drawBattleNonce(): number; // @req REQ-TCG-10
   /**
    * Kompletter Neuanfang (Phase 6, W3): Persistenz-Reset (ATOMARER Frisch-
    * Blob auf dem EINEN Save-Key, Alt-Keys unberuehrt) + kompletter interner
@@ -1224,6 +1237,13 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
           kickoffDays: earn.kickoffDays, // @req REQ-TCG-01
           pulseDays: earn.pulseDays, // @req REQ-TCG-01
           splitDays: earn.splitDays, // @req REQ-TCG-01
+          savedDecks: final.tcg.savedDecks, // @req REQ-TCG-16
+          activeDeckId: final.tcg.activeDeckId, // @req REQ-TCG-16
+          bossVictories: final.tcg.bossVictories, // @req REQ-TCG-16
+          giftPacks: final.tcg.giftPacks, // @req REQ-TCG-16
+          cardBacks: final.tcg.cardBacks, // @req REQ-TCG-16
+          battleSeed: final.tcg.battleSeed, // @req REQ-TCG-16
+          battleSeq: final.tcg.battleSeq, // @req REQ-TCG-16
         },
       };
     }
@@ -1936,13 +1956,23 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
           return refused; // @req REQ-TCG-01 — null Diff
         }
       }
-      if (tcgState.marks < price) {
+      // Geschenk-Packs (Stufe 2): Stock der Pack-Stufe wird VOR Bezahlpfad
+      // konsumiert — gratis, gleiche Engine. // @req REQ-TCG-13
+      const giftStock =
+        kind === 'standard'
+          ? tcgState.giftPacks.standard // @req REQ-TCG-13
+          : kind === 'fraction'
+            ? tcgState.giftPacks.fraction // @req REQ-TCG-13
+            : tcgState.giftPacks.prismatic; // @req REQ-TCG-13
+      const gifted = !intro && giftStock > 0; // @req REQ-TCG-13
+      const effectivePrice = gifted ? 0 : price; // @req REQ-TCG-13
+      if (tcgState.marks < effectivePrice) {
         return { accepted: false, refusal: 'tooPoor', opening: null }; // @req REQ-TCG-03 — null Diff
       }
       const opened = openTcgPackPure(tcgState, kind, faction); // @req REQ-TCG-03
       const mergedTcg: TcgState = {
         ...opened.state, // @req REQ-TCG-03 — owned/foiled/Counter/Journal
-        marks: tcgState.marks - price, // @req REQ-TCG-03
+        marks: tcgState.marks - effectivePrice, // @req REQ-TCG-03
         dust: tcgState.dust + opened.opening.dustGained, // @req REQ-TCG-03
         prismaticTokens: tcgState.prismaticTokens, // @req REQ-TCG-03 — unangetastet
         quarterUnitsPaidByDay: tcgState.quarterUnitsPaidByDay, // @req REQ-TCG-03
@@ -1952,6 +1982,19 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
         splitDays: tcgState.splitDays, // @req REQ-TCG-03
         introPackDays: intro ? [...tcgState.introPackDays, dayKey] : tcgState.introPackDays, // @req REQ-TCG-01
         merchantSoldKeys: tcgState.merchantSoldKeys, // @req REQ-TCG-03
+        savedDecks: tcgState.savedDecks, // @req REQ-TCG-16
+        activeDeckId: tcgState.activeDeckId, // @req REQ-TCG-16
+        bossVictories: tcgState.bossVictories, // @req REQ-TCG-16
+        giftPacks: gifted
+          ? kind === 'standard'
+            ? { ...tcgState.giftPacks, standard: tcgState.giftPacks.standard - 1 } // @req REQ-TCG-13
+            : kind === 'fraction'
+              ? { ...tcgState.giftPacks, fraction: tcgState.giftPacks.fraction - 1 } // @req REQ-TCG-13
+              : { ...tcgState.giftPacks, prismatic: tcgState.giftPacks.prismatic - 1 } // @req REQ-TCG-13
+          : tcgState.giftPacks, // @req REQ-TCG-16
+        cardBacks: tcgState.cardBacks, // @req REQ-TCG-16
+        battleSeed: tcgState.battleSeed, // @req REQ-TCG-16
+        battleSeq: tcgState.battleSeq, // @req REQ-TCG-16
       };
       commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-03
       return { accepted: true, refusal: null, opening: opened.opening }; // @req REQ-TCG-03
@@ -2012,6 +2055,83 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       };
       commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-05
       return verdict; // @req REQ-TCG-05
+    },
+    // --- Aether-Chronik Stufe 2: Decks, Arena-Siege, Kampf-Noncen -------------
+    // Deck speichern: Legalitaet (ohne Besitz-Zwang — der Builder filtert
+    // den Picker bereits), Cap 3, Klartext-Name. // @req REQ-TCG-09
+    saveTcgDeck: (name, cards) => {
+      const trimmed = name.trim(); // @req REQ-TCG-09
+      if (trimmed.length === 0) return { accepted: false, refusal: 'emptyName', deckId: null }; // @req REQ-TCG-09
+      const report = validateDeck(cards); // @req REQ-TCG-09
+      if (!report.legal) return { accepted: false, refusal: 'illegal', deckId: null }; // @req REQ-TCG-09
+      const tcgState = state.tcg; // @req REQ-TCG-09
+      const existing = tcgState.savedDecks.find((deck) => deck.name === trimmed); // @req REQ-TCG-09 — Update nach Name
+      if (existing === undefined && tcgState.savedDecks.length >= tcgParams.deckRules.savedDeckCap) {
+        return { accepted: false, refusal: 'full', deckId: null }; // @req REQ-TCG-09
+      }
+      const deckId = existing?.id ?? `deck-${Date.now().toString(36)}-${tcgState.savedDecks.length}`; // @req REQ-TCG-09
+      const nextDecks = existing === undefined
+        ? [...tcgState.savedDecks, { id: deckId, name: trimmed, cards: [...cards] }] // @req REQ-TCG-09
+        : tcgState.savedDecks.map((deck) => (deck.id === deckId ? { ...deck, name: trimmed, cards: [...cards] } : deck)); // @req REQ-TCG-09
+      const mergedTcg: TcgState = {
+        ...tcgState, // @req REQ-TCG-09
+        savedDecks: nextDecks, // @req REQ-TCG-09
+        activeDeckId: tcgState.activeDeckId ?? deckId, // @req REQ-TCG-09 — erstes Deck wird aktiv
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-09
+      return { accepted: true, refusal: null, deckId }; // @req REQ-TCG-09
+    },
+    // Deck aktivieren (null = Starter-Deck); unbekannte Ids sind null Diff.
+    // // @req REQ-TCG-09
+    activateTcgDeck: (deckId) => {
+      const tcgState = state.tcg; // @req REQ-TCG-09
+      if (deckId !== null && !tcgState.savedDecks.some((deck) => deck.id === deckId)) return; // @req REQ-TCG-09
+      if (tcgState.activeDeckId === deckId) return; // @req REQ-TCG-09 — null Diff
+      commit({ ...state, tcg: { ...tcgState, activeDeckId: deckId } }); // @req REQ-TCG-09
+    },
+    // Deck loeschen: aktives Deck faellt bewusst auf den Starter zurueck.
+    // // @req REQ-TCG-09
+    deleteTcgDeck: (deckId) => {
+      const tcgState = state.tcg; // @req REQ-TCG-09
+      if (!tcgState.savedDecks.some((deck) => deck.id === deckId)) return; // @req REQ-TCG-09 — null Diff
+      const mergedTcg: TcgState = {
+        ...tcgState, // @req REQ-TCG-09
+        savedDecks: tcgState.savedDecks.filter((deck) => deck.id !== deckId), // @req REQ-TCG-09
+        activeDeckId: tcgState.activeDeckId === deckId ? null : tcgState.activeDeckId, // @req REQ-TCG-09
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-09
+    },
+    // Erst-Sieg: Ledger bewacht die Belohnung (exactly-once, Reload-fest).
+    // // @req REQ-TCG-13
+    claimBossVictory: (bossId) => {
+      const cfg = tcgBossConfig(bossId); // @req REQ-TCG-13
+      if (cfg === null) return { accepted: false, firstWin: false }; // @req REQ-TCG-13
+      const ledgerKey = `boss:${bossId}`; // @req REQ-TCG-13
+      const tcgState = state.tcg; // @req REQ-TCG-13
+      if (tcgState.bossVictories.includes(ledgerKey)) return { accepted: false, firstWin: false }; // @req REQ-TCG-13 — Praxis-Sieg
+      const reward = cfg.reward; // @req REQ-TCG-13
+      const mergedTcg: TcgState = {
+        ...tcgState, // @req REQ-TCG-13
+        dust: tcgState.dust + reward.dust, // @req REQ-TCG-13
+        giftPacks: {
+          standard: tcgState.giftPacks.standard + reward.standardPacks, // @req REQ-TCG-13
+          fraction: tcgState.giftPacks.fraction + reward.fractionPacks, // @req REQ-TCG-13
+          prismatic: tcgState.giftPacks.prismatic + reward.prismaticPacks, // @req REQ-TCG-13
+        },
+        cardBacks: reward.cardBack === null || tcgState.cardBacks.includes(reward.cardBack)
+          ? tcgState.cardBacks // @req REQ-TCG-13
+          : [...tcgState.cardBacks, reward.cardBack], // @req REQ-TCG-13
+        bossVictories: [...tcgState.bossVictories, ledgerKey], // @req REQ-TCG-13
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-13
+      return { accepted: true, firstWin: true }; // @req REQ-TCG-13
+    },
+    // Kampf-Nonce: Journal-Idiom — gleicher Stand + gleiche Nonce => gleicher Kampf.
+    // // @req REQ-TCG-10
+    drawBattleNonce: () => {
+      const nonce = state.tcg.battleSeq; // @req REQ-TCG-10
+      commit({ ...state, tcg: { ...state.tcg, battleSeq: state.tcg.battleSeq + 1 } }); // @req REQ-TCG-10
+      return nonce; // @req REQ-TCG-10
     },
     // Kompletter Neuanfang (Phase 6): Persistenz-Reset + State-Swap über den
     // gemeinsamen Post-Load-Pfad; die Baseline-Neutralisation verhindert
