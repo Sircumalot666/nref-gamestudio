@@ -70,6 +70,18 @@ import { clarity } from './config/jamParameters.ts'; // @req REQ-GJ-120
 import { CompassPill } from './ui/workshop/CompassPill.tsx'; // @req REQ-GJ-120
 import { StationAnchors } from './ui/workshop/StationAnchors.tsx'; // @req REQ-GJ-120
 import type { WorkshopAnchorId } from './ui/workshop/layoutConstants.ts'; // @req REQ-GJ-120
+import { BoosterView } from './ui/tcg/BoosterView.tsx'; // @req REQ-TCG-07
+import { MerchantView } from './ui/tcg/MerchantView.tsx'; // @req REQ-TCG-05
+import { AlbumView } from './ui/tcg/AlbumView.tsx'; // @req REQ-TCG-08
+import {
+  selectTcgCollectionProgress,
+  selectTcgMerchantOffers,
+  selectTcgSealRing,
+  type TcgPackOutcome,
+  type TcgSimpleOutcome,
+} from './state/useVentureSnapshot.ts'; // @req REQ-TCG-04
+import type { TcgPackKind, TcgPackOpening } from './engine/tcg/tcgTypes.ts'; // @req REQ-TCG-03
+import type { MerchantBuyVerdict, CraftVerdict } from './engine/tcg/merchant.ts'; // @req REQ-TCG-05
 
 /**
  * Reiz-Audio-Profil des zentralen Gain-Knotens (an senseGate gebundene
@@ -94,6 +106,8 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const [plannerJumpTab, setPlannerJumpTab] = useState<CockpitInitialTab | null>(null); // @req REQ-GJ-100
   // Phase 6 UI-1: Hauptansicht des Shells — Cockpit-Overview oder Werkstatt. // @req REQ-GJ-108
   const [activeView, setActiveView] = useState<CockpitViewName>('cockpit'); // @req REQ-GJ-108
+  // Aether-Chronik (Stufe 1): aktiver Spiel-Reiter hinter dem 'game'-View. // @req REQ-TCG-06
+  const [gameTab, setGameTab] = useState<'booster' | 'deck-album' | 'arena' | 'merchant'>('booster'); // @req REQ-TCG-06
   const [stationsFocus, setStationsFocus] = useState<StationId | null>(null);
   // UI-B W3/W4: „Zur Kiste"-Puls-Sequenz + geöffnete Zeremonie (Loot ist
   // reines Transaktions-Ergebnis, nicht im Store). // @req REQ-GJ-65, REQ-GJ-66
@@ -210,23 +224,44 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
     setDrawer('research');
   }, []);
 
-  // Dock-Orchestrierung (Phase 6 UI-1): der Cockpit-Eintrag heimt in die
-  // Overview (Drawer ruhig gestellt; noop-home, wenn schon dort). Alle Fach-
-  // Wege erzwingen die Werkstatt-Buehne und legen den gewohnten Drawer auf.
-  // // @req REQ-GJ-108
+  // Dock-Orchestrierung (Stufe 1): Cockpit heimt in die Overview; die vier
+  // Spiel-Wegs schalten die Aether-Chronik-Oberflaeche; die LEGACY-Wegs
+  // (unsichtbare Router) eroeffnen weiterhin die Werkstatt-Drawer.
+  // // @req REQ-TCG-06, REQ-GJ-108
   const activateDockEntry = useCallback(
     (entry: DockId): void => {
-      if (entry === 'tasks') {
-        openTasks(); // @req REQ-GJ-108, REQ-GJ-110c — Heimkehr in die Overview
+      if (entry === 'cockpit') {
+        openTasks(); // @req REQ-GJ-108, REQ-TCG-06 — Heimkehr in die Overview
         return;
       }
-      setActiveView('workshop'); // @req REQ-GJ-108 — Fachwege leben auf der Buehne
-      if (entry === 'stations') openStations(null);
-      else if (entry === 'expeditions') openExpeditions();
-      else if (entry === 'forge') openForge();
-      else openResearch();
+      if (entry === 'legacy-stations') {
+        setActiveView('workshop'); // @req REQ-TCG-06 — Legacy-Kompatibilitaet
+        openStations(null);
+        return;
+      }
+      if (entry === 'legacy-expeditions') {
+        setActiveView('workshop'); // @req REQ-TCG-06
+        openExpeditions();
+        return;
+      }
+      if (entry === 'legacy-forge') {
+        setActiveView('workshop'); // @req REQ-TCG-06
+        openForge();
+        return;
+      }
+      if (entry === 'legacy-research') {
+        setActiveView('workshop'); // @req REQ-TCG-06
+        openResearch();
+        return;
+      }
+      setDrawer(null); // @req REQ-TCG-06 — Spiel-Ansicht schliesst Drawer
+      setActiveView('game'); // @req REQ-TCG-06
+      if (entry === 'booster') setGameTab('booster');
+      else if (entry === 'deck-album') setGameTab('deck-album');
+      else if (entry === 'arena') setGameTab('arena');
+      else setGameTab('merchant');
     },
-    [activeView, openTasks, openStations, openExpeditions, openForge, openResearch],
+    [openTasks, openStations, openExpeditions, openForge, openResearch],
   );
 
   // Tages-Einstieg (REQ-GJ-100): BEIDE Wege quittieren das Tages-Briefing
@@ -341,6 +376,53 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const celebrateOffline = useCallback((): void => {
     audio.cue('werk.collect');
   }, [audio]);
+
+  // Aether-Chronik (Stufe 1): TCG-Cue-Disposition ueber DASSELBENE zentrale
+  // JamAudio-Gate — calm bleibt strukturell stumm, Mute blockt sowieso.
+  // // @req REQ-TCG-07
+  const tcgCue = useCallback(
+    (cue: 'tear' | 'flip' | 'shine' | 'wild' | 'coin'): void => {
+      if (effectiveSense === 'calm') return; // @req REQ-TCG-07 — Ruhig bleibt still
+      const map: Record<typeof cue, Parameters<JamAudio['cue']>[0]> = {
+        tear: 'tcg.tear',
+        flip: 'tcg.flip',
+        shine: 'tcg.shine',
+        wild: 'tcg.wild',
+        coin: 'tcg.coin',
+      };
+      audio.cue(map[cue]);
+    },
+    [audio, effectiveSense],
+  );
+
+  // Pack-Kauf-Naht: synchrones Outcome an das Ritual. // @req REQ-TCG-03
+  const handleBuyTcgPack = useCallback(
+    (kind: TcgPackKind, faction: 'bastion' | 'kaskade' | 'schwarm' | null, opts?: { intro?: boolean }): { accepted: boolean; opening: TcgPackOpening | null } => {
+      const outcome: TcgPackOutcome = actions.buyTcgPack(kind, faction, opts); // @req REQ-TCG-03
+      return { accepted: outcome.accepted, opening: outcome.opening }; // @req REQ-TCG-07
+    },
+    [actions],
+  );
+  const handleBuyMerchantOffer = useCallback(
+    (cardId: string): MerchantBuyVerdict => {
+      const verdict = actions.buyTcgMerchantOffer(cardId); // @req REQ-TCG-05
+      if (verdict.accepted) tcgCue('coin'); // @req REQ-TCG-05
+      return verdict; // @req REQ-TCG-05
+    },
+    [actions, tcgCue],
+  );
+  const handleCraftTcgCard = useCallback(
+    (cardId: string): CraftVerdict => actions.craftTcgCard(cardId), // @req REQ-TCG-05
+    [actions],
+  );
+  const handleRedeemWildcard = useCallback(
+    (cardId: string): TcgSimpleOutcome => {
+      const outcome = actions.redeemTcgWildcard(cardId); // @req REQ-TCG-03
+      if (outcome.accepted) tcgCue('wild'); // @req REQ-TCG-03
+      return outcome; // @req REQ-TCG-03
+    },
+    [actions, tcgCue],
+  );
 
   // Generator-Stufe-1-Moment: warmer Akkord ueber das zentrale JamAudio-Gate
   // (calm-Profil 0, Mute blockt) plus Funkenpuls an den Generatorkessel in
@@ -518,6 +600,11 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         instant={instant}
         activeView={activeView}
         onViewChange={setActiveView}
+        marks={state.tcg.marks}
+        dust={state.tcg.dust}
+        sealRing={selectTcgSealRing(state)}
+        collection={selectTcgCollectionProgress(state)}
+        economyVisible={activeView !== 'game'}
       />
       <main data-testid="venture-stage" className="relative min-h-0 w-full flex-1">
         {activeView === 'workshop' ? (
@@ -594,11 +681,61 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
           onSelect={handleAnchorSelect}
         />{' '}
           </>
+        ) : activeView === 'game' ? (
+          <div data-testid="tcg-surface" className="absolute inset-0 overflow-y-auto">
+            {/* Sheen-Keyframes der Foil-Karten (EINMAL pro Shell). // @req REQ-TCG-07 */}
+            <style>{'@keyframes sheenMove{0%{transform:translateX(-130%)}100%{transform:translateX(230%)}}'}</style>
+            {gameTab === 'booster' && (
+              <BoosterView
+                tcgState={state.tcg}
+                gate={gate}
+                onBuyPack={handleBuyTcgPack}
+                onSound={tcgCue}
+                onClosing={() => undefined}
+              />
+            )}
+            {gameTab === 'deck-album' && (
+              <AlbumView
+                tcgState={state.tcg}
+                gate={gate}
+                uniqueOwned={selectTcgCollectionProgress(state).unique}
+                totalCount={selectTcgCollectionProgress(state).total}
+                onRedeemWildcard={handleRedeemWildcard}
+              />
+            )}
+            {gameTab === 'arena' && (
+              <section data-testid="tcg-arena-stub" className="mx-auto flex h-full max-w-xl flex-col items-center justify-center gap-2 px-4 text-center">
+                <p className="text-sm font-semibold text-[#F1F5F9]">Arena</p>
+                <p className="text-[11px] text-[#94A3B8]">Deckbau und Bosse folgen in Stufe 2.</p>
+              </section>
+            )}
+            {gameTab === 'merchant' && (
+              <MerchantView
+                tcgState={state.tcg}
+                offers={selectTcgMerchantOffers(state, Date.now())}
+                gate={gate}
+                onBuyOffer={handleBuyMerchantOffer}
+                onCraft={handleCraftTcgCard}
+              />
+            )}
+          </div>
         ) : (
           <CockpitView
             gate={gate}
             onViewChange={setActiveView}
-            onOpenDrawer={activateDockEntry}
+            onOpenDrawer={(kind) =>
+              activateDockEntry(
+                kind === 'tasks'
+                  ? 'cockpit' // @req REQ-TCG-06 — Adapter auf die neue Dock-Domaene
+                  : kind === 'stations'
+                    ? 'legacy-stations'
+                    : kind === 'expeditions'
+                      ? 'legacy-expeditions'
+                      : kind === 'forge'
+                        ? 'legacy-forge'
+                        : 'legacy-research',
+              )
+            }
             initialTab={plannerJumpTab ?? undefined} /* @req REQ-GJ-100, REQ-GJ-110c — Kalender-Einstieg landet im Cockpit-Reiter Woche */
             onInitialTabConsumed={() => setPlannerJumpTab(null)} /* @req REQ-GJ-110c — Anker verbraucht */
             onCelebrate={celebrate}
@@ -606,20 +743,39 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
         )}
       </main>
       <BottomDock
-        tasksActive={activeView === 'cockpit' && drawer === null} // @req REQ-GJ-110c — 'tasks' ist die Cockpit-Heimat
-        onOpenTasks={openTasks}
-        stationsActive={drawer === 'stations'}
-        onOpenStations={() => openStations(null)}
-        expeditionsActive={drawer === 'expeditions'}
-        onOpenExpeditions={openExpeditions}
-        forgeActive={drawer === 'forge'}
-        onOpenForge={openForge}
-        researchActive={drawer === 'research'}
-        onOpenResearch={openResearch}
+        activeId={
+          activeView === 'cockpit' && drawer === null
+            ? 'cockpit' // @req REQ-GJ-110c — Cockpit-Heimat
+            : activeView === 'game'
+              ? gameTab === 'deck-album'
+                ? 'deck-album' // @req REQ-TCG-06
+                : gameTab // @req REQ-TCG-06 — booster/arena/merchant deckungsgleich
+              : ('legacy-stations' as DockId) // @req REQ-TCG-06 — Werkstatt-Kontext: kein Dock-Highlight
+        }
+        onEntryActivate={activateDockEntry}
         crateReady={state.expedition.status === 'crateReady'}
         gate={gate}
-        onEntryActivate={activateDockEntry}
       />
+      {/* Cockpit-Vorschau (Stufe 1): dezente Marken/Booster-Chip-Zeile, klickbar
+          in die Chronik; absolute Position, kein Layoutbruch im Cockpit.
+          // @req REQ-TCG-08 */}
+      {activeView === 'cockpit' && (
+        <button
+          type="button"
+          data-testid="cockpit-tcg-preview"
+          onClick={() => activateDockEntry('booster')}
+          className={cn(
+            'absolute bottom-2 left-3 z-10 flex items-center gap-2 rounded-full border border-[rgba(148,163,184,0.2)] bg-[#121826]/85 px-3 py-1 text-[10px] tabular-nums text-[#94A3B8] backdrop-blur-sm',
+            instant ? 'transition-none' : 'transition-colors duration-200 hover:border-[rgba(56,189,248,0.5)] hover:text-[#F1F5F9]',
+          )}
+        >
+          <span className="font-medium text-[#F59E0B]">Marken {Math.floor(state.tcg.marks)}</span>
+          <span>Packs {Math.floor(state.tcg.packsOpened)}</span>
+          <span>
+            {Math.floor(selectTcgCollectionProgress(state).unique)}/{Math.floor(selectTcgCollectionProgress(state).total)}
+          </span>
+        </button>
+      )}
       <StationenDrawer
         open={drawer === 'stations'}
         onClose={closeDrawer}

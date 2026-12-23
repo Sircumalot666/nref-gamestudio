@@ -50,7 +50,7 @@ import {
 } from '../../engine/venture/tasks.ts'; // @req REQ-GJ-79, REQ-GJ-94
 
 /** Hauptansichten des Shells: Cockpit-Overview oder Werkstatt-Buehne. */
-export type CockpitViewName = 'cockpit' | 'workshop';
+export type CockpitViewName = 'cockpit' | 'workshop' | 'game'; // @req REQ-TCG-06 — 'game' = Aether-Chronik
 
 /** Fach-Wege aus dem Cockpit heraus (Deckung mit den Dock-Eintraegen). */
 export type CockpitDrawerKind = 'tasks' | 'stations' | 'expeditions' | 'forge' | 'research';

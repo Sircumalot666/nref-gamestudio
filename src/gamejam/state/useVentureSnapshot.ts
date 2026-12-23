@@ -188,6 +188,29 @@ import {
   type ModuleId,
 } from '../engine/ventureTypes.ts';
 import { ACTIVE_SIGNAL_WINDOW_MS } from '../engine/ventureTypes.ts';
+import {
+  extractTcgEarnings,
+  canBuyIntroPack,
+  type TcgJudges,
+} from '../engine/tcg/economy.ts'; // @req REQ-TCG-01
+import { openTcgPackPure } from '../engine/tcg/packs.ts'; // @req REQ-TCG-03
+import {
+  acquireCopy as acquireTcgCopy,
+  uniqueOwnedCount,
+  totalSetSize,
+  cardById as tcgCardById,
+  copyLimitOf,
+  ownedCopies as tcgOwnedCopies,
+} from '../engine/tcg/collection.ts'; // @req REQ-TCG-02, REQ-TCG-03
+import {
+  buyMerchantOffer as buyMerchantOfferInState,
+  craftCardDirect as craftCardInState,
+  isOfferSold,
+  offersForDay,
+} from '../engine/tcg/merchant.ts'; // @req REQ-TCG-05
+import type { TcgPackKind, TcgPackOpening, TcgState } from '../engine/tcg/tcgTypes.ts'; // @req REQ-TCG-03, REQ-TCG-04
+import type { MerchantBuyVerdict, CraftVerdict } from '../engine/tcg/merchant.ts'; // @req REQ-TCG-05
+import { tcg as tcgParams } from '../config/jamParameters.ts'; // @req REQ-TCG-01
 
 // --- Selektoren (rein; Phase-2-UI verbraucht sie) ------------------------------
 
@@ -440,6 +463,36 @@ export function selectCurrentDayKey(nowMs: number): string {
   return cadenceDayKey(nowMs); // @req REQ-GJ-79
 }
 
+// --- Aether-Chronik (Stufe 1): Selektoren ---------------------------------------
+
+/** Roher TCG-Zweig (UI liest Marken/Staub/Journal direkt). // @req REQ-TCG-04 */
+export function selectTcg(state: VentureState): TcgState {
+  return state.tcg; // @req REQ-TCG-04
+}
+
+/** Sammlungs-Fortschritt: einzigartige Karten / Setgroesse (ganzzahlig). // @req REQ-TCG-02 */
+export function selectTcgCollectionProgress(state: VentureState): { unique: number; total: number } {
+  return { unique: uniqueOwnedCount(state.tcg), total: totalSetSize() }; // @req REQ-TCG-02
+}
+
+/** Siegelring-Fortschritt: Packs bis zur naechsten Wildcard (X/5). // @req REQ-TCG-03 */
+export function selectTcgSealRing(state: VentureState): { intoCycle: number; everyNPacks: number } {
+  return { intoCycle: state.tcg.packsIntoWildCycle, everyNPacks: tcgParams.wildcard.everyNPacks }; // @req REQ-TCG-03
+}
+
+/** Tages-Haendler-Angebote MIT sold-Resolution (0-RNG, dayKey-seeded). // @req REQ-TCG-05 */
+export function selectTcgMerchantOffers(
+  state: VentureState,
+  nowMs: number,
+): readonly { cardId: string; price: number; sold: boolean }[] {
+  const dayKey = dayIsoOf(nowMs); // @req REQ-TCG-05
+  return offersForDay(dayKey, state.tcg).map((offer) => ({
+    cardId: offer.cardId, // @req REQ-TCG-05
+    price: offer.price, // @req REQ-TCG-05
+    sold: isOfferSold(state.tcg, dayKey, offer.cardId), // @req REQ-TCG-05
+  })); // @req REQ-TCG-05
+}
+
 /** DayKey des zuletzt bestaetigten Tages-Einstiegs (null = nie). // @req REQ-GJ-100 */
 export function selectDayEntranceDismissedIso(state: VentureState): string | null {
   return state.dayEntranceDismissedISO ?? null; // @req REQ-GJ-100
@@ -598,6 +651,22 @@ export type ConstructionClaimOutcome =
       refId: string; // @req REQ-GJ-105
       targetLevel: number; // @req REQ-GJ-105
     };
+
+/**
+ * Pack-Kauf-Ergebnis (Stufe 1): accepted + Ziehungen; Verweigerungen
+ * kosten 0 (null Diff). // @req REQ-TCG-03, REQ-TCG-01
+ */
+export interface TcgPackOutcome {
+  accepted: boolean; // @req REQ-TCG-03
+  refusal: 'tooPoor' | 'introNeedsLightDay' | 'introAlreadyUsed' | null; // @req REQ-TCG-03
+  opening: TcgPackOpening | null; // @req REQ-TCG-03
+}
+
+/** Einfaches Ja/Nein-Ergebnis mit Grund (freundlich, null Diff). // @req REQ-TCG-03 */
+export interface TcgSimpleOutcome {
+  accepted: boolean; // @req REQ-TCG-03
+  refusal: 'unknownCard' | 'emptyStock' | 'wrongRarity' | 'playsetFull' | null; // @req REQ-TCG-03
+}
 
 /**
  * Reift der Bauposten gerade? Pur: readyAtDate erreicht oder ueberholt
@@ -820,6 +889,20 @@ export interface VentureStoreActions {
    * structionFinished mit Artefakt-Payload. // @req REQ-GJ-105
    */
   claimFinishedConstruction(): ConstructionClaimOutcome; // @req REQ-GJ-105
+  // --- Aether-Chronik (Stufe 1) -----------------------------------------------
+  /**
+   * Oeffnet ein Booster-Pack (Standard/Fraktion/Prismatic) oder das
+   * Leicht-Tag-Einstiegsangebot (opts.intro): Marken debitieren, Zuege
+   * buchen, Pity/Siegelring fortschreiben — alles in EINEM Commit.
+   * Freundliche Verweigerungen kosten 0. // @req REQ-TCG-03, REQ-TCG-01
+   */
+  buyTcgPack(kind: TcgPackKind, faction: 'bastion' | 'kaskade' | 'schwarm' | null, opts?: { intro?: boolean }): TcgPackOutcome; // @req REQ-TCG-03
+  /** Wunsch-Wildcard einloesen: eine fehlende Karte der Stock-Seltenheit. // @req REQ-TCG-03 */
+  redeemTcgWildcard(cardId: string): TcgSimpleOutcome; // @req REQ-TCG-03
+  /** Tages-Haendler-Angebot kaufen (0-RNG, Ledger-bewacht). // @req REQ-TCG-05 */
+  buyTcgMerchantOffer(cardId: string): MerchantBuyVerdict; // @req REQ-TCG-05
+  /** Karte direkt aus Staub craften. // @req REQ-TCG-05 */
+  craftTcgCard(cardId: string): CraftVerdict; // @req REQ-TCG-05
   /**
    * Kompletter Neuanfang (Phase 6, W3): Persistenz-Reset (ATOMARER Frisch-
    * Blob auf dem EINEN Save-Key, Alt-Keys unberuehrt) + kompletter interner
@@ -1090,6 +1173,60 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
     let final = next; // @req REQ-GJ-76
     const evaluated = evaluateChapters(final, now()); // @req REQ-GJ-76
     if (evaluated !== final) final = evaluated; // @req REQ-GJ-76
+    // Oekonomie-Bruecke (Stufe 1): reine Prev/Next-Extraktion der TCG-
+    // Ertraege (Marken/Staub/Prismatic) in DEMSELBEN Commit — idempotent
+    // ueber die dayKey-Ledger, Reload zahlt nichts nach.
+    // // @req REQ-TCG-01
+    const judges: TcgJudges = {
+      headroom: (dayKey) =>
+        computeDayLoad(final, dayKey) <= dayLimit(final.dayConfigs[dayKey], final.lighterDay), // @req REQ-TCG-01
+      lightDay: (dayKey) =>
+        final.lighterDay || final.dayConfigs[dayKey]?.mode === 'leicht', // @req REQ-TCG-01
+    };
+    const earn = extractTcgEarnings({
+      ledgers: { prev: prev.dailyWorkedMinutesByDate ?? null, next: final.dailyWorkedMinutesByDate ?? null }, // @req REQ-TCG-01
+      prevTasks: prev.tasks, // @req REQ-TCG-01
+      nextTasks: final.tasks, // @req REQ-TCG-01
+      prevStages: prev.grandGoals.flatMap((goal) =>
+        goal.stages.map((stage) => ({ goalId: goal.id, stageId: stage.id, done: stage.done })), // @req REQ-TCG-01
+      ),
+      nextStages: final.grandGoals.flatMap((goal) =>
+        goal.stages.map((stage) => ({ goalId: goal.id, stageId: stage.id, done: stage.done })), // @req REQ-TCG-01
+      ),
+      prevBufferCharges: prev.bufferCharges, // @req REQ-TCG-01
+      nextBufferCharges: final.bufferCharges, // @req REQ-TCG-01
+      tcg: final.tcg, // @req REQ-TCG-01 — Authoritaet liegt beim NEXT-Stand
+      judges, // @req REQ-TCG-01
+    });
+    const earnTouches =
+      earn.marks !== 0 ||
+      earn.dust !== 0 ||
+      earn.prismaticBoosters !== 0 ||
+      earn.quarterUnitsPaidByDay !== final.tcg.quarterUnitsPaidByDay ||
+      earn.overflowDustUnitsByDay !== final.tcg.overflowDustUnitsByDay ||
+      earn.kickoffDays !== final.tcg.kickoffDays ||
+      earn.pulseDays !== final.tcg.pulseDays ||
+      earn.splitDays !== final.tcg.splitDays; // @req REQ-TCG-01
+    if (earnTouches) {
+      final = {
+        ...final, // @req REQ-TCG-01
+        tcg: {
+          ...final.tcg, // @req REQ-TCG-01
+          marks: Math.max(0, final.tcg.marks + earn.marks), // @req REQ-TCG-01
+          dust: Math.max(0, final.tcg.dust + earn.dust), // @req REQ-TCG-01
+          wildcards: {
+            epic: final.tcg.wildcards.epic, // @req REQ-TCG-01
+            legendary: final.tcg.wildcards.legendary, // @req REQ-TCG-01
+          },
+          prismaticTokens: final.tcg.prismaticTokens + earn.prismaticBoosters, // @req REQ-TCG-01 — Leitstern-Etappen schenken Prismatic-Booster
+          quarterUnitsPaidByDay: earn.quarterUnitsPaidByDay, // @req REQ-TCG-01
+          overflowDustUnitsByDay: earn.overflowDustUnitsByDay, // @req REQ-TCG-01
+          kickoffDays: earn.kickoffDays, // @req REQ-TCG-01
+          pulseDays: earn.pulseDays, // @req REQ-TCG-01
+          splitDays: earn.splitDays, // @req REQ-TCG-01
+        },
+      };
+    }
     state = final;
     for (const key of transitionEventKeys(prev, final)) { // @req REQ-GJ-77
       if (emittedThisSession.has(key)) continue; // @req REQ-GJ-77
@@ -1772,6 +1909,109 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
         targetLevel: result.targetLevel, // @req REQ-GJ-105
       });
       return result; // @req REQ-GJ-105
+    },
+    // --- Aether-Chronik (Stufe 1): Packs, Wildcards, Haendler, Crafting -----
+    // Pack-Kauf: Preis pruefen (Intro nur an Leichten Tagen, 1x je Tag),
+    // PURE-Oeffnung, atomare Fusion von Waehrung + Sammlung + Journal.
+    // // @req REQ-TCG-03, REQ-TCG-01
+    buyTcgPack: (kind, faction, opts) => {
+      const intro = opts?.intro === true; // @req REQ-TCG-01
+      const nowMs = actionNowMs(); // @req REQ-TCG-01
+      const dayKey = todayIso(nowMs); // @req REQ-TCG-01
+      const tcgState = state.tcg; // @req REQ-TCG-03
+      const price = intro
+        ? tcgParams.packs.introPackPrice // @req REQ-TCG-01
+        : kind === 'standard'
+          ? tcgParams.packs.standardCost // @req REQ-TCG-03
+          : kind === 'fraction'
+            ? tcgParams.packs.fractionCost // @req REQ-TCG-03
+            : tcgParams.packs.prismaticCost; // @req REQ-TCG-03
+      if (intro) {
+        if (!canBuyIntroPack(tcgState, dayKey, state.lighterDay)) {
+          const refused: TcgPackOutcome = {
+            accepted: false, // @req REQ-TCG-01
+            refusal: tcgState.introPackDays.includes(dayKey) ? 'introAlreadyUsed' : 'introNeedsLightDay', // @req REQ-TCG-01
+            opening: null, // @req REQ-TCG-01
+          };
+          return refused; // @req REQ-TCG-01 — null Diff
+        }
+      }
+      if (tcgState.marks < price) {
+        return { accepted: false, refusal: 'tooPoor', opening: null }; // @req REQ-TCG-03 — null Diff
+      }
+      const opened = openTcgPackPure(tcgState, kind, faction); // @req REQ-TCG-03
+      const mergedTcg: TcgState = {
+        ...opened.state, // @req REQ-TCG-03 — owned/foiled/Counter/Journal
+        marks: tcgState.marks - price, // @req REQ-TCG-03
+        dust: tcgState.dust + opened.opening.dustGained, // @req REQ-TCG-03
+        prismaticTokens: tcgState.prismaticTokens, // @req REQ-TCG-03 — unangetastet
+        quarterUnitsPaidByDay: tcgState.quarterUnitsPaidByDay, // @req REQ-TCG-03
+        overflowDustUnitsByDay: tcgState.overflowDustUnitsByDay, // @req REQ-TCG-03
+        kickoffDays: tcgState.kickoffDays, // @req REQ-TCG-03
+        pulseDays: tcgState.pulseDays, // @req REQ-TCG-03
+        splitDays: tcgState.splitDays, // @req REQ-TCG-03
+        introPackDays: intro ? [...tcgState.introPackDays, dayKey] : tcgState.introPackDays, // @req REQ-TCG-01
+        merchantSoldKeys: tcgState.merchantSoldKeys, // @req REQ-TCG-03
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-03
+      return { accepted: true, refusal: null, opening: opened.opening }; // @req REQ-TCG-03
+    },
+    // Wunsch-Wildcard: Stock der Seltenheit pruefen, Playset-Loch fuellen.
+    // // @req REQ-TCG-03
+    redeemTcgWildcard: (cardId) => {
+      const card = tcgCardById(cardId); // @req REQ-TCG-03
+      if (card === null) return { accepted: false, refusal: 'unknownCard' }; // @req REQ-TCG-03
+      const tcgState = state.tcg; // @req REQ-TCG-03
+      const stock = card.rarity === 'legendary' ? tcgState.wildcards.legendary : tcgState.wildcards.epic; // @req REQ-TCG-03
+      if (stock <= 0) return { accepted: false, refusal: 'emptyStock' }; // @req REQ-TCG-03
+      if (card.rarity === 'common' || card.rarity === 'rare') {
+        return { accepted: false, refusal: 'wrongRarity' }; // @req REQ-TCG-03 — Zyklus kennt nur E/L
+      }
+      if (tcgOwnedCopies(tcgState, cardId) >= copyLimitOf(cardId)) {
+        return { accepted: false, refusal: 'playsetFull' }; // @req REQ-TCG-03
+      }
+      const acquired = acquireTcgCopy(tcgState, cardId); // @req REQ-TCG-03
+      const mergedTcg: TcgState = {
+        ...tcgState, // @req REQ-TCG-03
+        owned: acquired.owned, // @req REQ-TCG-03
+        foiled: acquired.foiled, // @req REQ-TCG-03
+        wildcards:
+          card.rarity === 'legendary'
+            ? { ...tcgState.wildcards, legendary: tcgState.wildcards.legendary - 1 } // @req REQ-TCG-03
+            : { ...tcgState.wildcards, epic: tcgState.wildcards.epic - 1 }, // @req REQ-TCG-03
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-03
+      return { accepted: true, refusal: null }; // @req REQ-TCG-03
+    },
+    // Tages-Haendler: 0-RNG-Angebot kaufen, Ledger-Key bewacht Verkaufseinmaligkeit.
+    // // @req REQ-TCG-05
+    buyTcgMerchantOffer: (cardId) => {
+      const nowMs = actionNowMs(); // @req REQ-TCG-05
+      const dayKey = todayIso(nowMs); // @req REQ-TCG-05
+      const verdict = buyMerchantOfferInState(state.tcg, dayKey, cardId); // @req REQ-TCG-05
+      if (!verdict.accepted) return verdict; // @req REQ-TCG-05 — null Diff
+      const mergedTcg: TcgState = {
+        ...state.tcg, // @req REQ-TCG-05
+        owned: verdict.owned, // @req REQ-TCG-05
+        marks: verdict.marks, // @req REQ-TCG-05
+        dust: verdict.dust, // @req REQ-TCG-05
+        merchantSoldKeys: [...state.tcg.merchantSoldKeys, `${dayKey}:${cardId}`], // @req REQ-TCG-05
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-05
+      return verdict; // @req REQ-TCG-05
+    },
+    // Staub-Crafting: fehlende Karte direkt schmieden; volles Playset = null Diff.
+    // // @req REQ-TCG-05
+    craftTcgCard: (cardId) => {
+      const verdict = craftCardInState(state.tcg, cardId); // @req REQ-TCG-05
+      if (!verdict.accepted) return verdict; // @req REQ-TCG-05 — null Diff
+      const mergedTcg: TcgState = {
+        ...state.tcg, // @req REQ-TCG-05
+        owned: verdict.owned, // @req REQ-TCG-05
+        dust: verdict.dust, // @req REQ-TCG-05
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-05
+      return verdict; // @req REQ-TCG-05
     },
     // Kompletter Neuanfang (Phase 6): Persistenz-Reset + State-Swap über den
     // gemeinsamen Post-Load-Pfad; die Baseline-Neutralisation verhindert

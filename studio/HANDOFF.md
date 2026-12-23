@@ -1,10 +1,13 @@
 # STUDIO HANDOFF (Max 40 Zeilen -- Live-Wahrheit)
 
-- **Branch:** `exp/tcg-aether-chronik` (abgezweigt vom stabilen Phase-7-Stand auf `exp/agent-gamejam`).
-- **Studio-Neustart:** Schlankes 4-Agenten-Setup (`studio-lead`, `tcg-engine`, `tcg-ui`, `qa-gate`) + `AGENTS.md` + `opencode.jsonc` + 4 Slash-Commands (`/tcg-stufe1`, `/tcg-stufe2`, `/tcg-stufe3`, `/verify-all`). Alte 9 Agenten unter `.opencode/agents-archive/` gesichert.
-- **Erhaltene Basis:** Ein-Seiten-Cockpit (Phase 7) + Thesis-Isolation 15/15 (`.env.local` SHA-256 `6DBC1DBD941D3A6EB7C5294FD6FEB004A0F659F4A628D5CFD8A72CF999F8CB23`).
-- **Aktueller Meilenstein:** **Stufe 1 bereit zum Start** (`/tcg-stufe1` in OpenCode ausfuehren).
-- **Offene Stufen:**
-  - Stufe 1: Cockpit-zu-Marken-Bruecke, 60-Karten-Kernset, Booster-Ritual, 0-RNG-Haendler, Sammelalbum.
-  - Stufe 2: 15-Karten-Deckbuilder, 3-Slot-Kampf-Engine, Boss 1-4.
-  - Stufe 3: Boss 5-6, Welle II, Herausforderungs-Siegel, Meilensteine, Rueckblick-Kopplung & Politur.
+- **Branch:** `exp/tcg-aether-chronik` — **Stufe 1 KOMPLETT ABGENOMMEN** (Aether-Chronik Treibstoff-Bruecke).
+- **Neu (Engine):** `engine/tcg/{tcgTypes,collection,packs,economy,merchant}.ts` — 60-Karten-Kernset + Starter-Deck in `jamParameters.tcg` (alle Werte `// @req REQ-TCG-01..05`), Mulberry32-Seed+Seq-Journal, harter Pity (Pack1 Epic, Leg binnen 6, Gaep 4/12), 100 %-Duplikatschutz bis Playset + Sofort-Schmelze (15/40/100/200), Siegelring 5-Pack-Zyklus E->E->L, Foil 7 % (Prismatic garantiert), 0-RNG-Haendler (dayKey-rotation, 90/180/300) + Crafting (40/100/240/480).
+- **Oekonomie-Bruecke:** `commit()`-Naht extrahiert Marken/Staub aus ECHTEN Kanten (Viertelstunden-Ledger 20 M, Auftakt +20 ab 15 Min, Takt +20/+15 ab 45 Min im Limit, Split +30/+10, Etappe -> Prismatic-Token, Ueberlauf +10 Staub/15 Min bis +60 Min, Puffer-Einloesung +60 M); Leicht-Tag-Deckel 120 + Einstiegs-Pack 55 (1x, Ledger `introPack:<dayKey>`). Zero-Reset-fest (Plateau-Ledger), Reload zahlt nichts nach.
+- **Save:** additiver `tcg`-Ast unter `gamejam.venture.v4` (Version bleibt 4); Alt-Staende laden neutral MIT Starter-Deck; korrupte tcg-Felder verwerfen den Gesamtstand; Roundtrip symmetrisch.
+- **Chrome:** BottomDock exakt 5 Buttons (`Cockpit | Booster | Deck & Album | Arena | Haendler`); 4 unsichtbare 1-px-Legacy-Router bewahren ALTE E2E-Testids (Entfernung in Stufe 2). TopBar <= 52 px: Marken/Staub/Siegelring X/5/Sammlung X/60 immer, Werkstatt-Oekonomie nur auf Cockpit/Werkstatt; Switch heisst `Cockpit | Spiel` (testids unveraendert). Arena ehrlich "Folgt in Stufe 2".
+- **UI:** `ui/tcg/{CardFrame,BoosterView,MerchantView,AlbumView}.tsx` — SVG-Karten (Foil-Sheen, kein Canvas), 3-s-Ritual mit immer klickbarem `Alle aufdecken`, Klartext-Quotenpanel, Wildcard-Einloesung im Album, Cockpit-Vorschau-Chip; 5 neue JamAudio-Cues (`tcg.*`, calm stumm).
+- **Kennzahlen:** tsc 0 · Vitest 59 Dateien / **739 Tests gruen** (davon 39 neue TCG-Tests: Budget/NWO/Pity/Duplikat/Zero-Reset/Roundtrip/Haendler/Store-Bruecke) · Build gruen · Glyphen 0/0 · E2E: `tcg-stage1.spec.ts` gruen (Marke->Pack#1-Epic->55-M-Einstieg->Haendler->Reload->calm/vivid Shots) + Legacy-Batterie 25/25 gruen (Phase 1/2x3/3/4B/5B/6/7) · **Thesis 15/15** via `dist-thesis` (ENV-Pin; Hash-Divergenz: gamejam-ZmA-1MEh vs ClbnYap2; `.env.local`-SHA 6DBC...F8CB23 byte-identisch) · Deploy :4173 SHA-bewiesen (served==disk `C88B7193...`).
+- **QA-Hinweis:** Playwright-`webServer` startet bei freiem :4173 automatisch den FULL-dist — Thesis-Gate NUR ueber separate Config mit `--outDir dist-thesis` auf Eigenport fahren (temporäre `tmp-thesis.config.ts`, nach Gebrauch geloescht).
+- **Spiel-Tour (Playtest):** 1) Cockpit: Quest 15 Min starten/abhaken -> Marken steigen in TopBar. 2) Dock `Booster` -> Standard-Pack (110) -> Ritual, `Alle aufdecken`. 3) Leichter Tag an -> Einstiegs-Pack 55 (1x). 4) `Haendler` -> Tagesangebote/Crafting. 5) `Deck & Album` -> Filter + Wildcard-Einloesung. Preview laeuft: `http://localhost:4173/`.
+- **Offene Stufen:** Stufe 2 (Deckbuilder 15, 3-Slot-Kampf-Engine, Boss 1-4, `Arena`-Tab) — Start mit `/tcg-stufe2`. Stufe 3 (Boss 5-6, Welle II, Siegel, Rueckblick-Kopplung).
+- **Aufruem-Hinweis Stufe 2:** Legacy-Dock-Router (`legacy-*` in BottomDock) und die alten Drawer-Einstiege pruefen; Cockpit-Vorschau-Chip bei Bedarf in HeaderHub integrieren.

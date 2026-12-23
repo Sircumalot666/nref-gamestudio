@@ -15,6 +15,7 @@ import type {
   TaskCategory,
   TaskWeight,
 } from '../engine/ventureTypes.ts';
+import type { TcgCardConfig } from '../engine/tcg/tcgTypes.ts';
 
 // --- Aufgabengewichte (transparente Belohnungsvorschau) ----------------------
 
@@ -744,6 +745,170 @@ export const clarity = {
   /** Maximale Zahl im passiven Bereit-Zaehler-Chip (darueber: 'mehrere bereit'). // @req REQ-GJ-120 */
   altReadyCounterCap: 3, // @req REQ-GJ-120
 } as const; // @req REQ-GJ-120
+
+// --- Aether-Chronik (Stufe 1): Treibstoff-Bruecke, Kernset, Packs, Haendler --
+// EINZIGES Wahreitszentrum aller TCG-Werte. Zauber-Karten tragen ihre Wir-
+// kungsstaerke als Magnitude im `attack`-Feld (health = 0); der formale
+// Budget-Check `2*Kosten+2` gilt fuer Wesen UND Zauber identisch auf der
+// Stat-Summe (Delta-Deckel: C/R +0.5, E/L +1.0 — Unterschreiten erlaubt).
+// // @req REQ-TCG-01, REQ-TCG-02, REQ-TCG-03, REQ-TCG-05
+
+/** Budget einer Karte: 2*Kosten+2 (Vanilla-Gesetz). // @req REQ-TCG-02 */
+export function tcgStatBudget(cost: number): number {
+  return 2 * Math.max(0, Math.floor(cost)) + 2; // @req REQ-TCG-02
+}
+
+/** Erlaubtes Delta ueber dem Budget je Seltenheit. // @req REQ-TCG-02 */
+export const tcgBudgetSlack: Record<TcgCardConfig['rarity'], number> = {
+  common: 0.5, // @req REQ-TCG-02
+  rare: 0.5, // @req REQ-TCG-02
+  epic: 1.0, // @req REQ-TCG-02
+  legendary: 1.0, // @req REQ-TCG-02
+};
+
+/** NWO-Textlimit je Seltenheit (Woerter). // @req REQ-TCG-02 */
+export const tcgTextLimits: Record<TcgCardConfig['rarity'], number> = {
+  common: 15, // @req REQ-TCG-02
+  rare: 20, // @req REQ-TCG-02
+  epic: 30, // @req REQ-TCG-02
+  legendary: 30, // @req REQ-TCG-02
+};
+
+const BASTION_CARDS: readonly TcgCardConfig[] = [
+  { id: 'bastion-wachposten', name: 'Wachposten der Kuppel', faction: 'bastion', rarity: 'common', kind: 'creature', cost: 2, attack: 3, health: 3, keywords: ['waechter'], text: 'Waechter.' },
+  { id: 'bastion-maurer', name: 'Treppenaufgang-Maurer', faction: 'bastion', rarity: 'common', kind: 'creature', cost: 1, attack: 0, health: 4, keywords: ['waechter'], text: 'Waechter.' },
+  { id: 'bastion-bohrschanze', name: 'Bohrschanze', faction: 'bastion', rarity: 'common', kind: 'creature', cost: 3, attack: 3, health: 4, keywords: [], text: '' },
+  { id: 'bastion-signalhorn', name: 'Signalhorn der Wachhabung', faction: 'bastion', rarity: 'common', kind: 'spell', cost: 2, attack: 4, health: 0, keywords: [], text: 'Deine Kreaturen erhalten in diesem Zug +1 ATK.' },
+  { id: 'bastion-schildgeist', name: 'Schildgeist', faction: 'bastion', rarity: 'common', kind: 'creature', cost: 4, attack: 4, health: 6, keywords: ['waechter'], text: 'Waechter.' },
+  { id: 'bastion-reparatur', name: 'Bleistift-Reparatur', faction: 'bastion', rarity: 'common', kind: 'spell', cost: 1, attack: 4, health: 0, keywords: [], text: 'Heilt 4 Leben.' },
+  { id: 'bastion-frontlinie', name: 'Frontlinie am Tor', faction: 'bastion', rarity: 'common', kind: 'creature', cost: 3, attack: 3, health: 5, keywords: ['waechter'], text: 'Waechter.' },
+  { id: 'bastion-phalanx', name: 'Phalanx der Sternwarte', faction: 'bastion', rarity: 'rare', kind: 'creature', cost: 4, attack: 4, health: 6, keywords: ['waechter'], text: 'Waechter.' },
+  { id: 'bastion-belagerungsrampe', name: 'Belagerungsrampe', faction: 'bastion', rarity: 'rare', kind: 'creature', cost: 5, attack: 6, health: 5, keywords: ['durchschlag'], text: 'Durchschlag.' },
+  { id: 'bastion-kommandantin', name: 'Kommandantin Ilva', faction: 'bastion', rarity: 'rare', kind: 'creature', cost: 3, attack: 3, health: 4, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 ATK.' },
+  { id: 'bastion-mauerdurchbruch', name: 'Mauerdurchbruch', faction: 'bastion', rarity: 'rare', kind: 'spell', cost: 2, attack: 5, health: 0, keywords: [], text: 'Verursacht 5 Schaden.' },
+  { id: 'bastion-feldscher', name: 'Feldscher Bram', faction: 'bastion', rarity: 'rare', kind: 'creature', cost: 2, attack: 2, health: 3, keywords: ['echo'], text: 'Echo: Heilt 2 Leben.' },
+  { id: 'bastion-aegiskuppel', name: 'Aegis-Kuppel', faction: 'bastion', rarity: 'epic', kind: 'spell', cost: 4, attack: 9, health: 0, keywords: [], text: 'Deine Kreaturen erhalten +4 Ruestung.' },
+  { id: 'bastion-leviathan', name: 'Leviathan von Ordan', faction: 'bastion', rarity: 'epic', kind: 'creature', cost: 6, attack: 7, health: 8, keywords: ['waechter'], text: 'Waechter.' },
+  { id: 'bastion-arkturbatterie', name: 'Arkthur-Batterie', faction: 'bastion', rarity: 'epic', kind: 'creature', cost: 5, attack: 5, health: 6, keywords: ['durchschlag'], text: 'Durchschlag.' },
+  { id: 'bastion-chronistin', name: 'Chronistin Mavel', faction: 'bastion', rarity: 'epic', kind: 'creature', cost: 3, attack: 2, health: 5, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 HP.' },
+  { id: 'bastion-obsidanwacht', name: 'Obsidan-Wacht', faction: 'bastion', rarity: 'legendary', kind: 'creature', cost: 7, attack: 8, health: 9, keywords: ['waechter', 'echo'], text: 'Waechter. Echo: Verursacht 4 Schaden.' },
+  { id: 'bastion-sonnenthrone', name: 'Sonnenthron', faction: 'bastion', rarity: 'legendary', kind: 'creature', cost: 6, attack: 5, health: 7, keywords: ['aura', 'waechter'], text: 'Waechter. Aura: Angrenzende Kreaturen erhalten +2 ATK.' },
+];
+
+const KASKADE_CARDS: readonly TcgCardConfig[] = [
+  { id: 'kaskade-quellnymphe', name: 'Quellnymphe', faction: 'kaskade', rarity: 'common', kind: 'creature', cost: 1, attack: 1, health: 2, keywords: [], text: '' },
+  { id: 'kaskade-sturzstrom', name: 'Sturzstrom', faction: 'kaskade', rarity: 'common', kind: 'spell', cost: 2, attack: 6, health: 0, keywords: [], text: 'Verursacht 3 Schaden. Zieht 1 Karte.' },
+  { id: 'kaskade-eiskristall', name: 'Eiskristall-Laeufer', faction: 'kaskade', rarity: 'common', kind: 'creature', cost: 2, attack: 2, health: 2, keywords: ['kaskade'], text: 'Kaskade: Bonus ab der 2. Karte im Zug.' },
+  { id: 'kaskade-nebelweber', name: 'Nebelweber', faction: 'kaskade', rarity: 'common', kind: 'creature', cost: 3, attack: 2, health: 4, keywords: ['echo'], text: 'Echo: Heilt 2 Leben.' },
+  { id: 'kaskade-brandungslaeufer', name: 'Brandungslaeufer', faction: 'kaskade', rarity: 'common', kind: 'creature', cost: 3, attack: 4, health: 3, keywords: [], text: '' },
+  { id: 'kaskade-tiefenpirsche', name: 'Tiefenpirsche', faction: 'kaskade', rarity: 'common', kind: 'creature', cost: 4, attack: 4, health: 5, keywords: [], text: '' },
+  { id: 'kaskade-heiltrank', name: 'Heiltrank', faction: 'kaskade', rarity: 'common', kind: 'spell', cost: 1, attack: 3, health: 0, keywords: [], text: 'Heilt 3 Leben.' },
+  { id: 'kaskade-gezeitenspeer', name: 'Gezeitenspeer', faction: 'kaskade', rarity: 'rare', kind: 'spell', cost: 3, attack: 7, health: 0, keywords: [], text: 'Verursacht 7 Schaden.' },
+  { id: 'kaskade-strudelrufer', name: 'Strudelrufer', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 4, attack: 4, health: 5, keywords: ['kaskade'], text: 'Kaskade: Bonus ab der 2. Karte im Zug.' },
+  { id: 'kaskade-monsoonpriesterin', name: 'Monsoon-Priesterin Yara', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 5, attack: 5, health: 6, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 ATK.' },
+  { id: 'kaskade-echoschleier', name: 'Echoschleier', faction: 'kaskade', rarity: 'rare', kind: 'spell', cost: 2, attack: 5, health: 0, keywords: [], text: 'Dein naechster Echo-Effekt loest 1 zusaetzliches Mal aus.' },
+  { id: 'kaskade-glaciargauntlet', name: 'Glaciaer-Gauntlet', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 6, attack: 6, health: 7, keywords: ['durchschlag'], text: 'Durchschlag.' },
+  { id: 'kaskade-tsunaedikt', name: 'Tsunami-Edikt', faction: 'kaskade', rarity: 'epic', kind: 'spell', cost: 5, attack: 10, health: 0, keywords: [], text: 'Verursacht 10 Schaden auf allen gegnerischen Kreaturen.' },
+  { id: 'kaskade-tiefseekolonie', name: 'Tiefsee-Kolonie', faction: 'kaskade', rarity: 'epic', kind: 'creature', cost: 6, attack: 6, health: 8, keywords: ['echo'], text: 'Echo: Zieht 2 Karten.' },
+  { id: 'kaskade-aetherbrunnen', name: 'Aether-Brunnen', faction: 'kaskade', rarity: 'epic', kind: 'creature', cost: 3, attack: 1, health: 6, keywords: ['aura', 'kaskade'], text: 'Aura: Angrenzende Kreaturen erhalten +1 HP. Kaskade: Bonus ab der 2. Karte im Zug.' },
+  { id: 'kaskade-zeitfluss', name: 'Zeitfluss', faction: 'kaskade', rarity: 'epic', kind: 'spell', cost: 4, attack: 10, health: 0, keywords: [], text: 'Zieht 2 Karten. Heilt 4 Leben.' },
+  { id: 'kaskade-oceanarchivarin', name: 'Ocean-Archivarin Sylphe', faction: 'kaskade', rarity: 'legendary', kind: 'creature', cost: 7, attack: 7, health: 9, keywords: ['kaskade', 'aura'], text: 'Kaskade: Bonus ab der 2. Karte im Zug. Aura: Angrenzende Kreaturen erhalten +1 ATK.' },
+  { id: 'kaskade-urquell', name: 'Urquell Leviant', faction: 'kaskade', rarity: 'legendary', kind: 'creature', cost: 6, attack: 6, health: 8, keywords: ['echo'], text: 'Echo: Heilt 6 Leben.' },
+];
+
+const SCHWARM_CARDS: readonly TcgCardConfig[] = [
+  { id: 'schwarm-sporenling', name: 'Sporenling', faction: 'schwarm', rarity: 'common', kind: 'creature', cost: 1, attack: 2, health: 1, keywords: [], text: '' },
+  { id: 'schwarm-beisser', name: 'Kavernen-Beisser', faction: 'schwarm', rarity: 'common', kind: 'creature', cost: 2, attack: 3, health: 2, keywords: [], text: '' },
+  { id: 'schwarm-mykelfront', name: 'Mykel-Front', faction: 'schwarm', rarity: 'common', kind: 'creature', cost: 3, attack: 4, health: 3, keywords: [], text: '' },
+  { id: 'schwarm-gifthieb', name: 'Gifthieb', faction: 'schwarm', rarity: 'common', kind: 'spell', cost: 2, attack: 5, health: 0, keywords: [], text: 'Verursacht 5 Schaden.' },
+  { id: 'schwarm-nagetreiber', name: 'Nagentreiber', faction: 'schwarm', rarity: 'common', kind: 'creature', cost: 1, attack: 1, health: 1, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 ATK.' },
+  { id: 'schwarm-brutgrube', name: 'Brutgrube', faction: 'schwarm', rarity: 'common', kind: 'spell', cost: 3, attack: 7, health: 0, keywords: [], text: 'Beschwoert 2 Sporenlinge (1/1).' },
+  { id: 'schwarm-fluegelschar', name: 'Fluegelschar', faction: 'schwarm', rarity: 'common', kind: 'creature', cost: 4, attack: 5, health: 4, keywords: ['durchschlag'], text: 'Durchschlag.' },
+  { id: 'schwarm-parasier', name: 'Parasier', faction: 'schwarm', rarity: 'rare', kind: 'creature', cost: 2, attack: 3, health: 2, keywords: ['echo'], text: 'Echo: Verursacht 1 Schaden.' },
+  { id: 'schwarm-herdstimme', name: 'Herdstimme', faction: 'schwarm', rarity: 'rare', kind: 'creature', cost: 3, attack: 3, health: 4, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 ATK.' },
+  { id: 'schwarm-sauresprenge', name: 'Saueres Prenge', faction: 'schwarm', rarity: 'rare', kind: 'spell', cost: 4, attack: 9, health: 0, keywords: [], text: 'Verursacht 9 Schaden.' },
+  { id: 'schwarm-klingenkasten', name: 'Klingenkasten', faction: 'schwarm', rarity: 'rare', kind: 'creature', cost: 5, attack: 6, health: 5, keywords: ['kaskade', 'durchschlag'], text: 'Kaskade: Bonus ab der 2. Karte im Zug. Durchschlag.' },
+  { id: 'schwarm-schwarmspitz', name: 'Schwarm-Spitz', faction: 'schwarm', rarity: 'rare', kind: 'creature', cost: 6, attack: 7, health: 6, keywords: [], text: '' },
+  { id: 'schwarm-koeniginwisper', name: 'Koenigin-Wisper', faction: 'schwarm', rarity: 'epic', kind: 'creature', cost: 5, attack: 5, health: 7, keywords: ['echo'], text: 'Echo: Beschwoert 2 Brutlinge (2/1).' },
+  { id: 'schwarm-vegetativesnetz', name: 'Vegetatives Netz', faction: 'schwarm', rarity: 'epic', kind: 'creature', cost: 4, attack: 3, health: 6, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 HP.' },
+  { id: 'schwarm-implosionsritus', name: 'Implosions-Ritus', faction: 'schwarm', rarity: 'epic', kind: 'spell', cost: 6, attack: 13, health: 0, keywords: [], text: 'Verursacht 10 Schaden. Zieht 1 Karte.' },
+  { id: 'schwarm-infestationselementar', name: 'Infestations-Elementar', faction: 'schwarm', rarity: 'epic', kind: 'creature', cost: 3, attack: 3, health: 4, keywords: ['kaskade'], text: 'Kaskade: Bonus ab der 2. Karte im Zug.' },
+  { id: 'schwarm-mutterschwarm', name: 'Mutterschwarm Veska', faction: 'schwarm', rarity: 'legendary', kind: 'creature', cost: 7, attack: 8, health: 8, keywords: ['echo'], text: 'Echo: Beschwoert 3 Brutlinge (2/1).' },
+  { id: 'schwarm-assimilator', name: 'Assimilator Threx', faction: 'schwarm', rarity: 'legendary', kind: 'creature', cost: 6, attack: 6, health: 7, keywords: ['durchschlag', 'kaskade'], text: 'Durchschlag. Kaskade: Bonus ab der 2. Karte im Zug.' },
+];
+
+const NEUTRAL_CARDS: readonly TcgCardConfig[] = [
+  { id: 'neutral-sternwartenkadett', name: 'Sternwarten-Kadett', faction: 'neutral', rarity: 'common', kind: 'creature', cost: 2, attack: 2, health: 3, keywords: [], text: '' },
+  { id: 'neutral-teleskoptechniker', name: 'Teleskop-Techniker', faction: 'neutral', rarity: 'common', kind: 'creature', cost: 3, attack: 2, health: 4, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +1 HP.' },
+  { id: 'neutral-versorgungsdrohne', name: 'Versorgungs-Drohne', faction: 'neutral', rarity: 'common', kind: 'creature', cost: 1, attack: 0, health: 2, keywords: ['echo'], text: 'Echo: Zieht 1 Karte.' },
+  { id: 'neutral-observatoriumswaechter', name: 'Observatoriums-Waechter', faction: 'neutral', rarity: 'rare', kind: 'creature', cost: 4, attack: 4, health: 5, keywords: ['waechter'], text: 'Waechter.' },
+  { id: 'neutral-aetherlinse', name: 'Aether-Linse', faction: 'neutral', rarity: 'rare', kind: 'spell', cost: 3, attack: 7, health: 0, keywords: [], text: 'Zieht 2 Karten.' },
+  { id: 'neutral-chronometer', name: 'Chronometer-Uhrwerk', faction: 'neutral', rarity: 'rare', kind: 'creature', cost: 5, attack: 4, health: 7, keywords: ['kaskade'], text: 'Kaskade: Bonus ab der 2. Karte im Zug.' },
+];
+
+/**
+ * Das 60-Karten-Kernset: 3 Fraktionen je 18 (7 C, 5 R, 4 E, 2 L) + 6
+ * Neutrale (3 C, 3 R). Playsets: C/R/E x2, L x1 => 114 Kopien.
+ * // @req REQ-TCG-02
+ */
+export const tcg = {
+  cardSet: [...BASTION_CARDS, ...KASKADE_CARDS, ...SCHWARM_CARDS, ...NEUTRAL_CARDS] as const satisfies readonly TcgCardConfig[], // @req REQ-TCG-02
+  /** Playset-Groesse je Seltenheit. // @req REQ-TCG-02 */
+  playsetSize: { common: 2, rare: 2, epic: 2, legendary: 1 } as const, // @req REQ-TCG-02
+  /** Starter-Deck: exakt 15 Karten (6 C x2, 1 R x2, 1 E x1). // @req REQ-TCG-02 */
+  starterDeck: [
+    'bastion-wachposten', 'bastion-wachposten',
+    'bastion-maurer', 'bastion-maurer',
+    'bastion-bohrschanze', 'bastion-bohrschanze',
+    'bastion-signalhorn', 'bastion-signalhorn',
+    'bastion-reparatur', 'bastion-reparatur',
+    'bastion-frontlinie', 'bastion-frontlinie',
+    'bastion-phalanx', 'bastion-phalanx',
+    'bastion-arkturbatterie',
+  ] as const satisfies readonly string[], // @req REQ-TCG-02
+  /** Oekonomie-Bruecke: Verdienstrate und Tagesboni. // @req REQ-TCG-01 */
+  earn: {
+    quarterUnitMin: 15, // Referenzeinheit der Quest-Zeit // @req REQ-TCG-01
+    marksPerQuarter: 20, // 80 Marken/Stunde // @req REQ-TCG-01
+    kickoff: { thresholdMin: 15, marks: 20 } as const, // Endowed Progress, 1x/Tag // @req REQ-TCG-01
+    pulse: { thresholdMin: 45, marks: 20, dust: 15 } as const, // 1x/Tag im Lastlimit // @req REQ-TCG-01
+    splitFinish: { marks: 30, dust: 10 } as const, // letztes Teilstueck // @req REQ-TCG-01
+    stagePrismaticBoosters: 1, // Leitstern-Etappe -> Prismatic // @req REQ-TCG-01
+    overflow: { dustPerUnit: 10, extraCapMin: 60 } as const, // gedeckt bis +60 Min // @req REQ-TCG-01
+    bufferRedeemMarks: 60, // je eingelöster Puffer-Zelle // @req REQ-TCG-01
+    ceiling: { normalFullMin: 240, lightFullMin: 120 } as const, // Vollarbeit-Deckel // @req REQ-TCG-01
+  }, // @req REQ-TCG-01
+  /** Pack-Stufen (je 4 Karten, 0 Fueller). // @req REQ-TCG-03 */
+  packs: {
+    standardCost: 110, // @req REQ-TCG-03
+    fractionCost: 160, // @req REQ-TCG-03
+    prismaticCost: 240, // @req REQ-TCG-03
+    size: 4, // @req REQ-TCG-03
+    foilChancePct: 7, // je Karte in Standard/Fraktion // @req REQ-TCG-03
+    introPackPrice: 55, // Math.floor(110 * 0.5), 1x je Leichter Tag // @req REQ-TCG-01
+  }, // @req REQ-TCG-03
+  /** Anti-Frust-Netz: Pity-Fenster (harz, transparent). // @req REQ-TCG-03 */
+  pity: {
+    firstPackGuaranteedEpic: true, // Pack #1 garantiert Epic // @req REQ-TCG-03
+    earlyLegendaryWindow: 6, // erste 6 Packs enthalten >=1 Legendary // @req REQ-TCG-03
+    epicGapMax: 4, // Epic spaetestens nach 4 Packs // @req REQ-TCG-03
+    legendaryGapMax: 12, // Legendary spaetestens nach 12 Packs // @req REQ-TCG-03
+  }, // @req REQ-TCG-03
+  /** 5-Pack-Siegelring: Wildcard-Zyklus. // @req REQ-TCG-03 */
+  wildcard: {
+    everyNPacks: 5, // @req REQ-TCG-03
+    cycle: ['epic', 'epic', 'legendary'] as const, // @req REQ-TCG-03
+  }, // @req REQ-TCG-03
+  /** Ueberkopien-Schmelze zu Staub. // @req REQ-TCG-03 */
+  meltDust: { common: 15, rare: 40, epic: 100, legendary: 200 } as const, // @req REQ-TCG-03
+  /** Staub-Crafting fehlender Karten. // @req REQ-TCG-05 */
+  craftDust: { common: 40, rare: 100, epic: 240, legendary: 480 } as const, // @req REQ-TCG-05
+  /** Tages-Haendler: 0-RNG-Einzelkarten-Preise. // @req REQ-TCG-05 */
+  merchant: {
+    offersPerDay: 3, // 1 je Seltenheit R/E/L // @req REQ-TCG-05
+    priceByRarity: { common: 0, rare: 90, epic: 180, legendary: 300 } as const, // @req REQ-TCG-05
+  }, // @req REQ-TCG-05
+} as const; // @req REQ-TCG-01, REQ-TCG-02, REQ-TCG-03, REQ-TCG-05
 
 // --- Save-Format ------------------------------------------------------------------------
 

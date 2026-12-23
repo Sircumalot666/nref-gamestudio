@@ -2314,3 +2314,56 @@ W1 nextStep+Tests · W2 Params · W3 Cockpit-Raster+Kopfzeile+Modals (116/117) �
 ### Abnahme (Pflicht)
 tsc 0 · Vitest GESAMT 100% grün · Build grün · Glyphen 0/0 · Konsole/PageErrors 0/0 · Thesis-Gate 15/15 via ENV-Pin dist-thesis (Hash-Divergenz + .env.local SHA 6DBC1DBD941D3A6E... byte-identisch) · Deploy :4173 mit SHA-Beweis · HANDOFF-Update (Phase 7 komplett).
 ---
+
+# Sprint TCG Stufe 1 — Aether-Chronik Treibstoff-Bruecke (REQ-TCG-01..08)
+
+Quelle: studio/GAME_VISION.md §§2,3,4,6 (Stufe 1). Alle Spielwerte ausschliesslich in `src/gamejam/config/jamParameters.ts` (Block `tcg`, je Key `// @req REQ-TCG-...`). Cockpit (Phase 7) bleibt voll funktionsfaehig; Thesis-Isolation unberuehrt; Save additiv unter `gamejam.venture.v4` (Version bleibt 4).
+
+### REQ-TCG-01 — Oekonomie-Bruecke Cockpit -> Marken/Staub
+- Verdienst: 20 Marken je Viertelstunde ECHTER Quest-Zeit, abgeleitet aus dem transparenten Tages-Arbeits-Tracker (`dailyWorkedMinutesByDate`) per Prev/Next-Extraktion in der `commit()`-Naht; Reload-fest ueber `quarterUnitsPaidByDay`-Ledger (kein Doppelpay, kein Zero-Reset-Revival).
+- Tages-Auftakt +20 Marken ab 15 Min (1x/Tag); Takt-Bonus +20 Marken +15 Staub ab 45 Min innerhalb Tageslastlimit (1x/Tag); Split-Abschluss +30 Marken +10 Staub (Ledger-Key `split:<gid>`); Leitstern-Etappen-Abschluss -> +1 Prismatic-Booster (Kanten-basiert, exactly-once).
+- 240-Min-Vollarbeit-Deckel: darueber +10 Staub je 15 Min bis max +60 Min (Leichter Tag: Deckel 120); Puffer-Zellen-Einloesung zahlt zusaetzlich +60 Marken je Ladung (nur der bestehende Leicht/Ruhe-Pfad).
+- Anti-Arbitrage: Leichter Tag senkt den Deckel 240->120 und ermoeglicht GENAU 1x ein Einstiegs-Standard-Pack fuer 55 Marken (`Math.floor(110*0.5)`); kein flacher Warenkorb-Rabatt; Ledger-Key `introPack:<dayKey>`.
+- Alle sichtbaren Zahlen strikt `Math.floor()`; keine zweite Zeit-Quelle (Resolve folgt der bestehenden Uhr-Bridge).
+
+### REQ-TCG-02 — 60-Karten-Kernset + Starter-Deck
+- 60 Karten: 3 Fraktionen (Bastion, Kaskade, Schwarm) je 18 (7 C, 5 R, 4 E, 2 L) + 6 Neutrale (3 C, 3 R). Playsets: C/R/E x2, L x1 => 114 Kopien.
+- Balance: Budget `2*Kosten+2` (Delta <= +0.5 C/R, <= +1.0 E/L); NWO-Textlimit C<=15, R<=20, E/L<=30 Woerter; Schluesselwoerter Waechter/Durchschlag/Kaskade/Aura/Echo (fuer Stufe 2 kompatibel gedruckt).
+- Starter-Deck: exakt 15 Karten (6 C x2, 1 R x2, 1 E x1), Bastion-lastig, Boss 1 schlagbar (Stufe 2).
+- Dataset lebt kompakt typisiert in jamParameters (`tcg.cardSet`), Engine liest nur.
+
+### REQ-TCG-03 — Pack-Engine (fair, deterministisch, transparent)
+- 3 Pack-Stufen je 4 Karten: Standard 110 (Slot 3 garantiert Rare+, Slot 4 Upgrade-Chance), Fraktion 160 (Ziel-Fraktion), Prismatic 240 (garantiert >=1 Epic/L + >=1 Holo-Foil).
+- Pity: Pack #1 garantiert Epic; erste 6 Packs enthalten insgesamt >=1 Legendary; harter Pity Epic <= 4 Packs Gap, Legendary <= 12 Packs Gap. Foil-Chance 7 % je Karte (Standard/Fraktion).
+- 100 %-Duplikatschutz je Seltenheit bis Playset voll; Ueberkopien schmelzen sofort zu Staub (C 15, R 40, E 100, L 200).
+- 5-Pack-Siegelring: Wildcard alle 5 Packs, Zyklus Epic->Epic->Legendary; UI zeigt X/5.
+- RNG: Seed+Seq aus dem Save (Mulberry32-Familie), gleicher Stand + gleiche Seq => gleiche Karten; kein versteckter Zufallszweig.
+
+### REQ-TCG-04 — Save-Vertrag (additiv, neutral, Roundtrip)
+- Neuer Zweig `tcg` unter `gamejam.venture.v4`: Marken, Staub, Sammlung (Counts je Karten-Id), Foil-Counts, PacksOpened, Pity-Zaehler, Wildcard-Stock, Ledger (quarterUnits/introPack/splits), Pack-Seed+Seq. Version BLEIBT 4.
+- Alt-v4-Staende laden NEUTRAL: Starter-Deck initialisiert, Zaehler 0; falsch belegte tcg-Felder verwerfen den GESAMTEN Stand (keine Legacy-Reste). Serialize/Validate symmetrisch; Autosave/Flush/Multi-Tab-Waechter unangetastet.
+
+### REQ-TCG-05 — Tages-Haendler (0 RNG) + Crafting
+- 3 rotierende Einzelkarten je Kalendertag (1 je Seltenheit R/E/L), Preise 90/180/300 Marken; Auswahl deterministisch aus dayKey-Seed, Playset-volle Karten werden UEBERSPRUNGEN (ehrliches Aussetzen des Angebots statt Sinnkauf; Schmelze betrifft ausschliesslich Pack-Ueberkopien).
+- Direktes Staub-Crafting fehlender Karten: 40/100/240/480 Staub (C/R/E/L).
+
+### REQ-TCG-06 — Chrome: Dock, TopBar, ehrliche Arena
+- BottomDock <= 56 px, exakt 5 Buttons: `Cockpit`, `Booster`, `Deck & Album`, `Arena`, `Haendler`. Alte Werkstatt-Fachwege bleiben ueber Buehnen-Hotspots/Anker erreichbar (Drawer-Logik unangetastet), nur der Dock verweist neu.
+- TopBar <= 52 px: Marken, Staub, Siegelring X/5, Sammlung X/60, Switch `Cockpit | Spiel`, Leichter Tag, Reiz-Modus, EIN Audio-Button. Werkstatt-Oekonomie-Chips (Bauteile/Zellen/Rang/Kapitel) sichtbar auf Cockpit/Werkstatt-Ansicht, ausgeblendet auf Spiel-Ansicht (52-px-Budget).
+- `Arena` rendert ehrlich "Folgt in Stufe 2" (keine Attrappe, kein Fake-Battle).
+
+### REQ-TCG-07 — Booster-Ritual (UI)
+- BoosterView: 3 Pack-Karten mit Preis + Klartext-Quoten (Pity-Staende sichtbar), Siegelring-Fortschritt, Leichter-Tag-Einstiegsangebot (1x, 55).
+- Ritual: 3-Sekunden-Choreografie (Aufreissen, Hover-Seltenheitsglow, 3D-Flip, Siegelring-Moment) + IMMER sofort klickbarer Button `Alle aufdecken`; calm ohne Bewegung/Partikel/Sound, balanced dezent, vivid voll. Audio ueber zentrales JamAudio (neue Cues `tcg.*`) mit Mute-Gate.
+- Karten als gestochen scharfe React/SVG-`CardFrame` (Foil-Sheen via CSS/SVG, keine Canvas-Geometrie).
+
+### REQ-TCG-08 — Album, Haendler-UI, Cockpit-Vorschau
+- AlbumView im `Deck & Album`-Tab: Grid aller 60 Karten (Besitz/Playset/Foil-Marker), Filter Fraktion x Seltenheit; Arena-Bereich zeigt Stufe-2-Hinweis.
+- MerchantView: 3 Tagesangebote mit Preisen + Staub-Crafting-Liste (nur fehlende Karten, aufsteigend nach Seltenheit).
+- Cockpit-Vorschau: dezente Marken/Booster-Fortschritts-Chip-Zeile im Cockpit-Kopf (Klartext, ganzzahlig), ohne Cockpit-Layoutbruch.
+
+### Parameter (jamParameters.ts)
+- Neuer Block `tcg` mit earn/packs/pity/melt/craft/merchant/wildcard/cardSet/starterDeck (je `// @req REQ-TCG-xx`). Sonst KEINE bestehenden Werte angeruehrt.
+
+### Abnahme (Pflicht)
+tsc 0 -> Vitest gesamt gruen (inkl. neue TCG-Suiten: Anti-Arbitrage, Pity, Duplikatschutz, Zero-Reset, Roundtrip, Merchant-Rotation) -> Build gruen -> Glyphen 0/0 -> E2E `tcg-stage1.spec.ts` (60-Min-Quest -> Marken -> Pack #1 Epic-garantiert -> Alle aufdecken -> 55-M-Leichttag-Limit -> Haendlerkauf -> Reload-Persistenz -> calm/vivid Shots) + `cockpit-core.spec.ts` intakt -> Thesis 15/15 via dist-thesis (ENV-Pin, Hash-Divergenz, .env.local-SHA byte-identisch) -> Deploy :4173 mit SHA-Beweis -> HANDOFF-Update.

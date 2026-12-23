@@ -20,7 +20,15 @@ type CueName =
   // Forschungs-Familie (Phase 3, W4): additiv im Registry-Union, derselbe
   // zentrale Gain-Knoten, Mute-Gate und calm-Stille gelten unverändert.
   // // @req REQ-GJ-74
-  | 'research.glimmer';
+  | 'research.glimmer'
+  // Aether-Chronik (Stufe 1): Ritual- und Handelsfamilie, derselbe zentrale
+  // Gain-Knoten, Mute-Gate und calm-Stille gelten unveraendert.
+  // // @req REQ-TCG-07
+  | 'tcg.tear'
+  | 'tcg.flip'
+  | 'tcg.shine'
+  | 'tcg.wild'
+  | 'tcg.coin';
 
 // C-Dur-Pentatonik (Halbtonschritte relativ c4), Komboleiter steigt darin.
 const PENTA_SEMITONES = [0, 2, 4, 7, 9];
@@ -333,6 +341,89 @@ export class JamAudio {
             osc.connect(g).connect(this.master);
             osc.start(at);
             osc.stop(at + 0.65);
+          }
+          break;
+        }
+        // --- Aether-Chronik Familie: Papier, Flip, Glanz, Wildcard, Muenze.
+        // Weiche Huellen, kein Knacken; calm bleibt ueber Gain 0 stumm.
+        // // @req REQ-TCG-07
+        case 'tcg.tear': {
+          if (!this.noise) break;
+          const src = ctx.createBufferSource();
+          src.buffer = this.noise;
+          const filt = ctx.createBiquadFilter();
+          filt.type = 'highpass';
+          filt.frequency.setValueAtTime(900, t0);
+          filt.frequency.exponentialRampToValueAtTime(3200, t0 + 0.28);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.14, t0 + 0.05);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.34);
+          src.connect(filt).connect(g).connect(this.master);
+          src.start(t0);
+          src.stop(t0 + 0.36);
+          break;
+        }
+        case 'tcg.flip': {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          const semi = PENTA_SEMITONES[arg % PENTA_SEMITONES.length];
+          osc.frequency.setValueAtTime(392 * Math.pow(2, semi / 12), t0);
+          osc.frequency.exponentialRampToValueAtTime(392 * Math.pow(2, (semi + 4) / 12), t0 + 0.08);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.16);
+          osc.connect(g).connect(this.master);
+          osc.start(t0);
+          osc.stop(t0 + 0.18);
+          break;
+        }
+        case 'tcg.shine': {
+          for (const [i, f] of [1046.5, 1568, 2093].entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.06;
+            osc.type = 'sine';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.08, at + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.5);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.55);
+          }
+          break;
+        }
+        case 'tcg.wild': {
+          for (const [i, [f, vol]] of ([[196, 0.14], [293.66, 0.08], [392, 0.05]] as Array<[number, number]>).entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.12;
+            osc.type = 'sine';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(vol, at + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.9);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.95);
+          }
+          break;
+        }
+        case 'tcg.coin': {
+          for (const [i, f] of [880, 1174.66].entries()) {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            const at = t0 + i * 0.05;
+            osc.type = 'square';
+            osc.frequency.value = f;
+            g.gain.setValueAtTime(0.0001, at);
+            g.gain.exponentialRampToValueAtTime(0.05, at + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.001, at + 0.12);
+            osc.connect(g).connect(this.master);
+            osc.start(at);
+            osc.stop(at + 0.14);
           }
           break;
         }

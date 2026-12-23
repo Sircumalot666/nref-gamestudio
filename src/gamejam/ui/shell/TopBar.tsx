@@ -5,7 +5,7 @@
 // Eigen-Animation; Uebergangszeiten folgen dem Reiz-Modus (calm = sofort).
 // // @req REQ-GJ-59
 
-import { Award, Cog, Compass, Flag, Layers, Sparkles, Star, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Award, Cog, Coins, Compass, Flag, Gem, Layers, Library, Sparkles, Star, Sun, Volume2, VolumeX, Zap } from 'lucide-react';
 import { cn } from '../cn.ts';
 import type { ChapterProgressData } from '../../engine/venture/chapters.ts';
 import type { Sense } from '../../engine/ventureTypes.ts';
@@ -54,9 +54,16 @@ export interface TopBarProps {
   onToggleMute: () => void;
   /** calm: keine CSS-Uebergangszeiten am Chrom (Sensory-Disziplin). */
   instant: boolean;
-  /** Aktive Hauptansicht (Phase 6 UI-1): Cockpit-Overview oder Werkstatt. // @req REQ-GJ-108 */
+  /** Aktive Hauptansicht (Phase 6 UI-1): Cockpit, Werkstatt oder Spiel. // @req REQ-GJ-108, REQ-TCG-06 */
   activeView: CockpitViewName;
   onViewChange: (view: CockpitViewName) => void;
+  /** Aether-Chronik-Chrome (Stufe 1). // @req REQ-TCG-06 */
+  marks: number;
+  dust: number;
+  sealRing: { intoCycle: number; everyNPacks: number };
+  collection: { unique: number; total: number };
+  /** Werkstatt-Oekonomie-Chips sichtbar (Cockpit/Werkstatt) oder ausgeblendet (Spiel). // @req REQ-TCG-06 */
+  economyVisible: boolean;
 }
 
 export function TopBar(props: TopBarProps) {
@@ -74,110 +81,157 @@ export function TopBar(props: TopBarProps) {
       data-testid="venture-topbar"
       className="relative z-20 flex h-[52px] shrink-0 items-center gap-2 overflow-hidden border-b border-[rgba(148,163,184,0.12)] bg-[#121826]/80 px-3 backdrop-blur-md sm:gap-3 sm:px-4"
     >
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-        <span
-          data-testid="venture-parts"
-          title="Bauteile — Hauptwaehrung fuer Ausbau und Schmiede"
-          aria-label="Bauteile — Hauptwaehrung fuer Ausbau und Schmiede"
-          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
-        >
-          <Cog size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
-          <span className="text-xs font-medium tabular-nums">{fmt(props.parts)}</span>
-          <span data-testid="venture-rate" className="text-[11px] tabular-nums text-[#94A3B8]">
-            +{fmt(props.ratePerMin)}/min
-          </span>
-        </span>
-        <span
-          data-testid="venture-cells"
-          title="Energiezellen — Treibstoff fuer Drohnen-Expeditionen und Schmiede"
-          aria-label="Energiezellen — Treibstoff fuer Drohnen-Expeditionen und Schmiede"
-          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
-        >
-          <Zap size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
-          <span className="text-xs font-medium tabular-nums">{fmt(props.cells)}</span>
-        </span>
-        <span
-          data-testid="venture-stardust"
-          title="Sternenstaub — Forschungswaehrung aus Expeditionen, Kisten und Signalen"
-          aria-label="Sternenstaub — Forschungswaehrung aus Expeditionen, Kisten und Signalen"
-          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
-        >
-          <Sparkles size={14} className="shrink-0 text-[#A78BFA]" aria-hidden="true" />
-          <span className="text-xs font-medium tabular-nums">{fmt(props.stardust)}</span>
-        </span>
-        {/* Leitstern-Chip: dezenter Fortschritt, ganzzahlig, ohne Hoehenbruch. // @req REQ-GJ-87 */}
-        {props.goalChip !== null && (
-          <span
-            data-testid="topbar-goal-chip"
-            title={`Leitstern: ${props.goalChip.title}`}
-            className="flex shrink-0 items-center gap-1 rounded-full border border-[rgba(56,189,248,0.35)] bg-[rgba(56,189,248,0.08)] px-1.5 py-0.5"
-          >
-            <Star size={11} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
-            <span className="whitespace-nowrap text-[10px] font-medium tabular-nums text-[#94A3B8]">
-              {Math.floor(props.goalChip.done)}/{Math.floor(props.goalChip.total)}
-            </span>
-          </span>
-        )}
-      </div>
+      {/* Aether-Chronik-Chrome (IMMER sichtbar, 52-px-Budget): Marken, Staub,
+          Siegelring, Sammlung. // @req REQ-TCG-06 */}
+      <span
+        data-testid="venture-tcg-marks"
+        title="Marken — verdient durch echte Quest-Zeit im Cockpit"
+        aria-label="Marken — verdient durch echte Quest-Zeit im Cockpit"
+        className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+      >
+        <Coins size={14} className="shrink-0 text-[#F59E0B]" aria-hidden="true" />
+        <span className="text-xs font-medium tabular-nums">{fmt(props.marks)}</span>
+      </span>
+      <span
+        data-testid="venture-tcg-dust"
+        title="Staub — Schmelze von Ueberkopien, Crafting im Haendler"
+        aria-label="Staub — Schmelze von Ueberkopien, Crafting im Haendler"
+        className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+      >
+        <Gem size={14} className="shrink-0 text-[#A78BFA]" aria-hidden="true" />
+        <span className="text-xs font-medium tabular-nums">{fmt(props.dust)}</span>
+      </span>
+      <span
+        data-testid="venture-tcg-sealring"
+        title={`Siegelring — ${fmt(props.sealRing.intoCycle)} von ${fmt(props.sealRing.everyNPacks)} Packs bis zur Wildcard`}
+        aria-label={`Siegelring — ${fmt(props.sealRing.intoCycle)} von ${fmt(props.sealRing.everyNPacks)} Packs bis zur Wildcard`}
+        className="flex items-center gap-1 whitespace-nowrap text-[#94A3B8]"
+      >
+        <span className="text-[11px] tabular-nums">{fmt(props.sealRing.intoCycle)}/{fmt(props.sealRing.everyNPacks)}</span>
+      </span>
+      <span
+        data-testid="venture-tcg-collection"
+        title={`Sammlung — ${fmt(props.collection.unique)} von ${fmt(props.collection.total)} Karten`}
+        aria-label={`Sammlung — ${fmt(props.collection.unique)} von ${fmt(props.collection.total)} Karten`}
+        className="flex items-center gap-1 whitespace-nowrap text-[#94A3B8]"
+      >
+        <Library size={13} className="shrink-0" aria-hidden="true" />
+        <span className="text-[11px] tabular-nums">{fmt(props.collection.unique)}/{fmt(props.collection.total)}</span>
+      </span>
 
       <span className="hidden h-5 w-px shrink-0 bg-[rgba(148,163,184,0.12)] sm:block" aria-hidden="true" />
 
-      <div className="hidden min-w-0 items-center gap-2 sm:flex">
-        <span
-          data-testid="venture-rank"
-          title="Werkstatt-Rang — +5% Bauteil-Ertrag pro Rang"
-          aria-label="Werkstatt-Rang — +5% Bauteil-Ertrag pro Rang"
-          className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
-        >
-          <Award size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
-          <span className="text-xs font-medium tabular-nums">{fmt(props.rank)}</span>
-        </span>
-        <span
-          data-testid="venture-xp-bar"
-          role="progressbar"
-          aria-label="XP bis zum naechsten Rang"
-          aria-valuemin={0}
-          aria-valuenow={Math.floor(props.xp)}
-          aria-valuemax={Math.floor(props.xpForNext)}
-          className="block h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(148,163,184,0.15)]"
-        >
+      {/* Werkstatt-Oekonomie (Cockpit/Werkstatt sichtbar, Spiel ausgeblendet). // @req REQ-TCG-06 */}
+      {props.economyVisible && (
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <span
-            className="block h-full rounded-full bg-[#38BDF8]"
-            style={{ width: `${Math.round(xpRatio * 100)}%` }}
-          />
-        </span>
-        <span
-          data-testid="venture-xp"
-          title="XP — zaehlt zum naechsten Werkstatt-Rang (+5% Bauteil-Ertrag je Rang)"
-          aria-label="XP — zaehlt zum naechsten Werkstatt-Rang (+5% Bauteil-Ertrag je Rang)"
-          className="whitespace-nowrap text-[10px] tabular-nums text-[#94A3B8]"
-        >
-          {fmt(props.xp)} / {fmt(props.xpForNext)} XP
-        </span>
-      </div>
+            data-testid="venture-parts"
+            title="Bauteile — Hauptwaehrung fuer Ausbau und Schmiede"
+            aria-label="Bauteile — Hauptwaehrung fuer Ausbau und Schmiede"
+            className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+          >
+            <Cog size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+            <span className="text-xs font-medium tabular-nums">{fmt(props.parts)}</span>
+            <span data-testid="venture-rate" className="text-[11px] tabular-nums text-[#94A3B8]">
+              +{fmt(props.ratePerMin)}/min
+            </span>
+          </span>
+          <span
+            data-testid="venture-cells"
+            title="Energiezellen — Treibstoff fuer Drohnen-Expeditionen und Schmiede"
+            aria-label="Energiezellen — Treibstoff fuer Drohnen-Expeditionen und Schmiede"
+            className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+          >
+            <Zap size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+            <span className="text-xs font-medium tabular-nums">{fmt(props.cells)}</span>
+          </span>
+          <span
+            data-testid="venture-stardust"
+            title="Sternenstaub — Forschungswaehrung aus Expeditionen, Kisten und Signalen"
+            aria-label="Sternenstaub — Forschungswaehrung aus Expeditionen, Kisten und Signalen"
+            className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+          >
+            <Sparkles size={14} className="shrink-0 text-[#A78BFA]" aria-hidden="true" />
+            <span className="text-xs font-medium tabular-nums">{fmt(props.stardust)}</span>
+          </span>
+          {/* Leitstern-Chip: dezenter Fortschritt, ganzzahlig, ohne Hoehenbruch. // @req REQ-GJ-87 */}
+          {props.goalChip !== null && (
+            <span
+              data-testid="topbar-goal-chip"
+              title={`Leitstern: ${props.goalChip.title}`}
+              className="flex shrink-0 items-center gap-1 rounded-full border border-[rgba(56,189,248,0.35)] bg-[rgba(56,189,248,0.08)] px-1.5 py-0.5"
+            >
+              <Star size={11} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+              <span className="whitespace-nowrap text-[10px] font-medium tabular-nums text-[#94A3B8]">
+                {Math.floor(props.goalChip.done)}/{Math.floor(props.goalChip.total)}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+
+      {props.economyVisible && (
+        <div className="hidden min-w-0 items-center gap-2 sm:flex">
+          <span
+            data-testid="venture-rank"
+            title="Werkstatt-Rang — +5% Bauteil-Ertrag pro Rang"
+            aria-label="Werkstatt-Rang — +5% Bauteil-Ertrag pro Rang"
+            className="flex items-center gap-1.5 whitespace-nowrap text-[#F1F5F9]"
+          >
+            <Award size={14} className="shrink-0 text-[#38BDF8]" aria-hidden="true" />
+            <span className="text-xs font-medium tabular-nums">{fmt(props.rank)}</span>
+          </span>
+          <span
+            data-testid="venture-xp-bar"
+            role="progressbar"
+            aria-label="XP bis zum naechsten Rang"
+            aria-valuemin={0}
+            aria-valuenow={Math.floor(props.xp)}
+            aria-valuemax={Math.floor(props.xpForNext)}
+            className="block h-1 w-16 shrink-0 overflow-hidden rounded-full bg-[rgba(148,163,184,0.15)]"
+          >
+            <span
+              className="block h-full rounded-full bg-[#38BDF8]"
+              style={{ width: `${Math.round(xpRatio * 100)}%` }}
+            />
+          </span>
+          <span
+            data-testid="venture-xp"
+            title="XP — zaehlt zum naechsten Werkstatt-Rang (+5% Bauteil-Ertrag je Rang)"
+            aria-label="XP — zaehlt zum naechsten Werkstatt-Rang (+5% Bauteil-Ertrag je Rang)"
+            className="whitespace-nowrap text-[10px] tabular-nums text-[#94A3B8]"
+          >
+            {fmt(props.xp)} / {fmt(props.xpForNext)} XP
+          </span>
+        </div>
+      )}
 
       <span className="hidden h-5 w-px shrink-0 bg-[rgba(148,163,184,0.12)] lg:block" aria-hidden="true" />
 
       {/* P3: Genau EIN sichtbarer Kapitel-Anker je Viewport — kompakte Mini-
           Pill (Punkt+Nummer) unterhalb lg, Klartext-Zeile ab lg. // @req REQ-GJ-69 */}
-      <span
-        data-testid="venture-chapter-mini"
-        title={chapterLabel}
-        className="flex shrink-0 items-center gap-1 rounded-full border border-[rgba(148,163,184,0.12)] bg-[#121826]/60 px-1.5 py-0.5 lg:hidden"
-      >
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#38BDF8]" aria-hidden="true" />
-        <span className="whitespace-nowrap text-[10px] font-medium tabular-nums text-[#94A3B8]">
-          {progress === null ? 'Alle' : `K${fmt(progress.active)}`}
-        </span>
-      </span>
+      {props.economyVisible && (
+        <>
+          <span
+            data-testid="venture-chapter-mini"
+            title={chapterLabel}
+            className="flex shrink-0 items-center gap-1 rounded-full border border-[rgba(148,163,184,0.12)] bg-[#121826]/60 px-1.5 py-0.5 lg:hidden"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#38BDF8]" aria-hidden="true" />
+            <span className="whitespace-nowrap text-[10px] font-medium tabular-nums text-[#94A3B8]">
+              {progress === null ? 'Alle' : `K${fmt(progress.active)}`}
+            </span>
+          </span>
 
-      <div
-        data-testid="venture-chapter"
-        className="hidden min-w-0 items-center gap-1.5 lg:flex"
-      >
-        <Flag size={14} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
-        <span className="truncate whitespace-nowrap text-xs text-[#94A3B8]">{chapterLabel}</span>
-      </div>
+          <div
+            data-testid="venture-chapter"
+            className="hidden min-w-0 items-center gap-1.5 lg:flex"
+          >
+            <Flag size={14} className="shrink-0 text-[#94A3B8]" aria-hidden="true" />
+            <span className="truncate whitespace-nowrap text-xs text-[#94A3B8]">{chapterLabel}</span>
+          </div>
+        </>
+      )}
 
       <div className="min-w-0 flex-1" />
 
@@ -208,9 +262,9 @@ export function TopBar(props: TopBarProps) {
         <button
           type="button"
           data-testid="view-switch-workshop"
-          aria-pressed={props.activeView === 'workshop'}
-          title="Werkstatt"
-          onClick={() => props.onViewChange('workshop')}
+          aria-pressed={props.activeView === 'game'}
+          title="Spiel — Aether-Chronik"
+          onClick={() => props.onViewChange('game')}
           className={cn(
             'whitespace-nowrap rounded px-2 py-1 text-[11px]',
             hover,
@@ -220,7 +274,7 @@ export function TopBar(props: TopBarProps) {
           )}
         >
           <Layers size={12} className="mr-1 inline align-[-2px]" aria-hidden="true" />
-          <span className="hidden sm:inline">Werkstatt</span>
+          <span className="hidden sm:inline">Spiel</span>
         </button>
       </div>
 
@@ -303,3 +357,4 @@ export function TopBar(props: TopBarProps) {
     </header>
   );
 }
+

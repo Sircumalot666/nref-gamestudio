@@ -43,7 +43,11 @@
 // bestaetigt, ISO-Tag sonst, Version BLEIBT 4.
 // // @req REQ-GJ-56, REQ-GJ-65, REQ-GJ-67, REQ-GJ-71, REQ-GJ-72, REQ-GJ-74, REQ-GJ-76, REQ-GJ-77, REQ-GJ-87, REQ-GJ-88, REQ-GJ-89, REQ-GJ-90, REQ-GJ-91, REQ-GJ-92, REQ-GJ-79, REQ-GJ-80, REQ-GJ-81, REQ-GJ-83, REQ-GJ-84, REQ-GJ-85, REQ-GJ-86, REQ-GJ-94, REQ-GJ-96, REQ-GJ-97, REQ-GJ-98, REQ-GJ-99, REQ-GJ-100
 
-import { saveFormat } from '../config/jamParameters.ts';
+import { saveFormat, tcg as tcgParams } from '../config/jamParameters.ts';
+import {
+  createFreshTcgState,
+  type TcgState,
+} from '../engine/tcg/tcgTypes.ts';
 import {
   createFreshVentureState,
   freshExpeditionState,
@@ -367,6 +371,33 @@ export function serializeVentureState(state: VentureState): string {
       : {}),
     ...(state.simClockIso !== undefined && state.simClockIso !== null
       ? { simClockIso: state.simClockIso } // @req REQ-GJ-106
+      : {}),
+    // Aether-Chronik (Stufe 1, ADDITIVER tcg-Ast): explizite Feldliste,
+    // Roundtrip-symmetrisch. // @req REQ-TCG-04
+    ...(state.tcg !== undefined
+      ? {
+          tcg: {
+            marks: state.tcg.marks, // @req REQ-TCG-04
+            dust: state.tcg.dust, // @req REQ-TCG-04
+            owned: { ...state.tcg.owned }, // @req REQ-TCG-04
+            foiled: { ...state.tcg.foiled }, // @req REQ-TCG-04
+            packsOpened: state.tcg.packsOpened, // @req REQ-TCG-04
+            packsSinceEpic: state.tcg.packsSinceEpic, // @req REQ-TCG-04
+            packsSinceLegendary: state.tcg.packsSinceLegendary, // @req REQ-TCG-04
+            packsIntoWildCycle: state.tcg.packsIntoWildCycle, // @req REQ-TCG-04
+            wildcards: { epic: state.tcg.wildcards.epic, legendary: state.tcg.wildcards.legendary }, // @req REQ-TCG-04
+            prismaticTokens: state.tcg.prismaticTokens, // @req REQ-TCG-04
+            packSeed: state.tcg.packSeed, // @req REQ-TCG-04
+            packSeq: state.tcg.packSeq, // @req REQ-TCG-04
+            quarterUnitsPaidByDay: { ...state.tcg.quarterUnitsPaidByDay }, // @req REQ-TCG-04
+            overflowDustUnitsByDay: { ...state.tcg.overflowDustUnitsByDay }, // @req REQ-TCG-04
+            kickoffDays: [...state.tcg.kickoffDays], // @req REQ-TCG-04
+            pulseDays: [...state.tcg.pulseDays], // @req REQ-TCG-04
+            splitDays: [...state.tcg.splitDays], // @req REQ-TCG-04
+            introPackDays: [...state.tcg.introPackDays], // @req REQ-TCG-04
+            merchantSoldKeys: [...state.tcg.merchantSoldKeys], // @req REQ-TCG-04
+          },
+        }
       : {}),
   });
 }
@@ -877,6 +908,85 @@ function validatePendingConstruction(
 /** Gueltige Tagesebenen (Domäne ventureTypes). // @req REQ-GJ-79 */
 const VALID_LAYERS: readonly string[] = ['start', 'kern', 'ausklang']; // @req REQ-GJ-79
 
+/**
+ * TCG-Zweig (Stufe 1): strikte Feldpruefung; falsch belegte Felder
+ * verwerfen den GESAMTEN Stand (keine Legacy-Reste). Besitz-Maps dulden
+ * NUR bekannte Karten-Ids mit ganzzahligen Nichtnegativ-Counts; Ledger-
+ * Arrays werden kanonisiert (dedupliziert, Reihenfolge Erst-Sichtung).
+ * // @req REQ-TCG-04
+ */
+function validateTcgState(u: unknown): TcgState | null {
+  if (!isObj(u)) return null; // @req REQ-TCG-04
+  if (!isInt(u.marks, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  if (!isInt(u.dust, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  const validCardIds = new Set(tcgParams.cardSet.map((card) => card.id)); // @req REQ-TCG-04
+  const readCountMap = (raw: unknown): Record<string, number> | null => {
+    if (!isObj(raw)) return null; // @req REQ-TCG-04
+    const map: Record<string, number> = {}; // @req REQ-TCG-04
+    for (const [key, value] of Object.entries(raw)) {
+      if (!validCardIds.has(key) || !isInt(value, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+      map[key] = value; // @req REQ-TCG-04
+    }
+    return map; // @req REQ-TCG-04
+  };
+  const owned = readCountMap(u.owned); // @req REQ-TCG-04
+  if (owned === null) return null; // @req REQ-TCG-04
+  const foiled = readCountMap(u.foiled); // @req REQ-TCG-04
+  if (foiled === null) return null; // @req REQ-TCG-04
+  if (!isInt(u.packsOpened, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  if (!isInt(u.packsSinceEpic, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  if (!isInt(u.packsSinceLegendary, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  if (!isInt(u.packsIntoWildCycle, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  if (!isObj(u.wildcards) || !isInt(u.wildcards.epic, 0, Number.MAX_SAFE_INTEGER) || !isInt(u.wildcards.legendary, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  if (!isInt(u.prismaticTokens, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  if (!isInt(u.packSeed, 0, 4294967295)) return null; // @req REQ-TCG-04
+  if (!isInt(u.packSeq, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+  const readUnitMap = (raw: unknown): Record<string, number> | null => {
+    if (!isObj(raw)) return null; // @req REQ-TCG-04
+    const map: Record<string, number> = {}; // @req REQ-TCG-04
+    for (const [key, value] of Object.entries(raw)) {
+      if (!isIsoDayString(key) || !isInt(value, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-04
+      map[key] = value; // @req REQ-TCG-04
+    }
+    return map; // @req REQ-TCG-04
+  };
+  const quarterUnitsPaidByDay = readUnitMap(u.quarterUnitsPaidByDay); // @req REQ-TCG-04
+  if (quarterUnitsPaidByDay === null) return null; // @req REQ-TCG-04
+  const overflowDustUnitsByDay = readUnitMap(u.overflowDustUnitsByDay); // @req REQ-TCG-04
+  if (overflowDustUnitsByDay === null) return null; // @req REQ-TCG-04
+  const kickoffDays = validateIsoDayList(u.kickoffDays); // @req REQ-TCG-04
+  if (kickoffDays === null) return null; // @req REQ-TCG-04
+  const pulseDays = validateIsoDayList(u.pulseDays); // @req REQ-TCG-04
+  if (pulseDays === null) return null; // @req REQ-TCG-04
+  const splitDays = validateFreeStringList(u.splitDays); // @req REQ-TCG-04
+  if (splitDays === null) return null; // @req REQ-TCG-04
+  const introPackDays = validateIsoDayList(u.introPackDays); // @req REQ-TCG-04
+  if (introPackDays === null) return null; // @req REQ-TCG-04
+  const merchantSoldKeys = validateFreeStringList(u.merchantSoldKeys); // @req REQ-TCG-04
+  if (merchantSoldKeys === null) return null; // @req REQ-TCG-04
+  return {
+    marks: u.marks, // @req REQ-TCG-04
+    dust: u.dust, // @req REQ-TCG-04
+    owned, // @req REQ-TCG-04
+    foiled, // @req REQ-TCG-04
+    packsOpened: u.packsOpened, // @req REQ-TCG-04
+    packsSinceEpic: u.packsSinceEpic, // @req REQ-TCG-04
+    packsSinceLegendary: u.packsSinceLegendary, // @req REQ-TCG-04
+    packsIntoWildCycle: u.packsIntoWildCycle, // @req REQ-TCG-04
+    wildcards: { epic: u.wildcards.epic, legendary: u.wildcards.legendary }, // @req REQ-TCG-04
+    prismaticTokens: u.prismaticTokens, // @req REQ-TCG-04
+    packSeed: u.packSeed, // @req REQ-TCG-04
+    packSeq: u.packSeq, // @req REQ-TCG-04
+    quarterUnitsPaidByDay, // @req REQ-TCG-04
+    overflowDustUnitsByDay, // @req REQ-TCG-04
+    kickoffDays, // @req REQ-TCG-04
+    pulseDays, // @req REQ-TCG-04
+    splitDays, // @req REQ-TCG-04
+    introPackDays, // @req REQ-TCG-04
+    merchantSoldKeys, // @req REQ-TCG-04
+  }; // @req REQ-TCG-04
+}
+
 /** Gueltige Tagesmodi (Domäne ventureTypes). // @req REQ-GJ-79 */
 const VALID_DAY_MODES: readonly string[] = ['normal', 'leicht', 'ruhe', 'eigen']; // @req REQ-GJ-79
 
@@ -1328,6 +1438,19 @@ export function validateVentureState(u: unknown): VentureState | null {
     simClockIso = trimmed; // @req REQ-GJ-106
   }
 
+  // Aether-Chronik (Stufe 1): aeltere v4-Staende laden NEUTRAL mit einem
+  // frischen TCG-Ast (Starter-Deck, alle Zaehler 0); falsch belegte
+  // tcg-Felder verwerfen den GESAMTEN Stand (keine Legacy-Reste).
+  // // @req REQ-TCG-04
+  let tcgBranch: TcgState;
+  if (u.tcg === undefined) {
+    tcgBranch = createFreshTcgState(0, tcgParams.starterDeck); // @req REQ-TCG-04 — neutraler Leer-Saat
+  } else {
+    const validatedTcg = validateTcgState(u.tcg); // @req REQ-TCG-04
+    if (validatedTcg === null) return null; // @req REQ-TCG-04
+    tcgBranch = validatedTcg; // @req REQ-TCG-04
+  }
+
   return {
     v: saveFormat.version,
     tasks,
@@ -1374,6 +1497,7 @@ export function validateVentureState(u: unknown): VentureState | null {
     ...(dailyWorkedMinutesByDate !== undefined ? { dailyWorkedMinutesByDate } : {}), // @req REQ-GJ-104
     ...(pendingConstruction !== undefined ? { pendingConstruction } : {}), // @req REQ-GJ-105
     ...(simClockIso !== undefined ? { simClockIso } : {}), // @req REQ-GJ-106
+    tcg: tcgBranch, // @req REQ-TCG-04
   };
 }
 

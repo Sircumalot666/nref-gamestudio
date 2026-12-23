@@ -14,7 +14,9 @@ import {
   startResources,
   stationLevel,
   stations,
+  tcg as tcgParams,
 } from '../config/jamParameters.ts';
+import { createFreshTcgState, type TcgState } from './tcg/tcgTypes.ts';
 
 /** Reiz-Modus des SensoryContext (identisch zur Host-Bruecke in App.tsx). // @req REQ-GJ-56 */
 export type Sense = 'calm' | 'balanced' | 'vivid';
@@ -536,6 +538,15 @@ export interface VentureState {
     readyAtDate: string;
   } | null; // @req REQ-GJ-105
   simClockIso?: string | null; // @req REQ-GJ-106
+  /**
+   * Aether-Chronik (Stufe 1, ADDITIVER `tcg`-Ast): Waehrungen, Sammlung,
+   * Pack-Journal und Idempotenz-Ledger der Oekonomie-Bruecke. Pflichtfeld
+   * ab dem Fabrik-Stand; aeltere v4-Staende laden NEUTRAL befuellt
+   * (Starter-Deck, Zaehler 0 — ventureSave). Falsch belegte tcg-Felder
+   * verwerfen den GESAMTEN Stand (keine Legacy-Reste).
+   * // @req REQ-TCG-04
+   */
+  tcg: TcgState; // @req REQ-TCG-04
 }
 
 /** Frischer Werkbank-Bestand: Start-Slot-Anzahl aus der Konfiguration. // @req REQ-GJ-55 */
@@ -660,5 +671,9 @@ export function createFreshVentureState(nowMs: number = Date.now()): VentureStat
     // // @req REQ-GJ-79
     focusActive: false, // @req REQ-GJ-79
     focusTaskId: null, // @req REQ-GJ-79
+    // Aether-Chronik (Stufe 1): frischer TCG-Ast mit Starter-Deck; der
+    // Seed leitet sich deterministisch aus dem Fabrik-Zeitstempel ab.
+    // // @req REQ-TCG-04
+    tcg: createFreshTcgState(nowMs >>> 0, tcgParams.starterDeck), // @req REQ-TCG-04
   };
 }
