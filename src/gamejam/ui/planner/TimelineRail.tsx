@@ -27,7 +27,7 @@
 // // @req REQ-GJ-95, REQ-GJ-97, REQ-GJ-98, REQ-GJ-107
 
 import { useState, type ChangeEvent as ReactChangeEvent, type DragEvent as ReactDragEvent } from 'react';
-import { ChevronLeft, ChevronRight, Clock, FastForward, GripVertical, Play, Scissors } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, ChevronRight, Clock, FastForward, GripVertical, Play, Scissors } from 'lucide-react';
 import { cn } from '../cn.ts';
 import type { SenseGate } from '../../engine/render/senseGate.ts';
 import type { VentureStoreActions } from '../../state/useVentureSnapshot.ts';
@@ -498,26 +498,49 @@ export function TimelineRail({ state, actions, gate, dayKey, highlightTaskId, on
               <div
                 key={task.id}
                 draggable
+                data-testid={`tl-pool-chip-${task.id}`} // @req REQ-GJ-95 — Vertrag der Bestandssuiten (Drag + Chip-Klick)
+                role="button"
+                aria-label={`${task.title} um 09:00 einplanen`}
+                title="Hierher ziehen oder anklicken - landet sanft um 09:00."
+                tabIndex={0}
                 onDragStart={(event) => startDrag(event, task.id)} // @req REQ-GJ-95
                 onDragEnd={endDrag}
+                onClick={() => handlePoolActivate(task.id)} // Klick-Fallback wie frueher // @req REQ-GJ-95
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    handlePoolActivate(task.id); // @req REQ-GJ-95 — Tastaturvertrag
+                  }
+                }}
+                className="flex cursor-pointer items-center gap-1 rounded-md border border-[rgba(148,163,184,0.12)] bg-[#121826]/80 px-1.5 py-1 hover:bg-[rgba(148,163,184,0.08)]"
               >
+                <GripVertical size={11} aria-hidden="true" className="shrink-0 cursor-grab text-[rgba(148,163,184,0.55)]" />
+                <span className="min-w-0 max-w-[110px] truncate text-[11px] text-[#F1F5F9]" title={task.title}>{task.title}</span>
+                <span className="shrink-0 rounded border border-[rgba(148,163,184,0.12)] px-1 text-[10px] tabular-nums text-[#94A3B8]">
+                  {Math.floor(effectiveEstimateMin(task))} Min {/* ganzzahlig // @req REQ-GJ-94 */}
+                </span>
+                {/* Politik F1: sichtbarer 1-Klick-Weg aus dem OHNE-ZEIT-Regal
+                    in einen startbaren Block (09:00-Anker, wie bisher). Die
+                    Affordaenz war vorher unsichtbar (Hover-Title only) — ein
+                    Blindspieler fand den Weg zu den Marken nie.
+                    // @req REQ-TCG-01 */}
                 <button
                   type="button"
-                  data-testid={`tl-pool-chip-${task.id}`}
-                  aria-label={`${task.title} um 09:00 einplanen`}
-                  title="Hierher ziehen oder anklicken — landet sanft um 09:00."
-                  onClick={() => handlePoolActivate(task.id)} // Klick-Fallback // @req REQ-GJ-95
+                  data-testid={`tl-pool-today-${task.id}`}
+                  aria-label={`${task.title} heute einplanen`}
+                  title="Heute einplanen — danach erscheint Starten am Block"
+                  onClick={(event) => {
+                    event.stopPropagation(); // @req REQ-TCG-01 — kein Doppel-Schedule via Chip-Klick
+                    handlePoolActivate(task.id); // @req REQ-GJ-95, REQ-TCG-01
+                  }}
                   className={cn(
-                    'flex max-w-full items-center gap-1 rounded-md border border-[rgba(148,163,184,0.12)] bg-[#121826]/80 px-1.5 py-1 text-left hover:bg-[rgba(148,163,184,0.08)]',
+                    'flex shrink-0 items-center gap-0.5 rounded border border-[rgba(56,189,248,0.5)] bg-[rgba(56,189,248,0.12)] px-1.5 py-0.5 text-[10px] font-medium text-[#38BDF8]',
                     'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#38BDF8]',
-                    instant ? 'transition-none' : 'transition-colors duration-[250ms]',
+                    instant ? 'transition-none' : 'transition-colors duration-[250ms] hover:bg-[rgba(56,189,248,0.2)]',
                   )}
                 >
-                  <GripVertical size={11} aria-hidden="true" className="shrink-0 cursor-grab text-[rgba(148,163,184,0.55)]" />
-                  <span className="min-w-0 max-w-[140px] truncate text-[11px] text-[#F1F5F9]">{task.title}</span>
-                  <span className="shrink-0 rounded border border-[rgba(148,163,184,0.12)] px-1 text-[10px] tabular-nums text-[#94A3B8]">
-                    {Math.floor(effectiveEstimateMin(task))} Min {/* ganzzahlig // @req REQ-GJ-94 */}
-                  </span>
+                  <CalendarPlus size={10} aria-hidden="true" />
+                  Heute
                 </button>
               </div>
             ))}

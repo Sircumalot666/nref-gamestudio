@@ -122,6 +122,24 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const { state, actions } = useVentureSnapshot();
   // P11: Multi-Tab-Waechter (dezentes Flag, kein Blind-Rehydrate). // @req REQ-GJ-56
   const foreignConflict = useForeignWriteConflict();
+  // POLITUR F2: stabile Prop-Identitaeten fuer die Arena (React.memo-Grenze)
+  // — vorher allokierte jeder Shell-Render neue Arrays/Objekte und machte
+  // jedes Memo zunichte. // @req REQ-TCG-14
+  const arenaDefeatedBosses = useMemo(
+    () => state.tcg.bossVictories.map((key) => key.replace(/^boss:/, '')), // @req REQ-TCG-13
+    [state.tcg.bossVictories],
+  ); // @req REQ-TCG-14
+  const arenaDeckCards = useMemo(() => {
+    if (state.tcg.activeDeckId !== null) {
+      return state.tcg.savedDecks.find((deck) => deck.id === state.tcg.activeDeckId)?.cards
+        ?? (tcgParams.starterDeck as readonly string[]); // @req REQ-TCG-15
+    }
+    return tcgParams.starterDeck as readonly string[]; // @req REQ-TCG-15
+  }, [state.tcg.activeDeckId, state.tcg.savedDecks]); // @req REQ-TCG-14
+  const arenaBountyAvailable = useMemo(
+    () => canClaimBounty(state.tcg, dayIsoOf(Date.now())), // @req REQ-TCG-21
+    [state.tcg.bountyDays, state.simClockIso], // @req REQ-TCG-14 — dayKey-Korn
+  );
 
   const muted = selectMuted(state);
   const resources = selectResourceBundle(state);
@@ -146,12 +164,20 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   const todayIso = dayIsoOf(Date.now()); // @req REQ-GJ-79 — gleiche Domaene wie scheduledDate
   const todaysBlocksExist = state.tasks.some((t) => t.scheduledDate === todayIso); // @req REQ-GJ-100
   const briefingConfirmed = (state.dayEntranceDismissedISO ?? null) === todayIso; // @req REQ-GJ-100
-  const showDayEntrance = drawer === null && !todaysBlocksExist && !briefingConfirmed; // @req REQ-GJ-100
+  // POLITUR F3: der Tages-Einstieg wohnt ausschliesslich im COCKPIT — im
+  // Spiel (Booster/Arena/...) plopte er sonst mitten in Bosskaempfe und
+  // verdeckte Spielfeld/Hand (Blind-Playtest Befund F3). Die Queue ist
+  // implizit: zurueck im Cockpit erscheint er, bis er bestaetigt ist.
+  // // @req REQ-GJ-100, REQ-TCG-14
+  const showDayEntrance = activeView === 'cockpit' && drawer === null && !todaysBlocksExist && !briefingConfirmed; // @req REQ-GJ-100, REQ-TCG-14
   const audio = useMemo(() => new JamAudio(), []);
 
   // Betriebssystem-Reduzierungs-Wunsch erzwingt calm-Darstellung.
   const effectiveSense: Sense = reducedMotion ? 'calm' : sense;
-  const gate: SenseGate = senseGate(effectiveSense);
+  // POLITUR F2: das Gate-Objekt wird memorisiert — vorher erzeugte jeder
+  // Shell-Render ein neues SenseGate und entkraeftete damit saemtliche
+  // memo-Grenzen der Spiel-Ansichten. // @req REQ-TCG-14
+  const gate: SenseGate = useMemo(() => senseGate(effectiveSense), [effectiveSense]); // @req REQ-TCG-14
   const instant = gate.transitionMs === 0;
 
   // Buchungs-Feier (REQ-GJ-62): warmer Doppelklick je Unterpunkt bzw. warmer
@@ -405,9 +431,9 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
 
   // Pack-Kauf-Naht: synchrones Outcome an das Ritual. // @req REQ-TCG-03
   const handleBuyTcgPack = useCallback(
-    (kind: TcgPackKind, faction: 'bastion' | 'kaskade' | 'schwarm' | null, opts?: { intro?: boolean }): { accepted: boolean; opening: TcgPackOpening | null } => {
+    (kind: TcgPackKind, faction: 'bastion' | 'kaskade' | 'schwarm' | null, opts?: { intro?: boolean }): { accepted: boolean; refusal: string | null; opening: TcgPackOpening | null } => {
       const outcome: TcgPackOutcome = actions.buyTcgPack(kind, faction, opts); // @req REQ-TCG-03
-      return { accepted: outcome.accepted, opening: outcome.opening }; // @req REQ-TCG-07
+      return { accepted: outcome.accepted, refusal: outcome.refusal, opening: outcome.opening }; // @req REQ-TCG-07, REQ-TCG-01
     },
     [actions],
   );
@@ -446,15 +472,20 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
   // Phase 7 W6 — Werkstatt-Kompass (REQ-GJ-120): EIN Deskriptor, EINE
   // computeNextWorkshopStep-Quelle; der clarity-Takt (1 s) frischt nur die
   // Zeit-Ableitung auf (Restminuten, Reifekanten), der Store-Notify deckt
-  // alle Buchungs-Kanten. // @req REQ-GJ-120
+  // alle Buchungs-Kanten. POLITUR F2: der Tick laeuft NUR auf der Werkstatt-
+  // Buehne — im Spiel/Cockpit re-renderte der Sekundentakt die ganze Shell
+  // (und mit ihr hunderte SVG-Karten) ohne jeden Nutzen und drueckte
+  // Headless-Renderer in langen Sessions in Abstuerze.
+  // // @req REQ-GJ-120, REQ-TCG-14
   const [compassTick, setCompassTick] = useState(0); // @req REQ-GJ-120
   useEffect(() => {
+    if (activeView !== 'workshop') return; // @req REQ-TCG-14 — Tick-Gate
     const timer = window.setInterval(
       () => setCompassTick((n) => n + 1),
       clarity.compassRefreshMs, // @req REQ-GJ-120 — Takt allein aus jamParameters
     );
     return () => window.clearInterval(timer);
-  }, []); // @req REQ-GJ-120
+  }, [activeView]); // @req REQ-GJ-120, REQ-TCG-14
   const compassDesc = useMemo(
     () => computeNextWorkshopStep(state, Date.now()),
     [state, compassTick], // @req REQ-GJ-120
@@ -691,8 +722,12 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
           </>
         ) : activeView === 'game' ? (
           <div data-testid="tcg-surface" className="absolute inset-0 overflow-y-auto">
-            {/* Sheen-Keyframes der Foil-Karten (EINMAL pro Shell). // @req REQ-TCG-07 */}
-            <style>{'@keyframes sheenMove{0%{transform:translateX(-130%)}100%{transform:translateX(230%)}}'}</style>
+            {/* Sheen-Keyframes der Foil-Karten (EINMAL pro Shell). POLITUR F2:
+                die Endlos-Animation laeuft nur noch WAEHREND des Hovers —
+                Dutzende perpetuum mobiles auf einer Battle-Flaeche drueckten
+                Headless-Renderer in langen Sessions in Abstuerze.
+                // @req REQ-TCG-07, REQ-TCG-14 */}
+            <style>{'@keyframes sheenMove{0%{transform:translateX(-130%)}100%{transform:translateX(230%)}}@media (prefers-reduced-motion: no-preference){.tcg-foil-host:hover .tcg-foil-band{animation:sheenMove 2.8s ease-in-out infinite}}'}</style>
             {gameTab === 'booster' && (
               <BoosterView
                 tcgState={state.tcg}
@@ -761,14 +796,10 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
             )}
             {gameTab === 'arena' && (
               <ArenaView
-                activeDeckCards={
-                  state.tcg.activeDeckId !== null
-                    ? (state.tcg.savedDecks.find((deck) => deck.id === state.tcg.activeDeckId)?.cards ?? (tcgParams.starterDeck as readonly string[])) // @req REQ-TCG-15
-                    : (tcgParams.starterDeck as readonly string[]) // @req REQ-TCG-15
-                }
-                defeatedBosses={state.tcg.bossVictories.map((key) => key.replace(/^boss:/, ''))} // @req REQ-TCG-13
+                activeDeckCards={arenaDeckCards} // @req REQ-TCG-15, REQ-TCG-14
+                defeatedBosses={arenaDefeatedBosses} // @req REQ-TCG-13, REQ-TCG-14
                 sealsUnlocked={state.tcg.bossVictories.includes('boss:boss5')} // @req REQ-TCG-19 — parallele Endspiel-Freischaltung
-                bountyAvailable={canClaimBounty(state.tcg, dayIsoOf(Date.now()))} // @req REQ-TCG-21
+                bountyAvailable={arenaBountyAvailable} // @req REQ-TCG-21, REQ-TCG-14
                 gate={gate}
                 onStartBattle={() => actions.drawBattleNonce()} // @req REQ-TCG-10
                 onClaimVictory={(bossId) => actions.claimBossVictory(bossId)} // @req REQ-TCG-13

@@ -18,7 +18,7 @@ import { CardBack, CardFrame } from './CardFrame.tsx';
 export interface BoosterViewProps {
   tcgState: TcgState;
   gate: SenseGate;
-  onBuyPack: (kind: TcgPackKind, faction: 'bastion' | 'kaskade' | 'schwarm' | null, opts?: { intro?: boolean }) => { accepted: boolean; opening: TcgPackOpening | null };
+  onBuyPack: (kind: TcgPackKind, faction: 'bastion' | 'kaskade' | 'schwarm' | null, opts?: { intro?: boolean }) => { accepted: boolean; refusal: string | null; opening: TcgPackOpening | null };
   onSound: (cue: 'tear' | 'flip' | 'shine' | 'wild' | 'coin') => void;
   onClosing: () => void;
 }
@@ -49,6 +49,7 @@ export function BoosterView(props: BoosterViewProps) {
   const [phase, setPhase] = useState<RitualPhase>('idle');
   const [opening, setOpening] = useState<TcgPackOpening | null>(null);
   const [flipMask, setFlipMask] = useState<boolean[]>([false, false, false, false]);
+  const [notice, setNotice] = useState<string | null>(null); // @req REQ-TCG-01 — Politik F4
   const timers = useRef<number[]>([]);
 
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
@@ -130,6 +131,13 @@ export function BoosterView(props: BoosterViewProps) {
         </p>
       </header>
 
+      {/* Politik F4: stille Kauf-Verweigerung ersetzt durch ruhiges Klartext-
+          Feedback inklusive fehlender Marken — ein Spieler hielt den Button
+          fuer kaputt. // @req REQ-TCG-01 */}
+      {notice !== null && (
+        <p data-testid="tcg-booster-notice" className="text-[11px] text-[#F59E0B]">{notice}</p>
+      )}
+
       {/* Transparenz-Panel (NREF: Klartext-Quoten + Live-Pity). */}
       <div data-testid="tcg-odds-panel" className="rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/70 p-3">
         <div className="mb-2 flex items-center gap-1.5 text-[#38BDF8]">
@@ -162,17 +170,21 @@ export function BoosterView(props: BoosterViewProps) {
               key={`${tile.kind}-${tile.faction ?? 'any'}`}
               type="button"
               data-testid={`tcg-pack-${tile.kind}${tile.faction ? `-${tile.faction}` : ''}`}
-              disabled={!affordable}
               onClick={() => {
                 const outcome = onBuyPack(tile.kind, tile.faction); // @req REQ-TCG-03
-                if (outcome.accepted && outcome.opening !== null) beginRitual(outcome.opening); // @req REQ-TCG-07
+                if (outcome.accepted && outcome.opening !== null) {
+                  setNotice(null); // @req REQ-TCG-01
+                  beginRitual(outcome.opening); // @req REQ-TCG-07
+                } else {
+                  setNotice(polishRefusalText(outcome.refusal, tile.price, tcgState.marks)); // @req REQ-TCG-01
+                }
               }}
               className={cn(
                 'group relative flex flex-col items-start gap-1 rounded-xl border bg-[#121826]/80 p-3 text-left',
                 instant ? 'transition-none' : 'transition-colors duration-200',
                 affordable
                   ? 'border-[rgba(148,163,184,0.2)] hover:border-[rgba(56,189,248,0.5)]'
-                  : 'cursor-not-allowed border-[rgba(148,163,184,0.1)] opacity-50',
+                  : 'border-[rgba(148,163,184,0.1)] opacity-60 hover:border-[rgba(245,158,11,0.4)]',
               )}
             >
               <span className="text-xs font-semibold text-[#F1F5F9]">{tile.name}</span>
@@ -204,7 +216,12 @@ export function BoosterView(props: BoosterViewProps) {
           disabled={!introAvailable}
           onClick={() => {
             const outcome = onBuyPack('standard', null, { intro: true }); // @req REQ-TCG-01
-            if (outcome.accepted && outcome.opening !== null) beginRitual(outcome.opening); // @req REQ-TCG-07
+            if (outcome.accepted && outcome.opening !== null) {
+              setNotice(null); // @req REQ-TCG-01
+              beginRitual(outcome.opening); // @req REQ-TCG-07
+            } else {
+              setNotice(polishRefusalText(outcome.refusal, tcg.packs.introPackPrice, tcgState.marks)); // @req REQ-TCG-01
+            }
           }}
           className={cn(
             'col-span-2 flex flex-col items-start gap-1 rounded-xl border p-3 text-left sm:col-span-1',
@@ -236,7 +253,7 @@ export function BoosterView(props: BoosterViewProps) {
             animate={{ opacity: 1 }}
             exit={instant ? undefined : { opacity: 0 }}
             transition={instant ? { duration: 0 } : { duration: 0.25 }}
-            className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(11,15,23,0.82)] p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(11,15,23,0.88)] p-4"
           >
             <div className="flex w-full max-w-xl flex-col items-center gap-4 rounded-2xl border border-[rgba(148,163,184,0.2)] bg-[#1A2234] p-5">
               <p className="text-xs font-medium text-[#94A3B8]">
@@ -327,4 +344,18 @@ function sizeClassFor(_index: number): string {
 }
 function sizeEnumFor(_index: number): 'sm' | 'md' {
   return 'sm';
+}
+
+/** Politik F4: Klartext zur Ablehnung, inklusive fehlender Marken. // @req REQ-TCG-01 */
+function polishRefusalText(refusal: string | null, price: number, marks: number): string {
+  switch (refusal) {
+    case 'tooPoor':
+      return `Zu wenig Marken — es fehlen ${Math.max(0, Math.floor(price - marks))}. Quest-Zeit zahlt 20 Marken je 15 Minuten.`; // @req REQ-TCG-01
+    case 'introNeedsLightDay':
+      return 'Das Einstiegs-Pack gibt es nur an einem Leichten Tag.'; // @req REQ-TCG-01
+    case 'introAlreadyUsed':
+      return 'Das Einstiegs-Pack war heute schon dran — morgen wieder.'; // @req REQ-TCG-01
+    default:
+      return 'Kauf derzeit nicht moeglich.'; // @req REQ-TCG-01
+  }
 }

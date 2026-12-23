@@ -143,6 +143,7 @@ export function CardFrame(props: CardFrameProps) {
         SIZE_CLASS[size],
         'relative flex aspect-[63/88] select-none flex-col overflow-hidden rounded-xl border-2 bg-[#121826] text-[#F1F5F9]',
         interactive && 'cursor-pointer',
+        (foilCount ?? 0) > 0 && animate && 'tcg-foil-host', // @req REQ-TCG-14 — Hover-only Sheen
         highlight && 'ring-2 ring-offset-2 ring-offset-[#0B0F17]',
       )}
       style={{
@@ -162,12 +163,10 @@ export function CardFrame(props: CardFrameProps) {
       {(foilCount ?? 0) > 0 && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 z-10 w-1/2"
-          style={
-            animate
-              ? { animation: 'sheenMove 2.8s ease-in-out infinite', background: 'linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.16) 45%, rgba(56,189,248,0.14) 52%, transparent 68%)' }
-              : { background: 'linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.10) 45%, rgba(56,189,248,0.10) 52%, transparent 68%)' }
-          }
+          className={cn('pointer-events-none absolute inset-y-0 left-0 z-10 w-1/2', animate && 'tcg-foil-band')}
+          style={{
+            background: 'linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.16) 45%, rgba(56,189,248,0.14) 52%, transparent 68%)',
+          }}
         />
       )}
 

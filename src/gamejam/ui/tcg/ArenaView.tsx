@@ -4,7 +4,7 @@
 // Screen mit 2-Zeilen-Kontertipp. Reiz-Disziplin: calm still/statik.
 // // @req REQ-TCG-14
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Heart, Shield, Swords, Zap } from 'lucide-react';
 import { tcg } from '../../config/jamParameters.ts';
@@ -45,7 +45,7 @@ export interface ArenaViewProps {
 
 type Screen = 'ladder' | 'battle';
 
-export function ArenaView(props: ArenaViewProps) {
+export const ArenaView = memo(function ArenaView(props: ArenaViewProps) {
   const { activeDeckCards, defeatedBosses, sealsUnlocked, bountyAvailable, gate, onStartBattle, onClaimVictory, onClaimSeal, onSound, onGoDeckbuilder } = props;
   const instant = gate.transitionMs === 0;
   const [screen, setScreen] = useState<Screen>('ladder');
@@ -590,7 +590,7 @@ export function ArenaView(props: ArenaViewProps) {
       </AnimatePresence>
     </section>
   );
-}
+}); // @req REQ-TCG-14 — memo-Grenze gegen Shell-Rerender-Wellen
 
 function EnemyToken({ atk, hp }: { atk: number; hp: number }) {
   return (
@@ -614,3 +614,4 @@ function rewardText(cfg: (typeof tcg.bosses)[number]): string {
   if (cfg.reward.cardBack !== null) parts.push('Kartenruecken I');
   return parts.join(' + '); // @req REQ-TCG-13
 }
+

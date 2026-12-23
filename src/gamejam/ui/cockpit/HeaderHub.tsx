@@ -35,9 +35,8 @@ import {
 } from '../../state/useVentureSnapshot.ts';
 import { researchNodes } from '../../config/jamParameters.ts';
 import { researchDependencies } from '../../config/jamParameters.ts';
-import { cadence as cadenceParams, pacing, timeblocks } from '../../config/jamParameters.ts';
-import { effectiveEstimateMin } from '../../engine/venture/schedule.ts';
-import { resolveNowMs, todayKeyOf } from '../../engine/venture/tempo.ts';
+import { cadence as cadenceParams, pacing } from '../../config/jamParameters.ts';
+import { resolveNowMs, todayKeyOf, workedMinutesForDate } from '../../engine/venture/tempo.ts';
 import { ResetDialog } from './ResetDialog.tsx';
 import type { CockpitDrawerKind, CockpitViewName } from './CockpitView.tsx';
 
@@ -60,17 +59,15 @@ function bufferEligible(state: VentureState, todayIso: string): boolean {
   return mode === 'leicht' || mode === 'ruhe' || state.lighterDay === true;
 }
 
-/** Gebuchte, auf Viertelstunden quantisierte Minuten des heutigen Tags. */
+/**
+ * GEARBEITete Quest-Minuten des heutigen Tags (Politur F5): der Chip zeigt
+ * ausschliesslich die Wirtschaftswahrheit — gearbeitete Minuten korrespon-
+ * dieren 1:1 mit den Marken (20 je 15 Min). Geplante Schaetzungen irrten
+ * hier frueher ('90/240' bei 0 Marken) und werden bewusst NICHT mehr
+ * angezeigt. // @req REQ-TCG-01, REQ-GJ-104
+ */
 function bookedQuantMinutes(state: VentureState, todayIso: string): number {
-  const gran = Math.max(1, Math.floor(timeblocks.slotGranularityMin)); // @req REQ-GJ-109
-  let sum = 0;
-  for (const task of state.tasks) {
-    if (task.scheduledDate !== todayIso) continue;
-    if (task.status === 'done') continue;
-    const est = Math.max(0, Math.floor(effectiveEstimateMin(task)));
-    sum += Math.max(gran, Math.floor(est / gran) * gran);
-  }
-  return Math.floor(sum);
+  return workedMinutesForDate(state, todayIso); // @req REQ-TCG-01 — gearbeitet, nicht geplant
 }
 
 /** Existiert mindestens ein DEPS-offener, unbezahlter UND bezahlbarer Knoten? */
@@ -235,10 +232,10 @@ export default function HeaderHub(props: HeaderHubProps) {
         <span>/</span>
         <span>{Math.floor(dayLoad.limit)}</span>
       </span>
-      <span className={chipClass} title={`Gebuchte Minuten gegenüber dem Tages-Deckel (${Math.floor(pacing.dailyFullYieldMinutes)})`}>
+      <span className={chipClass} title="Gearbeitete Quest-Minuten heute — je 15 Minuten zahlen 20 Marken">
         <Timer size={12} aria-hidden="true" className="shrink-0 text-[rgba(148,163,184,0.7)]" />
         <span>Zeit</span>
-        <span className="tabular-nums text-[#F1F5F9]">{bookedQuantMinutes(state, todayIso)}</span>
+        <span data-testid="cockpit-worked-minutes" className="tabular-nums text-[#F1F5F9]">{bookedQuantMinutes(state, todayIso)}</span>
         <span>/</span>
         <span>{Math.floor(pacing.dailyFullYieldMinutes)}</span>
         <span>Min.</span>

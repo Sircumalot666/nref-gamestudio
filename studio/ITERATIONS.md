@@ -161,7 +161,7 @@ export interface JamSave {
 
 export interface JamTask {
   id: string; label: string; createdAt: number;
-  doneAt?: number;                          // gesetzt =完结, Record friert ein
+  doneAt?: number;                          // gesetzt =, Record friert ein
   dueTs?: number;                           // rein informativ → violett (NREF: nie sanktioniert)
   groupId?: string;                         // frei wählbares Ziel-Bundle (Sterngruppe)
 }
