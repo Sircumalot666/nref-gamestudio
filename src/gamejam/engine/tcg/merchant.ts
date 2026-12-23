@@ -28,13 +28,14 @@ const ROTATION_RARITIES: readonly TcgRarity[] = ['rare', 'epic', 'legendary']; /
 export function offersForDay(
   dayKey: string,
   tcgState: Pick<TcgState, 'owned'>,
+  includeWave2 = false,
 ): readonly TcgMerchantOffer[] {
   const rng = mulberry32(hashString(`tcg-merchant:${dayKey}`)); // @req REQ-TCG-05
   const offers: TcgMerchantOffer[] = []; // @req REQ-TCG-05
   for (const rarity of ROTATION_RARITIES) {
-    const candidates = allCards().filter(
+    const candidates = allCards(includeWave2).filter(
       (card) => card.rarity === rarity && !isPlaysetComplete(tcgState, card.id),
-    ); // @req REQ-TCG-05
+    ); // @req REQ-TCG-05, REQ-TCG-18
     if (candidates.length === 0) continue; // @req REQ-TCG-05 — Tier erschöpft: ehrlich aussetzen
     const chosen = candidates[Math.floor(rng() * candidates.length) % candidates.length]; // @req REQ-TCG-05
     offers.push({

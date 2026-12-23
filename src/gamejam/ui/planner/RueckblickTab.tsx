@@ -21,9 +21,11 @@ import {
   Link2,
   ListChecks,
   ListTodo,
+  Medal,
   Mountain,
   Package,
   Star,
+  Sword,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '../cn.ts';
@@ -96,6 +98,11 @@ export function RueckblickTab({ state, gate, onOpenWeeklyReview }: RueckblickTab
     { key: 'goals', value: stats.goalsImmortalized, caption: 'Leitsterne', icon: Star, hue: warm ? '#F59E0B' : '#94A3B8' }, // @req REQ-GJ-93
     { key: 'sparks', value: stats.sparksParked, caption: 'Funken', icon: Lightbulb, hue: '#A78BFA' }, // @req REQ-GJ-93
     { key: 'chains', value: stats.chainsCompleted, caption: 'Ketten', icon: Link2, hue: '#38BDF8' }, // @req REQ-GJ-93
+    // Aether-Chronik (Stufe 3): TCG-Erfolgskarten als Kumulativa. // @req REQ-TCG-22
+    { key: 'tcg-packs', value: stats.tcgPacksOpened, caption: 'Packs', icon: Package, hue: '#F59E0B' }, // @req REQ-TCG-22
+    { key: 'tcg-collection', value: stats.tcgCollectionUnique, caption: `Sammlung/${stats.tcgCollectionTotal}`, icon: Star, hue: '#F59E0B' }, // @req REQ-TCG-22
+    { key: 'tcg-bosses', value: stats.tcgBossesDefeated, caption: 'Bosse', icon: Sword, hue: '#F59E0B' }, // @req REQ-TCG-22
+    { key: 'tcg-seals', value: stats.tcgSealsWon, caption: 'Siegel', icon: Medal, hue: '#A78BFA' }, // @req REQ-TCG-22
   ];
 
   const chronicle = [...state.grandGoalChronicle].sort((a, b) => a.completedAtMs - b.completedAtMs); // @req REQ-GJ-93

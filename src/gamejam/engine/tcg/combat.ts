@@ -42,13 +42,14 @@ export interface CombatState {
   phase: 'mulligan' | 'playing' | 'attack' | 'won' | 'lost'; // @req REQ-TCG-10
   player: BattleSide; // @req REQ-TCG-11
   enemy: BattleSide; // Boss-Minions (Drohnen etc.) // @req REQ-TCG-11
-  boss: { cfgId: string; name: string; hp: number; maxHp: number; armor: number; atk: number; cycleIdx: number }; // @req REQ-TCG-12
+  boss: { cfgId: string; name: string; hp: number; maxHp: number; armor: number; atk: number; cycleIdx: number; phase: 'single' | 'bastion' | 'storm' }; // @req REQ-TCG-12, REQ-TCG-17
   hand: string[]; // Karten-Ids // @req REQ-TCG-10
   deck: string[]; // Ziehstapel (fertig gemischt) // @req REQ-TCG-10
   energy: number; // @req REQ-TCG-10
   reserved: number; // Reserve-Kristalle // @req REQ-TCG-10
   cardsPlayedThisTurn: number; // Kaskade-Zaehler // @req REQ-TCG-11
   mulliganUsed: boolean; // @req REQ-TCG-10
+  seals: readonly string[]; // aktive Herausforderungs-Siegel // @req REQ-TCG-19
   log: readonly string[]; // Kampf-Log (Klartext) // @req REQ-TCG-14
   winner: 'player' | 'boss' | null; // @req REQ-TCG-10
   nextUid: number; // Instanz-Zaehler (persistent im State) // @req REQ-TCG-11
@@ -68,11 +69,14 @@ const AURA_TABLE: Readonly<Record<string, { atk?: number; hp?: number }>> = {
   'schwarm-herdstimme': { atk: 1 }, // @req REQ-TCG-11
   'schwarm-vegetativesnetz': { hp: 1 }, // @req REQ-TCG-11
   'neutral-teleskoptechniker': { hp: 1 }, // @req REQ-TCG-11
+  'w2-bastion-kathedrale': { hp: 1 }, // @req REQ-TCG-18
+  'w2-kaskade-tiefenkoenigin': { hp: 2 }, // @req REQ-TCG-18
+  'w2-schwarm-ewigmutter': { atk: 1 }, // @req REQ-TCG-18
 };
 
 /** Echo-Effekte bei Zerstoerung. // @req REQ-TCG-11 */
-type EchoFn = (state: Draft, source: BattleCreature) => void;
-const ECHO_TABLE: Readonly<Record<string, EchoFn>> = {
+export type EchoFn = (state: Draft, source: BattleCreature) => void;
+export const ECHO_TABLE: Readonly<Record<string, EchoFn>> = {
   'bastion-feldscher': (draft) => { healHero(draft, 2); }, // @req REQ-TCG-11
   'bastion-obsidanwacht': (draft) => { damageBossRaw(draft, 4); }, // @req REQ-TCG-11
   'kaskade-nebelweber': (draft) => { healHero(draft, 2); }, // @req REQ-TCG-11
@@ -82,6 +86,10 @@ const ECHO_TABLE: Readonly<Record<string, EchoFn>> = {
   'schwarm-koeniginwisper': (draft) => { summonToken(draft, 'Brutling', 2, 2, 1); }, // @req REQ-TCG-11
   'schwarm-mutterschwarm': (draft) => { summonToken(draft, 'Brutling', 3, 2, 1); }, // @req REQ-TCG-11
   'neutral-versorgungsdrohne': (draft) => { drawCards(draft, 1); }, // @req REQ-TCG-11
+  'w2-bastion-gildenmeister': (draft) => { drawCards(draft, 2); }, // @req REQ-TCG-18
+  'w2-kaskade-ewigquell': (draft) => { healHero(draft, 8); }, // @req REQ-TCG-18
+  'w2-schwarm-brutkoenig': (draft) => { summonToken(draft, 'Brutling', 2, 2, 1); }, // @req REQ-TCG-18
+  'w2-schwarm-ewigmutter': (draft) => { summonToken(draft, 'Brutling', 3, 2, 1); }, // @req REQ-TCG-18
 };
 
 /** Zauber-Wirkung je Karte. // @req REQ-TCG-11 */
@@ -102,6 +110,14 @@ const SPELL_TABLE: Readonly<Record<string, SpellFn>> = {
   'schwarm-sauresprenge': (draft, mag, target) => { dealDamage(draft, mag, target, false); }, // @req REQ-TCG-11
   'schwarm-implosionsritus': (draft, mag, target) => { dealDamage(draft, Math.max(1, mag - 3), target, false); drawCards(draft, 1); }, // mag=13 // @req REQ-TCG-11
   'neutral-aetherlinse': (draft) => { drawCards(draft, 2); }, // @req REQ-TCG-11
+  'w2-bastion-ritterrufer': (draft) => { summonToken(draft, 'Turmwache', 2, 2, 2); }, // @req REQ-TCG-18
+  'w2-bastion-ramschart': (draft, mag, target) => { dealDamage(draft, mag, target, false); }, // @req REQ-TCG-18
+  'w2-kaskade-nebelruf': (draft) => { drawCards(draft, 2); }, // @req REQ-TCG-18
+  'w2-kaskade-maelstrom': (draft, mag) => { damageAllEnemyMinions(draft, mag); }, // @req REQ-TCG-18
+  'w2-schwarm-giftwolke': (draft, mag) => { damageAllEnemyMinions(draft, mag); }, // @req REQ-TCG-18
+  'w2-schwarm-saeurespucker': (draft, mag, target) => { dealDamage(draft, mag, target, false); }, // @req REQ-TCG-18
+  'w2-neutral-sternkarte': (draft, mag) => { drawCards(draft, 1); healHero(draft, Math.max(1, mag - 3)); }, // mag=5 // @req REQ-TCG-18
+  'w2-neutral-aetherschleier': (draft, mag) => { buffTeam(draft, 0, Math.round(mag / 3), 0); }, // +3 Ruestung alle // @req REQ-TCG-18
 };
 
 /** Ziel-Optionen eines Zaubers (UI-Fuehrung). // @req REQ-TCG-11 */
@@ -125,7 +141,16 @@ export function spellTargetOptions(cardId: string): readonly ('boss' | 'minion' 
     case 'kaskade-zeitfluss':
     case 'schwarm-brutgrube':
     case 'neutral-aetherlinse':
-      return ['none']; // @req REQ-TCG-11
+    case 'w2-bastion-ritterrufer':
+    case 'w2-kaskade-nebelruf':
+    case 'w2-kaskade-maelstrom':
+    case 'w2-schwarm-giftwolke':
+    case 'w2-neutral-sternkarte':
+    case 'w2-neutral-aetherschleier':
+      return ['none']; // @req REQ-TCG-11, REQ-TCG-18
+    case 'w2-bastion-ramschart':
+    case 'w2-schwarm-saeurespucker':
+      return ['boss', 'minion']; // @req REQ-TCG-18
     default:
       return ['none']; // @req REQ-TCG-11
   }
@@ -247,7 +272,7 @@ function destroyCreature(draft: Draft, creature: BattleCreature): void {
   if (echo !== undefined && side === draft.player) echo(draft, creature); // @req REQ-TCG-11 — Echo der SPIELER-Kreaturen
 }
 
-function creatureName(_draft: Draft, creature: BattleCreature): string {
+export function creatureName(_draft: Draft, creature: BattleCreature): string {
   if (creature.cardId.startsWith('token-')) return 'Wesen'; // @req REQ-TCG-11
   return cardById(creature.cardId)?.name ?? 'Wesen'; // @req REQ-TCG-11
 }
@@ -317,30 +342,36 @@ export function bossConfig(bossId: string) {
  * Startet einen Kampf: gemischtes Deck (Seed+Nonce), 4 Startkarten, Energie 2,
  * Boss bei vollem HP. // @req REQ-TCG-10, REQ-TCG-12
  */
-export function startBattle(deckCards: readonly string[], seed: number, bossId: string): CombatState {
+export function startBattle(deckCards: readonly string[], seed: number, bossId: string, seals: readonly string[] = []): CombatState {
   const cfg = tcg.combat; // @req REQ-TCG-10
   const bossCfg = bossConfig(bossId); // @req REQ-TCG-12
   if (bossCfg === null) throw new Error(`Unbekannter Boss: ${bossId}`); // @req REQ-TCG-12
   const deck = shuffleWithSeed(deckCards, seed); // @req REQ-TCG-10
-  const hand = deck.splice(0, cfg.openingHand); // @req REQ-TCG-10
-  const state: Draft = {    turn: 1, // @req REQ-TCG-10
+  const narrow = seals.includes('schmalerStart'); // @req REQ-TCG-19
+  const openingSize = narrow ? 3 : cfg.openingHand; // @req REQ-TCG-19
+  const startEnergy = narrow ? 1 : cfg.energyStart; // @req REQ-TCG-19
+  const hand = deck.splice(0, openingSize); // @req REQ-TCG-10, REQ-TCG-19
+  const steelSkin = seals.includes('stahlhaut'); // @req REQ-TCG-19
+  const earlyStorm = seals.includes('fruehsturm'); // @req REQ-TCG-19
+  const state: Draft = {
+    turn: 1, // @req REQ-TCG-10
     phase: 'mulligan', // @req REQ-TCG-10
     player: { slots: [null, null, null], hp: cfg.playerHp, armor: 0 }, // @req REQ-TCG-11
     enemy: { slots: [null, null, null], hp: 0, armor: 0 }, // @req REQ-TCG-11
-    boss: { cfgId: bossCfg.id, name: bossCfg.name, hp: bossCfg.hp, maxHp: bossCfg.hp, armor: 0, atk: bossCfg.id === 'boss4' ? 3 : 0, cycleIdx: 0 }, // @req REQ-TCG-12
+    boss: { cfgId: bossCfg.id, name: bossCfg.name, hp: bossCfg.hp, maxHp: bossCfg.hp, armor: steelSkin ? 6 : 0, atk: bossCfg.id === 'boss4' ? (earlyStorm ? 5 : 3) : earlyStorm ? 2 : 0, cycleIdx: 0, phase: bossCfg.id === 'boss6' ? 'bastion' : 'single' }, // @req REQ-TCG-12, REQ-TCG-17, REQ-TCG-19
     hand, // @req REQ-TCG-10
     deck, // @req REQ-TCG-10
-    energy: cfg.energyStart, // @req REQ-TCG-10
+    energy: startEnergy, // @req REQ-TCG-10, REQ-TCG-19
     reserved: 0, // @req REQ-TCG-10
     cardsPlayedThisTurn: 0, // @req REQ-TCG-11
     mulliganUsed: false, // @req REQ-TCG-10
-    log: [`Kampf gegen ${bossCfg.name} beginnt.`], // @req REQ-TCG-14
+    seals, // @req REQ-TCG-19
+    log: [`Kampf gegen ${bossCfg.name} beginnt.${seals.length > 0 ? ` Siegel: ${seals.join(', ')}.` : ''}`], // @req REQ-TCG-14
     winner: null, // @req REQ-TCG-10
     nextUid: 1, // @req REQ-TCG-11
   };
   return freeze(clone(state)); // @req REQ-TCG-10
 }
-
 /** Selektiver Mulligan: getauschte Karten wandern unter den Stapel. // @req REQ-TCG-10 */
 export function applyMulligan(state: CombatState, handIndices: readonly number[]): CombatState {
   if (state.phase !== 'mulligan' || state.mulliganUsed) return state; // @req REQ-TCG-10 — einmalig

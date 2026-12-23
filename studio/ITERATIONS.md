@@ -2421,3 +2421,38 @@ Quelle: studio/GAME_VISION.md §§5,6 (Stufe 2). Alle Spielwerte ausschliesslich
 ### REQ-TCG-16 — Save-Additiva & Abnahme
 - Neue tcg-Felder: `savedDecks[<=3]`, `activeDeckId`, `bossVictories[]`, `giftPacks`, `cardBacks[]`, `battleSeed`/`battleSeq`. Version bleibt 4; Neutral-Load = leere Decks (Starter aktiv), korrupte Felder verwerfen den Gesamtstand.
 - Abnahme: tsc 0 -> Vitest gesamt gruen (inkl. Deck-Matrix, 10.000-Haende-Brick-Rate < 2 %, Starter besiegt Boss 1, je Schluesselwort, Boss-Determinismus, Reward-Ledger) -> Build gruen -> Glyphen 0/0 -> E2E `tcg-stage2.spec.ts` (Deck umbauen & speichern -> Boss 1 mit Starter-Deck -> Intent sichtbar -> Sieg & Belohnung -> Reload-Persistenz -> Screenshots) + `tcg-stage1.spec.ts` + Legacy-Batterie gruen -> Thesis 15/15 via dist-thesis (ENV-Pin, Hash-Divergenz, SHA) -> Deploy :4173 SHA-bewiesen -> HANDOFF-Update.
+
+---
+
+# Sprint TCG Stufe 3 — Endspiel: Boss 5-6, Welle II, Siegel, Meilensteine & Rueckblick (REQ-TCG-17..23)
+
+Quelle: studio/GAME_VISION.md §§4,5,6 (Stufe 3). Alle Werte ausschliesslich in `src/gamejam/config/jamParameters.ts` (Block `tcg`, je Key `// @req REQ-TCG-...`). Save additiv (Version 4).
+
+### REQ-TCG-17 — Boss 5 & 6 (Endspiel-Leiter)
+- 5 `Spiegel-Konstrukt` 48 HP: Zyklus `mirrorMiddle` (klont die MITTLERE eigene Kreatur als Spiegelbild auf die feindliche Mittelposition; der Spiegel schlaegt je Boss-Zug den Helden mit seiner ATK) / `attack6`. Erst-Sieg: Welle II frei (24 Karten / 42 Kopien) .
+- 6 `Aether-Architekt` 56 HP, 2 Phasen: Phase 1 `Bastion` (Ruestung +6 / Angriff 6); ab <= 28 HP Phase 2 `Kaskaden-Sturm` (Sturm-Surge: Held 7 + alle eigenen Kreaturen 2, ATK eskaliert +1 je Sturm-Zug). Erst-Sieg: 1 Legend-Wildcard + Siegel-Modus frei.
+- Intent-Chips zeigen die AKTUELLE Phase; 2-Zeilen-Tipps je Boss.
+
+### REQ-TCG-18 — Welle II (24 Karten / 42 Kopien)
+- Verteilung: 3 Fraktionen je 7 (2 C, 2 R, 1 E, 2 L) + 3 Neutrale (1 C, 1 R, 1 E); Playsets C/R/E x2, L x1 => 42 Kopien; Budget/NWO-Regeln identisch Stufe 1.
+- Freischaltung: erst nach Boss-5-Sieg in Pack-Pools, Haendler, Crafting und Album sichtbar (vorher ehrlich ausgeblendet); Sammlungs-Zaehlung wird X/84.
+- Determinismus: Welle-II-Karten wandern in DIESELBEN Seeded-Stroeme (kein zweiter Zufallskanal).
+
+### REQ-TCG-19 — Herausforderungs-Siegel & Prismatik-Rahmen
+- 3 optionale Siegel (VOR Kampf aktivierbar, Klartext-Wirkung): `Stahlhaut` (Boss startet mit +6 Ruestung, Minions +1), `Fruehsturm` (Boss-ATK +2 ab Beginn; Eskalations-Bosseskaliert JEDEN Zug), `Schmaler Start` (Opening-Hand 3, Start-Energie 1).
+- Sieg MIT aktivem Siegel: Ledger `seal:<id>` exactly-once; Belohnung = Prismatik-Foil-Rahmen fuer ALLE Karten des siegreichen Decks (Union in `prismFrames`, kosmetisch, kein Power-Creep).
+- Siegel-Modus erst nach Boss-5-Ertsieg sichtbar/aktivierbar (parallele Endspiel-Freischaltung neben Welle II; Boss 6 ist das natuerliche Siegel-Jagdrevier).
+
+### REQ-TCG-20 — Album-Meilensteine & Kosmetik-Wahl
+- Meilensteine (einmalig, Ledger): 20 einzigartige Karten -> Kartenruecken II + 30 Staub; 40 -> Brett-Stil II + 60 Staub; 60 -> Kartenruecken III + 100 Staub; JE komplette Fraktion (Playset voll) -> 50 Staub.
+- UI: Meilenstein-Leiste im Album + Wahl des aktiven Kartenrückens/Brett-Stils aus den freigeschalteten (`activeCardBack`/`activeBoardStyle`).
+
+### REQ-TCG-21 — Taegliches Boss-Kopfgeld
+- JEDE Boss-Niederlage (auch Praxislauf) zahlt +25 Staub GENAU 1x je Kalendertag (Ledger `bountyDays`); Klartext-Banner in der Arena.
+
+### REQ-TCG-22 — Rueckblick-Anbindung
+- `computeRecapStats` erweitert (gleiche Funktion, additive Felder): Packs geoeffnet, Sammlung X/84, besiegte Bosse, gewonnene Siegel — als eigene TCG-Erfolgskarte im Cockpit-`Rueckblick`-Modal (Zeitraum-Schalter laesst Kumulativa unangetastet).
+
+### REQ-TCG-23 — Save-Additiva & Abnahme
+- Neue tcg-Felder: `sealsWon[]`, `prismFrames[]`, `milestoneLedger[]`, `bountyDays[]`, `activeCardBack`, `activeBoardStyle`. Version bleibt 4; Neutral-Load = leere Endspiel-Domaene; korrupte Felder verwerfen den Gesamtstand.
+- Abnahme: tsc 0 -> Vitest gesamt gruen (Welle-II-Gating, Spiegel-Klon, Phasenwechsel, Siegel-Wirkung/Ledger/Frames-Union, Meilensteine, Kopfgeld-Idempotenz, Recap-Felder, Roundtrip) -> Build gruen -> Glyphen 0/0 -> E2E `tcg-stage3.spec.ts` (Boss 5 -> Welle II -> Boss 6 mit Siegel -> Frames -> Meilenstein -> Rueckblick -> Reload -> Shots) + stage1/2 + Legacy gruen -> Thesis 15/15 via dist-thesis (ENV-Pin, Hash-Divergenz, SHA) -> Deploy :4173 SHA-bewiesen -> HANDOFF-Update + Abschlussbericht.

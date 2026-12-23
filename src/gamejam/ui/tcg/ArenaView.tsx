@@ -33,9 +33,12 @@ import { CardFrame } from './CardFrame.tsx';
 export interface ArenaViewProps {
   activeDeckCards: readonly string[];
   defeatedBosses: readonly string[];
+  sealsUnlocked: boolean; // @req REQ-TCG-19 — nach Boss-6-Erstsieg
+  bountyAvailable: boolean; // @req REQ-TCG-21 — Kopfgeld heute noch frei
   gate: SenseGate;
   onStartBattle: () => number; //_nonce-Zug (Journal) // @req REQ-TCG-10
   onClaimVictory: (bossId: string) => { accepted: boolean; firstWin: boolean }; // @req REQ-TCG-13
+  onClaimSeal: (sealId: string, deckCards: readonly string[]) => { accepted: boolean; firstWin: boolean }; // @req REQ-TCG-19
   onSound: (cue: 'hit' | 'win' | 'loss' | 'flip') => void;
   onGoDeckbuilder: () => void;
 }
@@ -43,13 +46,14 @@ export interface ArenaViewProps {
 type Screen = 'ladder' | 'battle';
 
 export function ArenaView(props: ArenaViewProps) {
-  const { activeDeckCards, defeatedBosses, gate, onStartBattle, onClaimVictory, onSound, onGoDeckbuilder } = props;
+  const { activeDeckCards, defeatedBosses, sealsUnlocked, bountyAvailable, gate, onStartBattle, onClaimVictory, onClaimSeal, onSound, onGoDeckbuilder } = props;
   const instant = gate.transitionMs === 0;
   const [screen, setScreen] = useState<Screen>('ladder');
   const [bossId, setBossId] = useState<string>('boss1');
   const [battle, setBattle] = useState<CombatState | null>(null);
   const [selectedHand, setSelectedHand] = useState<number | null>(null);
   const [mulliganSelection, setMulliganSelection] = useState<Set<number>>(new Set());
+  const [activeSeals, setActiveSeals] = useState<readonly string[]>([]); // @req REQ-TCG-19
 
   const ladder = useMemo(() => bossLadder(), []); // @req REQ-TCG-14
   const unlockedThrough = useMemo(() => {
@@ -66,12 +70,12 @@ export function ArenaView(props: ArenaViewProps) {
       const nonce = onStartBattle(); // @req REQ-TCG-10 — Journal-Nonce
       const seed = (0x9e3779b9 ^ (nonce * 2654435761)) >>> 0; // @req REQ-TCG-10
       setBossId(targetBossId); // @req REQ-TCG-14
-      setBattle(startBattle(activeDeckCards, seed, targetBossId)); // @req REQ-TCG-10
+      setBattle(startBattle(activeDeckCards, seed, targetBossId, activeSeals)); // @req REQ-TCG-10, REQ-TCG-19
       setSelectedHand(null); // @req REQ-TCG-14
       setMulliganSelection(new Set()); // @req REQ-TCG-14
       setScreen('battle'); // @req REQ-TCG-14
     },
-    [activeDeckCards, onStartBattle],
+    [activeDeckCards, activeSeals, onStartBattle],
   );
 
   // Sieg/Niederlage-Cues genau einmal pro Phase-Wechsel.
@@ -82,6 +86,7 @@ export function ArenaView(props: ArenaViewProps) {
     if (battle.winner === 'player') {
       onSound('win'); // @req REQ-TCG-14
       onClaimVictory(bossId); // @req REQ-TCG-13 — Ledger bewacht Double
+      for (const seal of activeSeals) onClaimSeal(seal, activeDeckCards); // @req REQ-TCG-19 — Frames-Union, Ledger bewacht
     } else if (battle.winner === 'boss') {
       onSound('loss'); // @req REQ-TCG-14
     }
@@ -122,8 +127,8 @@ export function ArenaView(props: ArenaViewProps) {
                   attempted = playCard(staged, i, 0, { kind: 'none' }); // @req REQ-TCG-14
                 } else if (options.includes('boss')) {
                   attempted = playCard(staged, i, 0, { kind: 'boss' }); // @req REQ-TCG-14
-                } else if (options.includes('self')) {
-                  attempted = playCard(staged, i, 0, { kind: 'allySelf' }); // @req REQ-TCG-14
+                } else if (options.includes('self') && staged.player.hp < tcg.combat.playerHp) {
+                  attempted = playCard(staged, i, 0, { kind: 'allySelf' }); // @req REQ-TCG-14 — Heilung nur bei echtem Schaden
                 }
                 if (attempted !== staged) {
                   staged = attempted; // @req REQ-TCG-14
@@ -134,20 +139,26 @@ export function ArenaView(props: ArenaViewProps) {
               if (!played) break; // @req REQ-TCG-14
             }
           }
-          const attacking = staged.phase === 'playing' ? enterAttackPhase(staged) : staged; // @req REQ-TCG-14
-          let fighting = attacking; // @req REQ-TCG-14
-          let attackBudget = 6; // @req REQ-TCG-14 testhook — 3 Slots x 2 Sicherheit
-          for (;;) {
-            if (attackBudget-- <= 0) break; // @req REQ-TCG-14 testhook
-            const attacker = fighting.player.slots.find(
-              (c): c is NonNullable<typeof c> => c !== null && !c.attackedThisTurn && effectiveAttack(fighting.player, c.uid) > 0, // @req REQ-TCG-14
-            );
-            if (attacker === undefined) break; // @req REQ-TCG-14
-            const next = attackWith(fighting, attacker.uid, { kind: 'boss' }); // @req REQ-TCG-14
-            if (next === fighting) break; // @req REQ-TCG-14 — Refusion: Stille brechen
-            fighting = next; // @req REQ-TCG-14
-          }
-          return endPlayerTurn(fighting, executeBossTurn); // @req REQ-TCG-12
+        const attacking = staged.phase === 'playing' ? enterAttackPhase(staged) : staged; // @req REQ-TCG-14
+        let fighting = attacking; // @req REQ-TCG-14
+        let attackBudget = 6; // @req REQ-TCG-14 testhook — 3 Slots x 2 Sicherheit
+        for (;;) {
+          if (attackBudget-- <= 0) break; // @req REQ-TCG-14 testhook
+          const attacker = fighting.player.slots.find(
+            (c): c is NonNullable<typeof c> => c !== null && !c.attackedThisTurn && effectiveAttack(fighting.player, c.uid) > 0, // @req REQ-TCG-14
+          );
+          if (attacker === undefined) break; // @req REQ-TCG-14
+          // Strategie (Stufe 3): Bedrohungen zuerst — linkester feindlicher
+          // Minion (Spiegel/Drohne) vor dem Boss. // @req REQ-TCG-17
+          const threat = fighting.enemy.slots.find((c): c is NonNullable<typeof c> => c !== null); // @req REQ-TCG-17
+          const target = threat !== undefined
+            ? ({ kind: 'minion', uid: threat.uid } as const) // @req REQ-TCG-17
+            : ({ kind: 'boss' } as const); // @req REQ-TCG-14
+          const next = attackWith(fighting, attacker.uid, target); // @req REQ-TCG-14
+          if (next === fighting) break; // @req REQ-TCG-14 — Refusion: Stille brechen
+          fighting = next; // @req REQ-TCG-14
+        }
+        return endPlayerTurn(fighting, executeBossTurn); // @req REQ-TCG-12
         } catch {
           return current; // @req REQ-TCG-14 testhook — Anomalie: unveränderter Stand
         }
@@ -188,6 +199,36 @@ export function ArenaView(props: ArenaViewProps) {
           <h2 className="text-sm font-semibold text-[#F1F5F9]">Arena</h2>
           <p className="text-[11px] text-[#94A3B8]">Niederlage kostet nichts — nur Kontertipps.</p>
         </header>
+        {/* Taegliches Boss-Kopfgeld (Klartext-Banner). // @req REQ-TCG-21 */}
+        <p data-testid="tcg-bounty-banner" className={cn('text-[11px]', bountyAvailable ? 'text-[#F59E0B]' : 'text-[#94A3B8]')}>
+          {bountyAvailable ? 'Kopfgeld bereit: +25 Staub fuer den naechsten Boss-Sieg.' : 'Kopfgeld heute bereits erhalten.'}
+        </p>
+        {/* Siegel-Auswahl (nach Boss 6). // @req REQ-TCG-19 */}
+        {sealsUnlocked && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[rgba(167,139,250,0.3)] bg-[#121826]/70 p-2" data-testid="tcg-seal-selector">
+            <span className="text-[10px] text-[#94A3B8]">Herausforderungs-Siegel:</span>
+            {tcg.seals.map((seal) => {
+              const active = activeSeals.includes(seal.id); // @req REQ-TCG-19
+              return (
+                <button
+                  key={seal.id}
+                  type="button"
+                  data-testid={`tcg-seal-${seal.id}`}
+                  aria-pressed={active}
+                  title={seal.effect}
+                  onClick={() => setActiveSeals((prev) => (active ? prev.filter((s) => s !== seal.id) : [...prev, seal.id]))}
+                  className={cn(
+                    'rounded-md border px-2 py-0.5 text-[10px]',
+                    instant ? 'transition-none' : 'transition-colors duration-200',
+                    active ? 'border-[rgba(167,139,250,0.7)] bg-[rgba(167,139,250,0.15)] text-[#A78BFA]' : 'border-[rgba(148,163,184,0.2)] text-[#94A3B8]',
+                  )}
+                >
+                  {seal.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {ladder.map((boss, index) => {
             const locked = index + 1 > unlockedThrough; // @req REQ-TCG-14
@@ -213,7 +254,7 @@ export function ArenaView(props: ArenaViewProps) {
                 </span>
                 <span className="text-[10px] tabular-nums text-[#94A3B8]">{Math.floor(boss.hp)} HP</span>
                 <span className="text-[10px] text-[#94A3B8]">
-                  {beaten ? 'Besiegt — Praxislauf ohne Loot' : locked ? 'Besiege eerst den Vorigen' : 'Bereit'}
+                  {beaten ? 'Besiegt — Praxislauf ohne Loot' : locked ? 'Besiege erst den Vorigen' : 'Bereit'}
                 </span>
               </button>
             );
@@ -235,6 +276,11 @@ export function ArenaView(props: ArenaViewProps) {
         <span className="flex items-center gap-2 text-xs font-semibold text-[#F1F5F9]">
           <Swords size={13} className="text-[#F59E0B]" aria-hidden="true" />
           {battle.boss.name}
+          {battle.boss.phase !== 'single' && (
+            <span data-testid="tcg-boss-phase" className="rounded-full border border-[rgba(167,139,250,0.5)] bg-[rgba(167,139,250,0.12)] px-1.5 py-0.5 text-[9px] text-[#A78BFA]">
+              {battle.boss.phase === 'bastion' ? 'Phase 1: Bastion' : 'Phase 2: Sturm'}
+            </span>
+          )}
           <span className="tabular-nums text-[#94A3B8]">
             {Math.floor(battle.boss.hp)}/{Math.floor(battle.boss.maxHp)} HP
             {battle.boss.armor > 0 && <span className="ml-1 text-[#38BDF8]"><Shield size={10} className="inline" aria-hidden="true" /> {Math.floor(battle.boss.armor)}</span>}

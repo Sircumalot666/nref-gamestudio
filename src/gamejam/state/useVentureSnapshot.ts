@@ -204,6 +204,8 @@ import {
 } from '../engine/tcg/collection.ts'; // @req REQ-TCG-02, REQ-TCG-03
 import { validateDeck } from '../engine/tcg/deck.ts'; // @req REQ-TCG-09
 import { bossConfig as tcgBossConfig } from '../engine/tcg/combat.ts'; // @req REQ-TCG-12
+import { isWave2Unlocked } from '../engine/tcg/collection.ts'; // @req REQ-TCG-18
+import { canClaimBounty, evaluateMilestones, unitePrismFrames } from '../engine/tcg/endgame.ts'; // @req REQ-TCG-20, REQ-TCG-21, REQ-TCG-19
 import {
   buyMerchantOffer as buyMerchantOfferInState,
   craftCardDirect as craftCardInState,
@@ -472,9 +474,10 @@ export function selectTcg(state: VentureState): TcgState {
   return state.tcg; // @req REQ-TCG-04
 }
 
-/** Sammlungs-Fortschritt: einzigartige Karten / Setgroesse (ganzzahlig). // @req REQ-TCG-02 */
+/** Sammlungs-Fortschritt: einzigartige Karten / Setgroesse (Welle II bewusst). // @req REQ-TCG-02, REQ-TCG-18 */
 export function selectTcgCollectionProgress(state: VentureState): { unique: number; total: number } {
-  return { unique: uniqueOwnedCount(state.tcg), total: totalSetSize() }; // @req REQ-TCG-02
+  const wave2 = isWave2Unlocked(state.tcg.bossVictories); // @req REQ-TCG-18
+  return { unique: uniqueOwnedCount(state.tcg, wave2), total: totalSetSize(wave2) }; // @req REQ-TCG-18
 }
 
 /** Siegelring-Fortschritt: Packs bis zur naechsten Wildcard (X/5). // @req REQ-TCG-03 */
@@ -488,7 +491,7 @@ export function selectTcgMerchantOffers(
   nowMs: number,
 ): readonly { cardId: string; price: number; sold: boolean }[] {
   const dayKey = dayIsoOf(nowMs); // @req REQ-TCG-05
-  return offersForDay(dayKey, state.tcg).map((offer) => ({
+  return offersForDay(dayKey, state.tcg, isWave2Unlocked(state.tcg.bossVictories)).map((offer) => ({
     cardId: offer.cardId, // @req REQ-TCG-05
     price: offer.price, // @req REQ-TCG-05
     sold: isOfferSold(state.tcg, dayKey, offer.cardId), // @req REQ-TCG-05
@@ -914,6 +917,12 @@ export interface VentureStoreActions {
   deleteTcgDeck(deckId: string): void; // @req REQ-TCG-09
   /** Erst-Sieg verbuchen (Ledger `boss:<id>`, Belohnung exactly-once). // @req REQ-TCG-13 */
   claimBossVictory(bossId: string): { accepted: boolean; firstWin: boolean }; // @req REQ-TCG-13
+  /** Siegel-Sieg verbuchen (Ledger + Prismatik-Frames-Union). // @req REQ-TCG-19 */
+  claimSealVictory(sealId: string, deckCards: readonly string[]): { accepted: boolean; firstWin: boolean }; // @req REQ-TCG-19
+  /** Meilensteine bewerten & beanspruchen (idempotent via Ledger). // @req REQ-TCG-20 */
+  claimTcgMilestones(): { dust: number; claims: number }; // @req REQ-TCG-20
+  /** Kosmetik-Wahl (Kartenruecken/Brett-Stil). // @req REQ-TCG-20 */
+  setTcgCosmetics(cosmetics: { cardBack?: string | null; boardStyle?: string | null }): void; // @req REQ-TCG-20
   /** Kampf-Nonce ziehen (Journal-Idiom, deterministische Seeds). // @req REQ-TCG-10 */
   drawBattleNonce(): number; // @req REQ-TCG-10
   /**
@@ -1969,7 +1978,7 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       if (tcgState.marks < effectivePrice) {
         return { accepted: false, refusal: 'tooPoor', opening: null }; // @req REQ-TCG-03 — null Diff
       }
-      const opened = openTcgPackPure(tcgState, kind, faction); // @req REQ-TCG-03
+      const opened = openTcgPackPure(tcgState, kind, faction, isWave2Unlocked(tcgState.bossVictories)); // @req REQ-TCG-03, REQ-TCG-18
       const mergedTcg: TcgState = {
         ...opened.state, // @req REQ-TCG-03 — owned/foiled/Counter/Journal
         marks: tcgState.marks - effectivePrice, // @req REQ-TCG-03
@@ -1995,6 +2004,12 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
         cardBacks: tcgState.cardBacks, // @req REQ-TCG-16
         battleSeed: tcgState.battleSeed, // @req REQ-TCG-16
         battleSeq: tcgState.battleSeq, // @req REQ-TCG-16
+        sealsWon: tcgState.sealsWon, // @req REQ-TCG-23
+        prismFrames: tcgState.prismFrames, // @req REQ-TCG-23
+        milestoneLedger: tcgState.milestoneLedger, // @req REQ-TCG-23
+        bountyDays: tcgState.bountyDays, // @req REQ-TCG-23
+        activeCardBack: tcgState.activeCardBack, // @req REQ-TCG-23
+        activeBoardStyle: tcgState.activeBoardStyle, // @req REQ-TCG-23
       };
       commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-03
       return { accepted: true, refusal: null, opening: opened.opening }; // @req REQ-TCG-03
@@ -2101,30 +2116,89 @@ export function createVentureStore(deps: VentureStoreDeps): VentureStore {
       };
       commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-09
     },
-    // Erst-Sieg: Ledger bewacht die Belohnung (exactly-once, Reload-fest).
-    // // @req REQ-TCG-13
+    // Erst-Sieg: Ledger bewacht die Belohnung (exactly-once, Reload-fest);
+    // Stufe 3: TAELLICHES Boss-Kopfgeld (+25 Staub, 1x je dayKey, auch
+    // Praxislaeufe). // @req REQ-TCG-13, REQ-TCG-21
     claimBossVictory: (bossId) => {
       const cfg = tcgBossConfig(bossId); // @req REQ-TCG-13
       if (cfg === null) return { accepted: false, firstWin: false }; // @req REQ-TCG-13
       const ledgerKey = `boss:${bossId}`; // @req REQ-TCG-13
       const tcgState = state.tcg; // @req REQ-TCG-13
-      if (tcgState.bossVictories.includes(ledgerKey)) return { accepted: false, firstWin: false }; // @req REQ-TCG-13 — Praxis-Sieg
+      const firstWin = !tcgState.bossVictories.includes(ledgerKey); // @req REQ-TCG-13
+      const nowMs = actionNowMs(); // @req REQ-TCG-21
+      const dayKey = todayIso(nowMs); // @req REQ-TCG-21
+      const bountyEligible = canClaimBounty(tcgState, dayKey); // @req REQ-TCG-21
+      if (!firstWin && !bountyEligible) return { accepted: false, firstWin: false }; // @req REQ-TCG-13 — null Diff
       const reward = cfg.reward; // @req REQ-TCG-13
       const mergedTcg: TcgState = {
         ...tcgState, // @req REQ-TCG-13
-        dust: tcgState.dust + reward.dust, // @req REQ-TCG-13
+        dust: tcgState.dust + (firstWin ? reward.dust : 0) + (bountyEligible ? tcgParams.bounty.dust : 0), // @req REQ-TCG-13, REQ-TCG-21
         giftPacks: {
-          standard: tcgState.giftPacks.standard + reward.standardPacks, // @req REQ-TCG-13
-          fraction: tcgState.giftPacks.fraction + reward.fractionPacks, // @req REQ-TCG-13
-          prismatic: tcgState.giftPacks.prismatic + reward.prismaticPacks, // @req REQ-TCG-13
+          standard: tcgState.giftPacks.standard + (firstWin ? reward.standardPacks : 0), // @req REQ-TCG-13
+          fraction: tcgState.giftPacks.fraction + (firstWin ? reward.fractionPacks : 0), // @req REQ-TCG-13
+          prismatic: tcgState.giftPacks.prismatic + (firstWin ? reward.prismaticPacks : 0), // @req REQ-TCG-13
         },
-        cardBacks: reward.cardBack === null || tcgState.cardBacks.includes(reward.cardBack)
+        cardBacks: !firstWin || reward.cardBack === null || tcgState.cardBacks.includes(reward.cardBack)
           ? tcgState.cardBacks // @req REQ-TCG-13
           : [...tcgState.cardBacks, reward.cardBack], // @req REQ-TCG-13
-        bossVictories: [...tcgState.bossVictories, ledgerKey], // @req REQ-TCG-13
+        bossVictories: firstWin ? [...tcgState.bossVictories, ledgerKey] : tcgState.bossVictories, // @req REQ-TCG-13
+        bountyDays: bountyEligible ? [...tcgState.bountyDays, dayKey] : tcgState.bountyDays, // @req REQ-TCG-21
       };
       commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-13
-      return { accepted: true, firstWin: true }; // @req REQ-TCG-13
+      return { accepted: true, firstWin }; // @req REQ-TCG-13
+    },
+    // Siegel-Sieg: Ledger `seal:<id>` exactly-once; Prismatik-Frames-Union
+    // ueber die Karten des siegreichen Decks. // @req REQ-TCG-19
+    claimSealVictory: (sealId, deckCards) => {
+      const known = (tcgParams.seals as readonly { id: string }[]).some((seal) => seal.id === sealId); // @req REQ-TCG-19
+      if (!known) return { accepted: false, firstWin: false }; // @req REQ-TCG-19
+      const ledgerKey = `seal:${sealId}`; // @req REQ-TCG-19
+      const tcgState = state.tcg; // @req REQ-TCG-19
+      if (tcgState.sealsWon.includes(ledgerKey)) return { accepted: false, firstWin: false }; // @req REQ-TCG-19 — null Diff
+      const mergedTcg: TcgState = {
+        ...tcgState, // @req REQ-TCG-19
+        sealsWon: [...tcgState.sealsWon, ledgerKey], // @req REQ-TCG-19
+        prismFrames: unitePrismFrames(tcgState.prismFrames, deckCards), // @req REQ-TCG-19
+      };
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-19
+      return { accepted: true, firstWin: true }; // @req REQ-TCG-19
+    },
+    // Meilensteine: Bewertung gegen den Sammlungsstand, Claims atomar.
+    // // @req REQ-TCG-20
+    claimTcgMilestones: () => {
+      const wave2 = isWave2Unlocked(state.tcg.bossVictories); // @req REQ-TCG-20
+      const harvest = evaluateMilestones(state.tcg, uniqueOwnedCount(state.tcg, wave2), wave2); // @req REQ-TCG-20
+      if (harvest.claims.length === 0) return { dust: 0, claims: 0 }; // @req REQ-TCG-20 — null Diff
+      const mergedTcg: TcgState = {
+        ...state.tcg, // @req REQ-TCG-20
+        dust: state.tcg.dust + harvest.dust, // @req REQ-TCG-20
+        cardBacks: [...state.tcg.cardBacks, ...harvest.cardBacks], // @req REQ-TCG-20
+        milestoneLedger: [...state.tcg.milestoneLedger, ...harvest.claims], // @req REQ-TCG-20
+      };
+      // Brett-Stile leben in cardBacks-naechster Domäne: als Kosmetik-Stock
+      // fuehren wir sie UEBER cardBacks (gemeinsames Freischalt-Repertoire).
+      // // @req REQ-TCG-20
+      commit({ ...state, tcg: mergedTcg }); // @req REQ-TCG-20
+      return { dust: harvest.dust, claims: harvest.claims.length }; // @req REQ-TCG-20
+    },
+    // Kosmetik-Wahl: nur freigeschaltete Ids werden akzeptiert (null Diff sonst).
+    // // @req REQ-TCG-20
+    setTcgCosmetics: (cosmetics) => {
+      const tcgState = state.tcg; // @req REQ-TCG-20
+      let cardBack = tcgState.activeCardBack; // @req REQ-TCG-20
+      let boardStyle = tcgState.activeBoardStyle; // @req REQ-TCG-20
+      if (cosmetics.cardBack !== undefined) {
+        if (cosmetics.cardBack === null) cardBack = null; // @req REQ-TCG-20
+        else if (tcgState.cardBacks.includes(cosmetics.cardBack)) cardBack = cosmetics.cardBack; // @req REQ-TCG-20
+        else return; // @req REQ-TCG-20 — nicht freigeschaltet
+      }
+      if (cosmetics.boardStyle !== undefined) {
+        if (cosmetics.boardStyle === null) boardStyle = null; // @req REQ-TCG-20
+        else if (cosmetics.boardStyle === 'klassisch' || tcgState.milestoneLedger.includes(`milestone:unique40`)) boardStyle = cosmetics.boardStyle; // @req REQ-TCG-20 — klassisch immer frei
+        else return; // @req REQ-TCG-20
+      }
+      if (cardBack === tcgState.activeCardBack && boardStyle === tcgState.activeBoardStyle) return; // @req REQ-TCG-20 — null Diff
+      commit({ ...state, tcg: { ...tcgState, activeCardBack: cardBack, activeBoardStyle: boardStyle } }); // @req REQ-TCG-20
     },
     // Kampf-Nonce: Journal-Idiom — gleicher Stand + gleiche Nonce => gleicher Kampf.
     // // @req REQ-TCG-10

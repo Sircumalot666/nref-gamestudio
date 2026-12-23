@@ -84,6 +84,7 @@ import {
 } from './state/useVentureSnapshot.ts'; // @req REQ-TCG-04
 import type { TcgPackKind, TcgPackOpening } from './engine/tcg/tcgTypes.ts'; // @req REQ-TCG-03
 import type { MerchantBuyVerdict, CraftVerdict } from './engine/tcg/merchant.ts'; // @req REQ-TCG-05
+import { canClaimBounty } from './engine/tcg/endgame.ts'; // @req REQ-TCG-21
 
 /**
  * Reiz-Audio-Profil des zentralen Gain-Knotens (an senseGate gebundene
@@ -737,12 +738,17 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
                     gate={gate}
                     uniqueOwned={selectTcgCollectionProgress(state).unique}
                     totalCount={selectTcgCollectionProgress(state).total}
+                    includeWave2={state.tcg.bossVictories.includes('boss:boss5')} // @req REQ-TCG-18
+                    prismFrames={state.tcg.prismFrames} // @req REQ-TCG-19
                     onRedeemWildcard={handleRedeemWildcard}
+                    onClaimMilestones={() => actions.claimTcgMilestones()} // @req REQ-TCG-20
+                    onSetCosmetics={(cosmetics) => actions.setTcgCosmetics(cosmetics)} // @req REQ-TCG-20
                   />
                 ) : (
                   <DeckBuilderView
                     tcgState={state.tcg}
                     gate={gate}
+                    includeWave2={state.tcg.bossVictories.includes('boss:boss5')} // @req REQ-TCG-18
                     onSaveDeck={(name, cards) => {
                       const outcome = actions.saveTcgDeck(name, cards); // @req REQ-TCG-09
                       return { accepted: outcome.accepted, refusal: outcome.refusal }; // @req REQ-TCG-15
@@ -761,9 +767,12 @@ export function JamRoot({ sense, onSenseChange }: JamRootProps) {
                     : (tcgParams.starterDeck as readonly string[]) // @req REQ-TCG-15
                 }
                 defeatedBosses={state.tcg.bossVictories.map((key) => key.replace(/^boss:/, ''))} // @req REQ-TCG-13
+                sealsUnlocked={state.tcg.bossVictories.includes('boss:boss5')} // @req REQ-TCG-19 — parallele Endspiel-Freischaltung
+                bountyAvailable={canClaimBounty(state.tcg, dayIsoOf(Date.now()))} // @req REQ-TCG-21
                 gate={gate}
                 onStartBattle={() => actions.drawBattleNonce()} // @req REQ-TCG-10
                 onClaimVictory={(bossId) => actions.claimBossVictory(bossId)} // @req REQ-TCG-13
+                onClaimSeal={(sealId, cards) => actions.claimSealVictory(sealId, cards)} // @req REQ-TCG-19
                 onSound={tcgCue}
                 onGoDeckbuilder={() => { setGameTab('deck-album'); setDeckSegment('builder'); }} // @req REQ-TCG-14
               />

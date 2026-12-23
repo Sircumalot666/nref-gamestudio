@@ -30,6 +30,8 @@ export interface TcgCardConfig {
   health: number; // HP (Wesen) bzw. 0 (Zauber) // @req REQ-TCG-02
   keywords: readonly TcgKeyword[]; // @req REQ-TCG-02
   text: string; // Klartext-Effekt (NWO-Textlimit) // @req REQ-TCG-02
+  /** Welle der Karte (1 = Kernset, 2 = Welle II nach Boss 5). // @req REQ-TCG-18 */
+  wave?: 1 | 2; // @req REQ-TCG-18
 }
 
 /** Pack-Stufe des Boosters. // @req REQ-TCG-03 */
@@ -99,6 +101,13 @@ export interface TcgState {
   cardBacks: string[]; // kosmetische Kartenruecken (Ids) // @req REQ-TCG-16
   battleSeed: number; // Kampf-RNG-Saat // @req REQ-TCG-16
   battleSeq: number; // Kampf-Nonce (Journal-Idiom) // @req REQ-TCG-16
+  /** Stufe 3: Endspiel-Domäne. // @req REQ-TCG-23 */
+  sealsWon: string[]; // Ledger-Keys `seal:<id>` der Siegel-Siege // @req REQ-TCG-23
+  prismFrames: string[]; // Karten-Ids mit Prismatik-Rahmen (kosmetisch) // @req REQ-TCG-23
+  milestoneLedger: string[]; // beanspruchte Meilenstein-Keys // @req REQ-TCG-23
+  bountyDays: string[]; // dayKeys mit bezahltem Boss-Kopfgeld // @req REQ-TCG-23
+  activeCardBack: string | null; // gewählter Kartenrücken // @req REQ-TCG-23
+  activeBoardStyle: string | null; // gewählter Brett-Stil // @req REQ-TCG-23
 }
 
 /** Ein gespeichertes Deck (15 Karten-Ids mit Wiederholungen). // @req REQ-TCG-09 */
@@ -141,5 +150,11 @@ export function createFreshTcgState(seed: number, starterCardIds: readonly strin
     cardBacks: [], // @req REQ-TCG-16
     battleSeed: seed >>> 0, // @req REQ-TCG-16
     battleSeq: 0, // req REQ-TCG-16
+    sealsWon: [], // @req REQ-TCG-23
+    prismFrames: [], // @req REQ-TCG-23
+    milestoneLedger: [], // @req REQ-TCG-23
+    bountyDays: [], // @req REQ-TCG-23
+    activeCardBack: null, // @req REQ-TCG-23
+    activeBoardStyle: null, // @req REQ-TCG-23
   };
 }

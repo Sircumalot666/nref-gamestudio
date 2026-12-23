@@ -411,6 +411,12 @@ export function serializeVentureState(state: VentureState): string {
             cardBacks: [...state.tcg.cardBacks], // @req REQ-TCG-16
             battleSeed: state.tcg.battleSeed, // @req REQ-TCG-16
             battleSeq: state.tcg.battleSeq, // @req REQ-TCG-16
+            sealsWon: [...state.tcg.sealsWon], // @req REQ-TCG-23
+            prismFrames: [...state.tcg.prismFrames], // @req REQ-TCG-23
+            milestoneLedger: [...state.tcg.milestoneLedger], // @req REQ-TCG-23
+            bountyDays: [...state.tcg.bountyDays], // @req REQ-TCG-23
+            activeCardBack: state.tcg.activeCardBack, // @req REQ-TCG-23
+            activeBoardStyle: state.tcg.activeBoardStyle, // @req REQ-TCG-23
           },
         }
       : {}),
@@ -1006,6 +1012,29 @@ function validateTcgState(u: unknown): TcgState | null {
   if (cardBacks === null) return null; // @req REQ-TCG-16
   if (!isInt(u.battleSeed, 0, 4294967295)) return null; // @req REQ-TCG-16
   if (!isInt(u.battleSeq, 0, Number.MAX_SAFE_INTEGER)) return null; // @req REQ-TCG-16
+  // Stufe 3: Siegel, Prismatik-Rahmen, Meilensteine, Kopfgeld, Kosmetik-Wahl.
+  // // @req REQ-TCG-23
+  const sealsWon = validateFreeStringList(u.sealsWon); // @req REQ-TCG-23 — Ledger-Keys `seal:<id>` (String-Disziplin wie bossVictories)
+  if (sealsWon === null) return null; // @req REQ-TCG-23
+  const prismFrames = validateFreeStringList(u.prismFrames); // @req REQ-TCG-23
+  if (prismFrames === null) return null; // @req REQ-TCG-23
+  for (const frame of prismFrames) {
+    if (!validCardIds.has(frame)) return null; // @req REQ-TCG-23
+  }
+  const milestoneLedger = validateFreeStringList(u.milestoneLedger); // @req REQ-TCG-23
+  if (milestoneLedger === null) return null; // @req REQ-TCG-23
+  const bountyDays = validateIsoDayList(u.bountyDays); // @req REQ-TCG-23
+  if (bountyDays === null) return null; // @req REQ-TCG-23
+  let activeCardBack: string | null = null; // @req REQ-TCG-23
+  if (u.activeCardBack !== undefined && u.activeCardBack !== null) {
+    if (!isStr(u.activeCardBack) || !(u.activeCardBack in tcgParams.cosmetics.cardBacks)) return null; // @req REQ-TCG-23
+    activeCardBack = u.activeCardBack; // @req REQ-TCG-23
+  }
+  let activeBoardStyle: string | null = null; // @req REQ-TCG-23
+  if (u.activeBoardStyle !== undefined && u.activeBoardStyle !== null) {
+    if (!isStr(u.activeBoardStyle) || !(u.activeBoardStyle in tcgParams.cosmetics.boardStyles)) return null; // @req REQ-TCG-23
+    activeBoardStyle = u.activeBoardStyle; // @req REQ-TCG-23
+  }
   return {
     marks: u.marks, // @req REQ-TCG-04
     dust: u.dust, // @req REQ-TCG-04
@@ -1033,6 +1062,12 @@ function validateTcgState(u: unknown): TcgState | null {
     cardBacks, // @req REQ-TCG-16
     battleSeed: u.battleSeed, // @req REQ-TCG-16
     battleSeq: u.battleSeq, // @req REQ-TCG-16
+    sealsWon, // @req REQ-TCG-23
+    prismFrames, // @req REQ-TCG-23
+    milestoneLedger, // @req REQ-TCG-23
+    bountyDays, // @req REQ-TCG-23
+    activeCardBack, // @req REQ-TCG-23
+    activeBoardStyle, // @req REQ-TCG-23
   }; // @req REQ-TCG-04
 }
 
@@ -1512,6 +1547,20 @@ export function validateVentureState(u: unknown): VentureState | null {
       cardBacks: [], // @req REQ-TCG-16
       battleSeed: 0, // @req REQ-TCG-16
       battleSeq: 0, // @req REQ-TCG-16
+    };
+  }
+  // Stufe-3-Felder neutral nachfuellen (Alt-v4-Staende ohne die Felder):
+  // keine Siegel, keine Frames, keine Meilensteine, kein Kopfgeld, Klassik.
+  // // @req REQ-TCG-23
+  if (tcgBranch.sealsWon === undefined) {
+    tcgBranch = {
+      ...tcgBranch, // @req REQ-TCG-23
+      sealsWon: [], // @req REQ-TCG-23
+      prismFrames: [], // @req REQ-TCG-23
+      milestoneLedger: [], // @req REQ-TCG-23
+      bountyDays: [], // @req REQ-TCG-23
+      activeCardBack: null, // @req REQ-TCG-23
+      activeBoardStyle: null, // @req REQ-TCG-23
     };
   }
 

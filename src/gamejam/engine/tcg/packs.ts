@@ -99,11 +99,12 @@ function drawOnce(
   forceRarity: TcgRarity | null,
   foilRollAllowed: boolean,
   flexWeights: boolean,
+  includeWave2: boolean,
 ): { pull: TcgPull; hitRarity: TcgRarity } {
   const rolled = forceRarity ?? rollRarity(rng, flexWeights ? SLOT_FLEX_WEIGHTS : SLOT_ANY_WEIGHTS); // @req REQ-TCG-03
   const rarity = liftToFloor(rolled, floor); // @req REQ-TCG-03
   // Duplikatschutz: unvollstaendige Karten des Buckets bevorzugt.
-  let incomplete = incompleteOfRarity(collection, rarity); // @req REQ-TCG-03
+  let incomplete = incompleteOfRarity(collection, rarity, includeWave2); // @req REQ-TCG-03, REQ-TCG-18
   if (poolFilter !== null) incomplete = incomplete.filter(poolFilter); // @req REQ-TCG-03
   let chosenId: string; // @req REQ-TCG-03
   let melted = false; // @req REQ-TCG-03
@@ -111,9 +112,9 @@ function drawOnce(
     chosenId = pickUniform(rng, incomplete).id; // @req REQ-TCG-03
   } else {
     // Ganzes Bucket voll: repraesentative Ueberkopie ziehen und schmelzen.
-    let bucket = cardsOfRarity(rarity); // @req REQ-TCG-03
+    let bucket = cardsOfRarity(rarity, includeWave2); // @req REQ-TCG-03, REQ-TCG-18
     if (poolFilter !== null) bucket = bucket.filter(poolFilter); // @req REQ-TCG-03
-    if (bucket.length === 0) bucket = cardsOfRarity(rarity); // @req REQ-TCG-03 — Fraktions-Bucket leer: Global-Fallback
+    if (bucket.length === 0) bucket = cardsOfRarity(rarity, includeWave2); // @req REQ-TCG-03, REQ-TCG-18 — Fraktions-Bucket leer: Global-Fallback
     chosenId = pickUniform(rng, bucket).id; // @req REQ-TCG-03
     melted = true; // @req REQ-TCG-03
   }
@@ -150,6 +151,7 @@ export function openTcgPackPure(
   source: PackSource,
   kind: TcgPackKind,
   faction: 'bastion' | 'kaskade' | 'schwarm' | null,
+  includeWave2 = false, // @req REQ-TCG-18 — Welle II erst nach Boss-5-Sieg
 ): { state: PackSource; opening: TcgPackOpening } {
   const rng = rngForPack(source.packSeed, source.packSeq); // @req REQ-TCG-03
   const pulls: TcgPull[] = []; // @req REQ-TCG-03
@@ -186,7 +188,7 @@ export function openTcgPackPure(
       forceRarity = 'epic'; // @req REQ-TCG-03
       forcedEpic = false; // @req REQ-TCG-03
     }
-    const { pull, hitRarity } = drawOnce(rng, working, poolFilter, floor, forceRarity, kind !== 'prismatic', flexWeights); // @req REQ-TCG-03
+    const { pull, hitRarity } = drawOnce(rng, working, poolFilter, floor, forceRarity, kind !== 'prismatic', flexWeights, includeWave2); // @req REQ-TCG-03
     if (hitRarity === 'epic' || hitRarity === 'legendary') sawEpicPlus = true; // @req REQ-TCG-03
     if (hitRarity === 'legendary') sawLegendary = true; // @req REQ-TCG-03
     dustGained += pull.dustGained; // @req REQ-TCG-03
@@ -240,3 +242,4 @@ export function openTcgPackPure(
 
   return { state: working, opening: { pulls, dustGained, wildcardWon } }; // @req REQ-TCG-03
 }
+

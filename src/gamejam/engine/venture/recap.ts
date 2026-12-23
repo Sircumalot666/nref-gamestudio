@@ -29,6 +29,7 @@ import { cadence as cdParams } from '../../config/jamParameters.ts';
 import type { RecapPeriod, VentureState } from '../ventureTypes.ts';
 import { weekKeyOf } from './cadence.ts';
 import { dayIsoOf } from './tasks.ts';
+import { isWave2Unlocked, totalSetSize, uniqueOwnedCount } from '../tcg/collection.ts'; // @req REQ-TCG-22
 
 /** Optionales Zeitraum-Fenster (Bounds inklusiv; null = unbegrenzt). */
 export interface RecapRange {
@@ -67,6 +68,15 @@ export interface VentureRecapStats {
   modulesForged: number; // @req REQ-GJ-86
   /** Aktueller Rang (Zustandsanzeige, kein Zeitraum-Delta). // @req REQ-GJ-86 */
   currentRank: number; // @req REQ-GJ-86
+  /** TCG: geoeffnete Booster-Packs (Kumulativ). // @req REQ-TCG-22 */
+  tcgPacksOpened: number; // @req REQ-TCG-22
+  /** TCG: einzigartige Karten / Set-Groesse (Kumulativ). // @req REQ-TCG-22 */
+  tcgCollectionUnique: number; // @req REQ-TCG-22
+  tcgCollectionTotal: number; // @req REQ-TCG-22
+  /** TCG: besiegte Bosse (Kumulativ). // @req REQ-TCG-22 */
+  tcgBossesDefeated: number; // @req REQ-TCG-22
+  /** TCG: gewonnene Herausforderungs-Siegel (Kumulativ). // @req REQ-TCG-22 */
+  tcgSealsWon: number; // @req REQ-TCG-22
 }
 
 /** Internes Doppelfenster: ms-Bounds fuer Zeitstempel, dayKey-Bounds fuer Ledgers. */
@@ -191,6 +201,15 @@ function collectStats(state: VentureState, win: RecapWindows): VentureRecapStats
     state.chapterEvidence.cratesOpened + bookedStageCrates + state.capsuleWeeks.length; // @req REQ-GJ-86
   const modulesForged = state.chapterEvidence.modulesForged; // @req REQ-GJ-86
   const currentRank = state.rank; // @req REQ-GJ-86
+  // TCG-Erfolge (Stufe 3, Kumulativa — der Zeitraum-Schalter laesst sie
+  // bewusst unangetastet, ehrliche Gesamtsummen ohne Rueckrechnung).
+  // // @req REQ-TCG-22
+  const wave2 = isWave2Unlocked(state.tcg.bossVictories); // @req REQ-TCG-22
+  const tcgPacksOpened = state.tcg.packsOpened; // @req REQ-TCG-22
+  const tcgCollectionUnique = uniqueOwnedCount(state.tcg, wave2); // @req REQ-TCG-22
+  const tcgCollectionTotal = totalSetSize(wave2); // @req REQ-TCG-22
+  const tcgBossesDefeated = state.tcg.bossVictories.filter((key) => key.startsWith('boss:')).length; // @req REQ-TCG-22
+  const tcgSealsWon = state.tcg.sealsWon.length; // @req REQ-TCG-22
 
   return {
     stagesCompleted, // @req REQ-GJ-93
@@ -205,6 +224,11 @@ function collectStats(state: VentureState, win: RecapWindows): VentureRecapStats
     cratesCollected, // @req REQ-GJ-86
     modulesForged, // @req REQ-GJ-86
     currentRank, // @req REQ-GJ-86
+    tcgPacksOpened, // @req REQ-TCG-22
+    tcgCollectionUnique, // @req REQ-TCG-22
+    tcgCollectionTotal, // @req REQ-TCG-22
+    tcgBossesDefeated, // @req REQ-TCG-22
+    tcgSealsWon, // @req REQ-TCG-22
   };
 }
 

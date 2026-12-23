@@ -54,7 +54,7 @@ describe('Reward-Ledger & Gift-Packs via Store (REQ-TCG-13)', () => {
     expect(first).toEqual({ accepted: true, firstWin: true }); // @req REQ-TCG-13
     const tcgAfter = store.getSnapshot().tcg; // @req REQ-TCG-13
     expect(tcgAfter.giftPacks.standard).toBe(1); // @req REQ-TCG-13
-    expect(tcgAfter.dust).toBe(40); // @req REQ-TCG-13
+    expect(tcgAfter.dust).toBe(40 + 25); // @req REQ-TCG-13, REQ-TCG-21 — 40 Erst-Sieg + 25 Tages-Kopfgeld
     const repeat = store.actions.claimBossVictory('boss1'); // @req REQ-TCG-13
     expect(repeat).toEqual({ accepted: false, firstWin: false }); // @req REQ-TCG-13
     expect(store.getSnapshot().tcg.giftPacks.standard).toBe(1); // @req REQ-TCG-13 — kein Doppelpay

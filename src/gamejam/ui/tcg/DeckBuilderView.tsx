@@ -16,13 +16,14 @@ import { CardFrame } from './CardFrame.tsx';
 export interface DeckBuilderViewProps {
   tcgState: TcgState;
   gate: SenseGate;
+  includeWave2: boolean; // @req REQ-TCG-18
   onSaveDeck: (name: string, cards: readonly string[]) => { accepted: boolean; refusal: string | null };
   onActivateDeck: (deckId: string | null) => void;
   onDeleteDeck: (deckId: string) => void;
 }
 
 export function DeckBuilderView(props: DeckBuilderViewProps) {
-  const { tcgState, gate, onSaveDeck, onActivateDeck, onDeleteDeck } = props;
+  const { tcgState, gate, includeWave2, onSaveDeck, onActivateDeck, onDeleteDeck } = props;
   const instant = gate.transitionMs === 0;
   const [editing, setEditing] = useState<readonly string[]>(tcg.starterDeck as readonly string[]); // @req REQ-TCG-15
   const [deckName, setDeckName] = useState('');
@@ -34,9 +35,9 @@ export function DeckBuilderView(props: DeckBuilderViewProps) {
 
   const ownedById = useMemo(() => {
     const map = new Map<string, number>(); // @req REQ-TCG-15
-    for (const card of allCards()) map.set(card.id, ownedCopies(tcgState, card.id)); // @req REQ-TCG-15
+    for (const card of allCards(includeWave2)) map.set(card.id, ownedCopies(tcgState, card.id)); // @req REQ-TCG-15, REQ-TCG-18
     return map; // @req REQ-TCG-15
-  }, [tcgState.owned]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [tcgState.owned, includeWave2]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addToDeck = (cardId: string): void => {
     const card = cardById(cardId); // @req REQ-TCG-15
@@ -217,7 +218,7 @@ export function DeckBuilderView(props: DeckBuilderViewProps) {
       <div className="rounded-lg border border-[rgba(148,163,184,0.12)] bg-[#121826]/70 p-3">
         <h3 className="mb-2 text-xs font-semibold text-[#F1F5F9]">Sammlung — Klick fügt hinzu</h3>
         <div className="flex max-h-72 flex-wrap gap-1.5 overflow-y-auto pr-1">
-          {allCards().map((card) => {
+          {allCards(includeWave2).map((card) => {
             const owned = ownedById.get(card.id) ?? 0; // @req REQ-TCG-15
             if (owned === 0) return null; // @req REQ-TCG-15 — nur besessene Karten
             const inDeck = editing.filter((id) => id === card.id).length; // @req REQ-TCG-15

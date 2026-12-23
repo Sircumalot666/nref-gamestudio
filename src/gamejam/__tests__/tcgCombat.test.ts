@@ -120,13 +120,14 @@ describe('Schluesselwoerter (REQ-TCG-11)', () => {
       phase: 'attack', // @req REQ-TCG-11
       player: { slots: [mkCreature(1, 'bastion-bohrschanze'), mkCreature(2, 'bastion-arkturbatterie'), null], hp: 25, armor: 0 }, // @req REQ-TCG-11
       enemy: { slots: [mkCreature(9, 'neutral-observatoriumswaechter'), null, null], hp: 0, armor: 0 }, // @req REQ-TCG-11 — feindlicher Waechter
-      boss: { cfgId: 'boss1', name: 'Schrott-Waechter', hp: 24, maxHp: 24, armor: 0, atk: 0, cycleIdx: 0 }, // @req REQ-TCG-11
+      boss: { cfgId: 'boss1', name: 'Schrott-Waechter', hp: 24, maxHp: 24, armor: 0, atk: 0, cycleIdx: 0, phase: 'single' }, // @req REQ-TCG-11
       hand: [], // @req REQ-TCG-11
       deck: [], // @req REQ-TCG-11
       energy: 0, // @req REQ-TCG-11
       reserved: 0, // @req REQ-TCG-11
       cardsPlayedThisTurn: 0, // @req REQ-TCG-11
       mulliganUsed: true, // @req REQ-TCG-11
+      seals: [], // @req REQ-TCG-19
       log: [], // @req REQ-TCG-11
       winner: null, // @req REQ-TCG-11
       nextUid: 10, // @req REQ-TCG-11

@@ -846,13 +846,49 @@ const NEUTRAL_CARDS: readonly TcgCardConfig[] = [
   { id: 'neutral-chronometer', name: 'Chronometer-Uhrwerk', faction: 'neutral', rarity: 'rare', kind: 'creature', cost: 5, attack: 4, health: 7, keywords: ['kaskade'], text: 'Kaskade: Bonus ab der 2. Karte im Zug.' },
 ];
 
+const WAVE2_BASTION: readonly TcgCardConfig[] = [
+  { id: 'w2-bastion-turmwaechter', name: 'Turmwaechter', faction: 'bastion', rarity: 'common', kind: 'creature', cost: 3, attack: 3, health: 4, keywords: ['waechter'], text: 'Waechter.', wave: 2 },
+  { id: 'w2-bastion-ritterrufer', name: 'Ritter-Ruf', faction: 'bastion', rarity: 'common', kind: 'spell', cost: 4, attack: 8, health: 0, keywords: [], text: 'Beschwoert 2 Turmwachen (2/2).', wave: 2 },
+  { id: 'w2-bastion-panzerwagen', name: 'Panzerwagen', faction: 'bastion', rarity: 'rare', kind: 'creature', cost: 5, attack: 5, health: 7, keywords: ['waechter'], text: 'Waechter.', wave: 2 },
+  { id: 'w2-bastion-ramschart', name: 'Ramschwert', faction: 'bastion', rarity: 'rare', kind: 'spell', cost: 4, attack: 6, health: 0, keywords: [], text: 'Verursacht 6 Schaden.', wave: 2 },
+  { id: 'w2-bastion-kathedrale', name: 'Aegis-Kathedrale', faction: 'bastion', rarity: 'epic', kind: 'creature', cost: 6, attack: 6, health: 8, keywords: ['aura', 'waechter'], text: 'Waechter. Aura: Angrenzende Kreaturen erhalten +1 HP.', wave: 2 },
+  { id: 'w2-bastion-gildenmeister', name: 'Gildenmeister Aldric', faction: 'bastion', rarity: 'legendary', kind: 'creature', cost: 5, attack: 6, health: 6, keywords: ['echo'], text: 'Echo: Zieht 2 Karten.', wave: 2 },
+  { id: 'w2-bastion-immobilis', name: 'Immobilis, der Wachturm', faction: 'bastion', rarity: 'legendary', kind: 'creature', cost: 7, attack: 8, health: 9, keywords: ['durchschlag', 'waechter'], text: 'Waechter. Durchschlag.', wave: 2 },
+];
+
+const WAVE2_KASKADE: readonly TcgCardConfig[] = [
+  { id: 'w2-kaskade-quellspiegel', name: 'Quellspiegel', faction: 'kaskade', rarity: 'common', kind: 'creature', cost: 2, attack: 2, health: 3, keywords: [], text: '', wave: 2 },
+  { id: 'w2-kaskade-nebelruf', name: 'Nebel-Ruf', faction: 'kaskade', rarity: 'common', kind: 'spell', cost: 3, attack: 7, health: 0, keywords: [], text: 'Zieht 2 Karten.', wave: 2 },
+  { id: 'w2-kaskade-gezeitenwacht', name: 'Gezeiten-Wacht', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 4, attack: 4, health: 5, keywords: ['waechter'], text: 'Waechter.', wave: 2 },
+  { id: 'w2-kaskade-sturmbruder', name: 'Sturmbrueter', faction: 'kaskade', rarity: 'rare', kind: 'creature', cost: 5, attack: 6, health: 6, keywords: ['kaskade'], text: 'Kaskade: Bonus ab der 2. Karte im Zug.', wave: 2 },
+  { id: 'w2-kaskade-maelstrom', name: 'Maehlstrom', faction: 'kaskade', rarity: 'epic', kind: 'spell', cost: 5, attack: 6, health: 0, keywords: [], text: 'Verursacht 6 Schaden auf allen gegnerischen Kreaturen.', wave: 2 },
+  { id: 'w2-kaskade-tiefenkoenigin', name: 'Tiefenkoenigin Nerida', faction: 'kaskade', rarity: 'legendary', kind: 'creature', cost: 6, attack: 6, health: 8, keywords: ['aura'], text: 'Aura: Angrenzende Kreaturen erhalten +2 HP.', wave: 2 },
+  { id: 'w2-kaskade-ewigquell', name: 'Ewig-Quell', faction: 'kaskade', rarity: 'legendary', kind: 'creature', cost: 7, attack: 8, health: 9, keywords: ['echo'], text: 'Echo: Heilt 8 Leben.', wave: 2 },
+];
+
+const WAVE2_SCHWARM: readonly TcgCardConfig[] = [
+  { id: 'w2-schwarm-raupling', name: 'Raupling', faction: 'schwarm', rarity: 'common', kind: 'creature', cost: 1, attack: 2, health: 1, keywords: [], text: '', wave: 2 },
+  { id: 'w2-schwarm-giftwolke', name: 'Giftwolke', faction: 'schwarm', rarity: 'common', kind: 'spell', cost: 3, attack: 3, health: 0, keywords: [], text: 'Verursacht 3 Schaden auf allen gegnerischen Kreaturen.', wave: 2 },
+  { id: 'w2-schwarm-panzerkrabbler', name: 'Panzerkrabbler', faction: 'schwarm', rarity: 'rare', kind: 'creature', cost: 4, attack: 3, health: 6, keywords: ['waechter'], text: 'Waechter.', wave: 2 },
+  { id: 'w2-schwarm-saeurespucker', name: 'Saeurespucker', faction: 'schwarm', rarity: 'rare', kind: 'spell', cost: 5, attack: 8, health: 0, keywords: [], text: 'Verursacht 8 Schaden.', wave: 2 },
+  { id: 'w2-schwarm-brutkoenig', name: 'Brutkoenig Vrax', faction: 'schwarm', rarity: 'epic', kind: 'creature', cost: 6, attack: 7, health: 7, keywords: ['echo'], text: 'Echo: Beschwoert 2 Brutlinge (2/1).', wave: 2 },
+  { id: 'w2-schwarm-vernichter', name: 'Vernichter Skarn', faction: 'schwarm', rarity: 'legendary', kind: 'creature', cost: 6, attack: 7, health: 7, keywords: ['durchschlag'], text: 'Durchschlag.', wave: 2 },
+  { id: 'w2-schwarm-ewigmutter', name: 'Ewigmutter Ulvara', faction: 'schwarm', rarity: 'legendary', kind: 'creature', cost: 7, attack: 8, health: 9, keywords: ['aura', 'echo'], text: 'Aura: Angrenzende Kreaturen erhalten +1 ATK. Echo: Beschwoert 3 Brutlinge (2/1).', wave: 2 },
+];
+
+const WAVE2_NEUTRAL: readonly TcgCardConfig[] = [
+  { id: 'w2-neutral-sternkarte', name: 'Alte Sternkarte', faction: 'neutral', rarity: 'common', kind: 'spell', cost: 2, attack: 5, health: 0, keywords: [], text: 'Zieht 1 Karte. Heilt 2 Leben.', wave: 2 },
+  { id: 'w2-neutral-observatori', name: 'Observatori Prime', faction: 'neutral', rarity: 'rare', kind: 'creature', cost: 4, attack: 4, health: 6, keywords: [], text: '', wave: 2 },
+  { id: 'w2-neutral-aetherschleier', name: 'Aether-Schleier', faction: 'neutral', rarity: 'epic', kind: 'spell', cost: 5, attack: 9, health: 0, keywords: [], text: 'Deine Kreaturen erhalten +3 Ruestung.', wave: 2 },
+];
+
 /**
  * Das 60-Karten-Kernset: 3 Fraktionen je 18 (7 C, 5 R, 4 E, 2 L) + 6
  * Neutrale (3 C, 3 R). Playsets: C/R/E x2, L x1 => 114 Kopien.
  * // @req REQ-TCG-02
  */
 export const tcg = {
-  cardSet: [...BASTION_CARDS, ...KASKADE_CARDS, ...SCHWARM_CARDS, ...NEUTRAL_CARDS] as const satisfies readonly TcgCardConfig[], // @req REQ-TCG-02
+  cardSet: [...BASTION_CARDS, ...KASKADE_CARDS, ...SCHWARM_CARDS, ...NEUTRAL_CARDS, ...WAVE2_BASTION, ...WAVE2_KASKADE, ...WAVE2_SCHWARM, ...WAVE2_NEUTRAL] as const satisfies readonly TcgCardConfig[], // @req REQ-TCG-02, REQ-TCG-18
   /** Playset-Groesse je Seltenheit. // @req REQ-TCG-02 */
   playsetSize: { common: 2, rare: 2, epic: 2, legendary: 1 } as const, // @req REQ-TCG-02
   /** Starter-Deck: exakt 15 Karten (6 C x2, 1 R x2, 1 E x1). // @req REQ-TCG-02 */
@@ -976,7 +1012,54 @@ export const tcg = {
       tip2: 'Reserve-Energie fuer Ueberladung nutzen: +2 ATK entscheiden die kurzen Kämpfe.', // @req REQ-TCG-12
       reward: { standardPacks: 0, fractionPacks: 0, prismaticPacks: 1, dust: 0, cardBack: null } as const, // @req REQ-TCG-12
     },
-  ] as const, // @req REQ-TCG-12
+    {
+      id: 'boss5', name: 'Spiegel-Konstrukt', hp: 48, // @req REQ-TCG-17
+      cycle: ['mirrorMiddle', 'attack4'] as const, // @req REQ-TCG-17
+      intentLabels: {
+        mirrorMiddle: 'Spiegelt deine Mitte: Klone erscheint gegenüber',
+        attack4: 'Schlaegt zu: 4 Schaden',
+      } as const, // @req REQ-TCG-17
+      tip: 'Was in deine Mitte kommt, spiegelt sich gegenüber — fülle die Mitte weise.', // @req REQ-TCG-17
+      tip2: 'Den Spiegel-Klon sofort eliminieren, bevor er zuschlagen kann.', // @req REQ-TCG-17
+      reward: { standardPacks: 0, fractionPacks: 0, prismaticPacks: 0, dust: 0, cardBack: null, unlocksWave2: true } as const, // @req REQ-TCG-17
+    },
+    {
+      id: 'boss6', name: 'Aether-Architekt', hp: 56, // @req REQ-TCG-17
+      cycle: ['armor4', 'attack5'] as const, // @req REQ-TCG-17 — Phase 1 (Bastion)
+      stormCycle: ['stormSurge', 'escalateStorm'] as const, // @req REQ-TCG-17 — Phase 2 (Kaskaden-Sturm)
+      phaseThresholdHp: 28, // @req REQ-TCG-17 — Phasenwechsel bei <= 28 HP
+      intentLabels: {
+        armor4: 'Errichtet Bastion: +4 Ruestung',
+        attack5: 'Schlaegt zu: 5 Schaden',
+        stormSurge: 'Kaskaden-Sturm: 5+ATK an dir, 2 auf alle deine Kreaturen',
+        escalateStorm: 'Der Sturm intensiviert: +1 ATK',
+      } as const, // @req REQ-TCG-17
+      tip: 'Ab halben HP kippt er in den Sturm — halte dein Board breit und geheilt.', // @req REQ-TCG-17
+      tip2: 'Durchschlag schlägt durch die Bastion-Ruestung — Timing vor dem Phasenwechsel.', // @req REQ-TCG-17
+      reward: { standardPacks: 0, fractionPacks: 0, prismaticPacks: 0, dust: 0, cardBack: null, unlocksSeals: true } as const, // @req REQ-TCG-17
+    },
+  ] as const, // @req REQ-TCG-12, REQ-TCG-17
+  /** Herausforderungs-Siegel (Stufe 3, nach Boss 6). // @req REQ-TCG-19 */
+  seals: [
+    { id: 'stahlhaut', name: 'Stahlhaut', effect: 'Boss startet mit +6 Ruestung, seine Kreaturen mit +1.' }, // @req REQ-TCG-19
+    { id: 'fruehsturm', name: 'Fruehsturm', effect: 'Boss-ATK +2 ab Beginn; Eskalation wirkt JEDEN Zug.' }, // @req REQ-TCG-19
+    { id: 'schmalerStart', name: 'Schmaler Start', effect: 'Deine Starthand hat nur 3 Karten, Start-Energie 1.' }, // @req REQ-TCG-19
+  ] as const, // @req REQ-TCG-19
+  /** Album-Meilensteine (Stufe 3). // @req REQ-TCG-20 */
+  milestones: [
+    { id: 'unique20', kind: 'unique', threshold: 20, rewardDust: 30, rewardCardBack: 'ruecken2', rewardBoardStyle: null }, // @req REQ-TCG-20
+    { id: 'unique40', kind: 'unique', threshold: 40, rewardDust: 60, rewardCardBack: null, rewardBoardStyle: 'stil2' }, // @req REQ-TCG-20
+    { id: 'unique60', kind: 'unique', threshold: 60, rewardDust: 100, rewardCardBack: 'ruecken3', rewardBoardStyle: null }, // @req REQ-TCG-20
+  ] as const, // @req REQ-TCG-20
+  /** Staub je KOMPLETTER Fraktion (Playset voll). // @req REQ-TCG-20 */
+  factionCompleteDust: 50, // @req REQ-TCG-20
+  /** Taegliches Boss-Kopfgeld. // @req REQ-TCG-21 */
+  bounty: { dust: 25 } as const, // @req REQ-TCG-21
+  /** Kosmetik-Katalog (Ruecken/Brett-Stile). // @req REQ-TCG-20 */
+  cosmetics: {
+    cardBacks: { ruecken1: 'Kartenruecken I', ruecken2: 'Kartenruecken II', ruecken3: 'Kartenruecken III' }, // @req REQ-TCG-20
+    boardStyles: { klassisch: 'Klassisch', stil2: 'Nebel-Stil' }, // @req REQ-TCG-20
+  }, // @req REQ-TCG-20
 } as const; // @req REQ-TCG-01, REQ-TCG-02, REQ-TCG-03, REQ-TCG-05
 
 // --- Save-Format ------------------------------------------------------------------------

@@ -22,14 +22,20 @@ export function cardById(id: string): TcgCardConfig | null {
   return CARD_INDEX.get(id) ?? null; // @req REQ-TCG-02
 }
 
-/** Alle Karten des Sets in Definitionsreihenfolge. // @req REQ-TCG-02 */
-export function allCards(): readonly TcgCardConfig[] {
-  return tcg.cardSet; // @req REQ-TCG-02
+/** Alle Karten des Sets in Definitionsreihenfolge (Welle II optional). // @req REQ-TCG-02, REQ-TCG-18 */
+export function allCards(includeWave2 = false): readonly TcgCardConfig[] {
+  if (!includeWave2) return tcg.cardSet.filter((card) => card.wave !== 2); // @req REQ-TCG-18
+  return tcg.cardSet; // @req REQ-TCG-18
 }
 
-/** Groesse des Kernsets (60). // @req REQ-TCG-02 */
-export function totalSetSize(): number {
-  return tcg.cardSet.length; // @req REQ-TCG-02
+/** Ist Welle II freigeschaltet (Boss-5-Sieg)? // @req REQ-TCG-18 */
+export function isWave2Unlocked(bossVictories: readonly string[]): boolean {
+  return bossVictories.includes('boss:boss5'); // @req REQ-TCG-18
+}
+
+/** Groesse des sammelbaren Sets (60 bzw. 84). // @req REQ-TCG-02, REQ-TCG-18 */
+export function totalSetSize(includeWave2 = false): number {
+  return allCards(includeWave2).length; // @req REQ-TCG-18
 }
 
 /** Playset-Kopiengrenze einer Seltenheit (C/R/E 2, L 1). // @req REQ-TCG-02 */
@@ -55,10 +61,10 @@ export function foiledCopies(collection: Pick<TcgState, 'foiled'>, cardId: strin
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0; // @req REQ-TCG-04
 }
 
-/** Einzigartig besessene Karten (Sammlung X/60). // @req REQ-TCG-04 */
-export function uniqueOwnedCount(collection: TcgState): number {
+/** Einzigartig besessene Karten (Sammlung X/60 bzw. X/84). // @req REQ-TCG-04, REQ-TCG-18 */
+export function uniqueOwnedCount(collection: TcgState, includeWave2 = false): number {
   let count = 0; // @req REQ-TCG-04
-  for (const card of tcg.cardSet) {
+  for (const card of allCards(includeWave2)) {
     if (ownedCopies(collection, card.id) > 0) count += 1; // @req REQ-TCG-04
   }
   return count; // @req REQ-TCG-04
@@ -69,16 +75,16 @@ export function isPlaysetComplete(collection: Pick<TcgState, 'owned'>, cardId: s
   return ownedCopies(collection, cardId) >= copyLimitOf(cardId); // @req REQ-TCG-03
 }
 
-/** Karten einer Seltenheit, die noch NICHT im Playset voll sind. // @req REQ-TCG-03 */
-export function incompleteOfRarity(collection: Pick<TcgState, 'owned'>, rarity: TcgRarity): TcgCardConfig[] {
-  return tcg.cardSet.filter(
+/** Karten einer Seltenheit, die noch NICHT im Playset voll sind (Welle optional). // @req REQ-TCG-03, REQ-TCG-18 */
+export function incompleteOfRarity(collection: Pick<TcgState, 'owned'>, rarity: TcgRarity, includeWave2 = false): TcgCardConfig[] {
+  return allCards(includeWave2).filter(
     (card) => card.rarity === rarity && !isPlaysetComplete(collection, card.id),
   ); // @req REQ-TCG-03
 }
 
-/** Karten einer Seltenheit (volles Bucket, fuer Schmelz-/Anzeige-Zwecke). // @req REQ-TCG-03 */
-export function cardsOfRarity(rarity: TcgRarity): TcgCardConfig[] {
-  return tcg.cardSet.filter((card) => card.rarity === rarity); // @req REQ-TCG-03
+/** Karten einer Seltenheit (volles Bucket, Welle optional). // @req REQ-TCG-03, REQ-TCG-18 */
+export function cardsOfRarity(rarity: TcgRarity, includeWave2 = false): TcgCardConfig[] {
+  return allCards(includeWave2).filter((card) => card.rarity === rarity); // @req REQ-TCG-03
 }
 
 /**

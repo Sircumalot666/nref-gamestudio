@@ -80,6 +80,8 @@ export interface CardFrameProps {
   faceDown?: boolean;
   /** Reiz-Gate: false erzwingt statische Darstellung (calm). */
   animate?: boolean;
+  /** Prismatik-Turnier-Rahmen (Siegel-Sieg, kosmetisch). // @req REQ-TCG-19 */
+  prismFrame?: boolean;
   highlight?: boolean;
   onClick?: () => void;
   testid?: string;
@@ -99,6 +101,7 @@ export function CardFrame(props: CardFrameProps) {
     size = 'sm',
     faceDown = false,
     animate = true,
+    prismFrame = false,
     highlight = false,
     onClick,
     testid,
@@ -138,12 +141,20 @@ export function CardFrame(props: CardFrameProps) {
       }
       className={cn(
         SIZE_CLASS[size],
-        'relative flex aspect-[63/88] select-none flex-col overflow-hidden rounded-xl border bg-[#121826] text-[#F1F5F9]',
+        'relative flex aspect-[63/88] select-none flex-col overflow-hidden rounded-xl border-2 bg-[#121826] text-[#F1F5F9]',
         interactive && 'cursor-pointer',
         highlight && 'ring-2 ring-offset-2 ring-offset-[#0B0F17]',
       )}
       style={{
-        borderColor: rarity.border,
+        borderColor: prismFrame ? 'transparent' : rarity.border,
+        ...(prismFrame
+          ? {
+              backgroundImage:
+                'linear-gradient(#121826, #121826), linear-gradient(135deg, #38BDF8, #A78BFA, #F59E0B, #38BDF8)', // @req REQ-TCG-19 — Prismatik
+              backgroundOrigin: 'border-box',
+              backgroundClip: 'padding-box, border-box',
+            }
+          : {}),
         ...(highlight ? { boxShadow: `0 0 0 2px ${rarity.glow}` } : {}),
       }}
     >
