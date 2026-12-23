@@ -1,0 +1,21 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "studio-lead",
+  "instructions": [
+    "studio/GAME_VISION.md",
+    "studio/HANDOFF.md"
+  ],
+  "permissions": [
+    { "action": "external_directory", "resource": "*", "effect": "deny" },
+    { "action": "read", "resource": "*.env", "effect": "ask" },
+    { "action": "read", "resource": "*.env.*", "effect": "ask" },
+    { "action": "read", "resource": "*.env.example", "effect": "allow" },
+    { "action": "edit", "resource": ".env*", "effect": "deny" },
+    { "action": "edit", "resource": "src/config/**", "effect": "deny" },
+    { "action": "edit", "resource": "vite.config.*", "effect": "deny" },
+    { "action": "edit", "resource": "playwright.full.config.*", "effect": "deny" },
+    { "action": "edit", "resource": "studio/PLAYTEST.md", "effect": "deny" },
+    { "action": "shell", "resource": "git push*", "effect": "ask" },
+    { "action": "shell", "resource": "rm -rf*", "effect": "deny" }
+  ]
+}
